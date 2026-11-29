@@ -91,6 +91,10 @@ export const leadRowSelect = {
   expectedCloseDate: leads.expectedCloseDate,
   remarks: leads.remarks,
   lostReason: leads.lostReason,
+  sourceId: leads.sourceId,
+  typeId: leads.typeId,
+  programId: leads.programId,
+  batchId: leads.batchId,
   closedAt: leads.closedAt,
   learnerId: learners.id,
   learner: learners.name,
@@ -175,6 +179,21 @@ export async function getLeadActivities(leadId: number) {
     .orderBy(desc(activities.createdAt), desc(activities.id));
 }
 
-export async function logSystemActivity(leadId: number, userId: number | null, title: string, comment?: string) {
-  await db.insert(activities).values({ leadId, userId, type: "system", title, comment: comment ?? null, done: true });
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+/** Logs an automatic entry on a lead's timeline; pass `q` to write inside a transaction. */
+export async function logSystemActivity(leadId: number, userId: number | null, title: string, comment?: string, q: typeof db | Tx = db) {
+  await q.insert(activities).values({ leadId, userId, type: "system", title, comment: comment ?? null, done: true });
+}
+
+type StageRow = { id: number; name: string; kind: "open" | "won" | "lost" };
+
+/** What moving a lead to `stage` writes: open clears the close date and reason, won/lost close it, lost keeps a reason. */
+export function stageChange(stage: StageRow, reason: string | null) {
+  return { stageId: stage.id, closedAt: stage.kind === "open" ? null : new Date(), lostReason: stage.kind === "lost" ? reason : null };
+}
+
+/** The timeline note for a status change, e.g. "In Progress -> Lost (too expensive)". */
+export function stageChangeNote(from: string, stage: StageRow, reason: string | null) {
+  return `${from} → ${stage.name}${stage.kind === "lost" && reason ? ` (${reason})` : ""}`;
 }

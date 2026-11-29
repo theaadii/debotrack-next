@@ -17,7 +17,7 @@ function tone(stage: Stage | undefined) {
   return "border-foreground bg-foreground text-background";
 }
 
-/** The status dropdown: changing it saves straight away. One fixed compact size for every stage. */
+/** The status dropdown: changing it saves straight away. As wide as the current status's name. */
 export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: number; stageId: number; stages: Stage[]; disabled?: boolean }) {
   const [value, setValue] = useState(stageId);
   const [pending, start] = useTransition();
@@ -49,7 +49,7 @@ export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: num
           }
         });
       }}
-      className={cn("h-[26px] w-32 max-w-full cursor-pointer rounded-full border px-2 text-xs font-semibold disabled:cursor-progress disabled:opacity-60", tone(current))}
+      className={cn("h-[26px] min-w-0 max-w-full cursor-pointer rounded-full border py-0 pl-2.5 pr-1.5 text-xs font-semibold [field-sizing:content] disabled:cursor-progress disabled:opacity-60", tone(current))}
     >
       {stages.map((s) => (
         <option key={s.id} value={s.id} className="bg-card text-foreground">

@@ -2,9 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, batches, leads, learners, pipelineStages, programs, leadTypes } from "@/db/schema";
+import { activities, batches, leads, learners, pipelineStages, programs, leadSources, leadTypes, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { computeFinalFee, type DiscountType } from "@/lib/fees";
@@ -12,8 +12,9 @@ import { keysFor, splitList } from "@/lib/phone";
 import { optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
+import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { fillBlankDetails, findExistingLearner, readPlace } from "@/server/learner-service";
-import { getLead, logSystemActivity } from "@/server/leads";
+import { getLead, logSystemActivity, stageChange, stageChangeNote } from "@/server/leads";
 import { learnerScope, leadScope } from "@/server/scope";
 
 type Errors = Record<string, string>;
@@ -210,11 +211,9 @@ export async function changeStageAction(leadId: number, stageId: number, reason?
   if (!stage) return { ok: false, error: "Unknown status." };
   if (stage.id === lead.stageId) return { ok: true };
 
-  await db
-    .update(leads)
-    .set({ stageId, closedAt: stage.kind === "open" ? null : new Date(), lostReason: stage.kind === "lost" ? (reason?.trim().slice(0, 500) || lead.lostReason) : null, updatedAt: new Date() })
-    .where(eq(leads.id, leadId));
-  await logSystemActivity(leadId, session.user.id, "Status changed", `${lead.stage} → ${stage.name}${stage.kind === "lost" && reason?.trim() ? ` (${reason.trim().slice(0, 500)})` : ""}`);
+  const why = reason?.trim().slice(0, 500) || null;
+  await db.update(leads).set({ ...stageChange(stage, why ?? lead.lostReason), updatedAt: new Date() }).where(eq(leads.id, leadId));
+  await logSystemActivity(leadId, session.user.id, "Status changed", stageChangeNote(lead.stage, stage, why));
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -271,4 +270,85 @@ export async function toggleActivityAction(activityId: number, leadId: number) {
   await db.update(activities).set({ done: !a.done }).where(eq(activities.id, activityId));
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/dashboard");
+}
+
+// ---------------------------------------------------------------- bulk (select mode on the Leads list)
+export async function bulkDeleteLeadsAction(rawIds: unknown): Promise<BulkResult> {
+  const session = await requireSession();
+  if (!session.can("leads.delete")) return { ok: false, error: "You don't have permission to delete leads." };
+  const ids = bulkIds(rawIds);
+  if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  const gone = await db.delete(leads).where(and(inArray(leads.id, ids), leadScope(session))).returning({ id: leads.id });
+  revalidatePath("/leads");
+  revalidatePath("/quotes");
+  revalidatePath("/dashboard");
+  return { ok: true, count: gone.length };
+}
+
+/** Sets the same status / counsellor / source / type / batch on many leads, all or nothing. Only the fields sent change. */
+export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promise<BulkResult> {
+  const session = await requireSession();
+  if (!session.can("leads.edit")) return { ok: false, error: "You don't have permission to edit leads." };
+  const ids = bulkIds(rawIds);
+  if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const stageId = patchId(p.stage_id), ownerId = patchId(p.owner_id), sourceId = patchId(p.source_id), typeId = patchId(p.type_id), batchId = patchId(p.batch_id);
+  if ([stageId, ownerId, sourceId, typeId, batchId].some((v) => Number.isNaN(v))) return { ok: false, error: "Some of the values aren't valid." };
+  const reason = typeof p.lost_reason === "string" ? p.lost_reason.trim().slice(0, 500) : "";
+
+  if (stageId === null || batchId === null) return { ok: false, error: "Choose a status and a batch from the list." };
+  const [stage] = stageId ? await db.select().from(pipelineStages).where(eq(pipelineStages.id, stageId)).limit(1) : [];
+  if (stageId && !stage) return { ok: false, error: "That status no longer exists." };
+  if (stage?.kind === "lost" && !reason) return { ok: false, error: `Give a reason for “${stage.name}”.` };
+  if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign leads." };
+  if (ownerId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.active, true))).limit(1))[0]) return { ok: false, error: "That counsellor isn't active." };
+  if (sourceId && !(await db.select({ id: leadSources.id }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1))[0]) return { ok: false, error: "That source no longer exists." };
+  if (typeId && !(await db.select({ id: leadTypes.id }).from(leadTypes).where(eq(leadTypes.id, typeId)).limit(1))[0]) return { ok: false, error: "That lead type no longer exists." };
+  const [batch] = batchId
+    ? await db.select({ id: batches.id, name: batches.name, fee: batches.fee, programId: batches.programId, program: programs.name }).from(batches).innerJoin(programs, eq(programs.id, batches.programId)).where(eq(batches.id, batchId)).limit(1)
+    : [];
+  if (batchId && !batch) return { ok: false, error: "That batch no longer exists." };
+
+  const rows = await db
+    .select({ id: leads.id, learner: learners.name, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee })
+    .from(leads)
+    .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
+    .innerJoin(learners, eq(learners.id, leads.learnerId))
+    .where(and(inArray(leads.id, ids), leadScope(session)));
+
+  // Same rule as editing one lead: a fixed discount must stay below the course fee (otherwise the fee would become 0).
+  const fee = batch ? Number(batch.fee) : null;
+  const tooBig = fee === null ? [] : rows.filter((r) => r.discountType === "fixed" && fee > 0 && Number(r.discountValue ?? 0) >= fee);
+  if (tooBig.length) {
+    const names = tooBig.map((r) => r.learner).slice(0, 3).join(", ") + (tooBig.length > 3 ? ` and ${tooBig.length - 3} more` : "");
+    return { ok: false, error: `${names}: the fixed discount is more than the new batch fee. Change their discount first.` };
+  }
+
+  let changed = 0;
+  await db.transaction(async (tx) => {
+    for (const r of rows) {
+      const set: Partial<typeof leads.$inferInsert> = {};
+      if (ownerId !== undefined) set.ownerId = ownerId;
+      if (sourceId !== undefined) set.sourceId = sourceId;
+      if (typeId !== undefined) set.typeId = typeId;
+      if (batch && fee !== null) {
+        Object.assign(set, {
+          programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}`,
+          courseFee: money(fee), finalFee: money(computeFinalFee(fee, r.discountType, r.discountValue === null ? null : Number(r.discountValue))),
+        });
+      }
+      const moved = stage && stage.id !== r.stageId ? stage : null;
+      if (moved) Object.assign(set, stageChange(moved, reason || null));
+      if (Object.keys(set).length === 0) continue;
+      await tx.update(leads).set({ ...set, updatedAt: new Date() }).where(eq(leads.id, r.id));
+      changed++;
+      if (moved) await logSystemActivity(r.id, session.user.id, "Status changed", `${stageChangeNote(r.stage, moved, reason || null)} (bulk edit)`, tx);
+      const before = Number(r.finalFee ?? r.courseFee ?? 0);
+      const after = Number(set.finalFee ?? set.courseFee ?? before);
+      if (before !== after) await logSystemActivity(r.id, session.user.id, "Fee changed", `Final fee ${before} → ${after} (bulk edit)`, tx);
+    }
+  });
+  revalidatePath("/leads");
+  revalidatePath("/dashboard");
+  return { ok: true, count: changed };
 }

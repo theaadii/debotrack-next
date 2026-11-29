@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { MenuDetails } from "@/components/ui/menu-details";
 import { Suspense } from "react";
-import { Eye, Pencil, Trash2 } from "lucide-react";
+import { Columns3, List } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { LEAD_SORTS, listLeads, type LeadFilters } from "@/server/leads";
@@ -13,10 +13,10 @@ import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
-import { ConfirmButton } from "@/components/confirm-button";
+import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, niceName, yearLabel } from "@/lib/utils";
-import { deleteLeadAction } from "./actions";
+import { bulkDeleteLeadsAction, bulkEditLeadsAction } from "./actions";
 import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
@@ -42,7 +42,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const canEdit = session.can("leads.edit");
 
   const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
+  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && typeof v === "string" && v) query.set(k, v);
   const withParams = (extra: Record<string, string>) => {
     const p = new URLSearchParams(query);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
@@ -64,9 +64,26 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     { key: "to", label: "To", value: filters.to },
   ]);
   const filtersActive = chips.length > 0;
+  const allScope = session.user.viewScope === "all";
+  const canBulk = canEdit || session.can("leads.delete");
+
+  // Select mode: what each ticked lead currently has, and what can be set on all of them at once.
+  const bulkValues = board ? {} : Object.fromEntries(rows.map((r) => [r.id, {
+    stage_id: String(r.stageId), owner_id: r.ownerId ? String(r.ownerId) : "", source_id: r.sourceId ? String(r.sourceId) : "",
+    type_id: r.typeId ? String(r.typeId) : "", batch_id: r.batchId ? String(r.batchId) : "",
+  }]));
+  const bulkFields: BulkField[] = [
+    { name: "stage_id", label: "Status", kind: "select", options: stages.map((x) => ({ value: String(x.id), label: x.name })) },
+    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.counsellors.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
+    { name: "source_id", label: "Lead source", kind: "select", noneLabel: "None", options: options.sources.map((x) => ({ value: String(x.id), label: x.name })) },
+    { name: "type_id", label: "Lead type", kind: "select", noneLabel: "None", options: options.types.map((x) => ({ value: String(x.id), label: x.name })) },
+    { name: "batch_id", label: "Program · Batch (sets the course fee)", kind: "select", options: options.programs.flatMap((pr) => pr.batches.map((b) => ({ value: String(b.id), label: `${pr.name} · ${b.name}` }))) },
+    { name: "lost_reason", label: "Reason, if the new status is lost", kind: "text" },
+  ];
 
   return (
-    <>
+    // Keyed on the view: switching List <-> Board is a soft navigation that would otherwise keep select mode's state.
+    <SelectionProvider key={board ? "board" : "list"} ids={board ? [] : rows.map((r) => r.id)} initialOn={!board && text(sp.select) === "1"}>
       <Suspense>
         <Flash />
       </Suspense>
@@ -74,7 +91,20 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         title="Leads"
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads" }]}
         actions={
-          <>
+          <WhenSelecting
+            selecting={
+              <BulkBar
+                noun={{ one: "lead", many: "leads" }}
+                deleteWarning="Their activities are deleted too; quotes stay but lose the link."
+                values={bulkValues}
+                fields={bulkFields}
+                onDelete={bulkDeleteLeadsAction}
+                onEdit={bulkEditLeadsAction}
+                canDelete={session.can("leads.delete")}
+                canEdit={canEdit}
+              />
+            }
+          >
             {session.can("leads.import") && (
               <ButtonLink href="/leads/import" variant="secondary">
                 Import
@@ -92,7 +122,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               </MenuDetails>
             )}
             {session.can("leads.create") && <ButtonLink href="/leads/new">Create lead</ButtonLink>}
-          </>
+          </WhenSelecting>
         }
       />
 
@@ -104,11 +134,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           sort={{ value: sort, options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "fee_desc", label: "Fee: high to low" }, { value: "fee_asc", label: "Fee: low to high" }, { value: "name", label: "Learner A to Z" }] }}
           chips={chips}
           extra={
-            <nav className="flex gap-1 rounded-full border border-border p-1" aria-label="View">
-              <Link href={withParams({ view: "list" })} aria-current={!board ? "true" : undefined} className={`rounded-full px-3 py-1 text-xs font-semibold ${!board ? "bg-brand text-brand-foreground" : "hover:bg-muted"}`}>List</Link>
-              <Link href={withParams({ view: "board" })} aria-current={board ? "true" : undefined} className={`rounded-full px-3 py-1 text-xs font-semibold ${board ? "bg-brand text-brand-foreground" : "hover:bg-muted"}`}>Board</Link>
-            </nav>
+            // One button that switches to the other view.
+            <ButtonLink href={withParams({ view: board ? "list" : "board" })} variant="secondary" aria-label={board ? "Switch to list view" : "Switch to board view"}>
+              {board ? <><List size={15} aria-hidden /> List</> : <><Columns3 size={15} aria-hidden /> Board</>}
+            </ButtonLink>
           }
+          end={canBulk ? (board ? <ButtonLink href={withParams({ view: "list", select: "1" })} variant="secondary">Select</ButtonLink> : <SelectToggle />) : undefined}
         >
           <FilterField label="Status">
             <Select name="stage" defaultValue={sp.stage as string} className="w-full">
@@ -193,12 +224,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12">Sr</Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th className="text-right">Final fee</Th><Th>Lead date</Th><Th className="text-right">Actions</Th>
+                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Lead date</Th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
+                  <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * PAGE_SIZE + i + 1} label={r.learner} /></Td>
                     <Td>
                       <QuickLook
                         data={{
@@ -210,7 +241,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         }}
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold">{niceName(r.learner)}</p>
+                          <Link href={`/leads/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.learner)}</Link>
                           <p className="max-w-56 truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ")}</p>
                         </div>
                       </QuickLook>
@@ -218,20 +249,16 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     <Td>
                       {canEdit ? <StageSelect leadId={r.id} stageId={r.stageId} stages={stages} /> : <span className="text-xs font-semibold">{r.stage}</span>}
                     </Td>
-                    <Td>{r.program ? <>{r.program}{r.batch && <span className="text-muted-foreground"> · {r.batch}</span>}</> : <Blank />}</Td>
+                    <Td>
+                      {r.program ? (
+                        <p className="max-w-52 truncate" title={[r.program, r.batch].filter(Boolean).join(" · ")}>
+                          {r.program}{r.batch && <span className="text-muted-foreground"> · {r.batch}</span>}
+                        </p>
+                      ) : <Blank />}
+                    </Td>
+                    {allScope && <Td className="whitespace-nowrap">{r.owner ?? <Blank />}</Td>}
                     <Td className="text-right tabular-nums">{formatMoney(r.finalFee ?? r.courseFee)}</Td>
                     <Td className="whitespace-nowrap">{formatDate(r.createdAt)}</Td>
-                    <Td>
-                      <div className="flex items-center justify-end gap-1">
-                        <ButtonLink href={`/leads/${r.id}`} variant="ghost" size="icon" aria-label={`View ${r.learner}`}><Eye size={16} /></ButtonLink>
-                        {canEdit && <ButtonLink href={`/leads/${r.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${r.learner}`}><Pencil size={16} /></ButtonLink>}
-                        {session.can("leads.delete") && (
-                          <form action={deleteLeadAction.bind(null, r.id)}>
-                            <ConfirmButton message={`Delete the lead for ${r.learner}? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.learner}`}><Trash2 size={16} /></ConfirmButton>
-                          </form>
-                        )}
-                      </div>
-                    </Td>
                   </tr>
                 ))}
               </tbody>
@@ -240,6 +267,6 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </div>
         )}
       </Card>
-    </>
+    </SelectionProvider>
   );
 }

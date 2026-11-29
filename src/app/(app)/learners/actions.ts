@@ -2,15 +2,16 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners } from "@/db/schema";
+import { colleges, learners, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { keysFor, splitList } from "@/lib/phone";
 import { optional, optionalInt, tidy, str } from "@/lib/utils";
 import { collegeErrors, learnerErrors } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
+import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { findCollegeByName, findExistingLearner, readPlace } from "@/server/learner-service";
 import { learnerScope } from "@/server/scope";
 
@@ -79,6 +80,7 @@ export async function deleteLearnerAction(id: number) {
   await db.delete(learners).where(and(eq(learners.id, id), learnerScope(session)));
   revalidatePath("/learners");
   revalidatePath("/leads");
+  revalidatePath("/quotes");
   redirect("/learners?saved=deleted");
 }
 
@@ -119,4 +121,51 @@ export async function deleteCollegeAction(id: number) {
   revalidatePath("/colleges");
   revalidatePath("/learners");
   redirect("/colleges?saved=deleted");
+}
+
+// ---------------------------------------------------------------- bulk (select mode on the Learners list)
+
+export async function bulkDeleteLearnersAction(rawIds: unknown): Promise<BulkResult> {
+  const session = await requireSession();
+  if (!session.can("learners.manage")) return { ok: false, error: "You don't have permission to delete learners." };
+  const ids = bulkIds(rawIds);
+  if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  const gone = await db.delete(learners).where(and(inArray(learners.id, ids), learnerScope(session))).returning({ id: learners.id });
+  revalidatePath("/learners");
+  revalidatePath("/leads");
+  revalidatePath("/quotes");
+  revalidatePath("/dashboard");
+  return { ok: true, count: gone.length };
+}
+
+/** Sets the same counsellor / college (students only) / year / city on many learners. Only the fields sent are changed. */
+export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Promise<BulkResult> {
+  const session = await requireSession();
+  if (!session.can("learners.manage")) return { ok: false, error: "You don't have permission to edit learners." };
+  const ids = bulkIds(rawIds);
+  if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+  const ownerId = patchId(p.owner_id), collegeId = patchId(p.college_id);
+  const year = p.year === undefined ? undefined : p.year === "" ? null : parseYear(String(p.year));
+  const city = typeof p.city === "string" ? tidy(p.city).slice(0, 200) || undefined : undefined;
+  if (Number.isNaN(ownerId) || Number.isNaN(collegeId) || (p.year !== undefined && p.year !== "" && year === null)) return { ok: false, error: "Some of the values aren't valid." };
+  if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign learners." };
+  if (ownerId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.active, true))).limit(1))[0]) return { ok: false, error: "That counsellor isn't active." };
+  if (collegeId && !(await db.select({ id: colleges.id }).from(colleges).where(eq(colleges.id, collegeId)).limit(1))[0]) return { ok: false, error: "That college is no longer in the list." };
+
+  const scope = and(inArray(learners.id, ids), learnerScope(session));
+  const common: Partial<typeof learners.$inferInsert> = {};
+  if (ownerId !== undefined) common.ownerId = ownerId;
+  if (year !== undefined) common.year = year;
+  if (city !== undefined) common.city = city;
+  // Both updates or neither.
+  const count = await db.transaction(async (tx) => {
+    let n = 0;
+    if (Object.keys(common).length) n = (await tx.update(learners).set({ ...common, updatedAt: new Date() }).where(scope).returning({ id: learners.id })).length;
+    // A college belongs to students only (working professionals have a company instead).
+    if (collegeId !== undefined) n = Math.max(n, (await tx.update(learners).set({ collegeId, updatedAt: new Date() }).where(and(scope, eq(learners.kind, "student"))).returning({ id: learners.id })).length);
+    return n;
+  });
+  revalidatePath("/learners");
+  return { ok: true, count };
 }

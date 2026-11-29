@@ -21,8 +21,11 @@ function makePool() {
   return new Pool({
     connectionString: u.toString(),
     ssl: { rejectUnauthorized: false },
-    // Serverless functions each hold their own pool, so keep it small in production.
-    max: process.env.NODE_ENV === "production" ? 2 : 10,
+    // Small everywhere: serverless functions each hold their own pool, and one page render fires ~11 queries at
+    // once, so a bigger pool opens that many connections in a burst. Some networks drop bursts of new
+    // connections (TCP retries at 1, 2, 4… s), which made dev pages take 4-9 s and hit connectionTimeoutMillis.
+    // Queries take ~15 ms, so two connections serve a render in well under a second.
+    max: 2,
     connectionTimeoutMillis: 10_000, // fail fast instead of waiting for Vercel's 300 s kill
     idleTimeoutMillis: 5_000,
     maxLifetimeSeconds: 300,

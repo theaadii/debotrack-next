@@ -18,3 +18,19 @@ export function oneOf<T extends string>(v: P, allowed: readonly T[]): T | undefi
   const s = text(v);
   return allowed.find((a) => a === s);
 }
+
+/** What a bulk action (select mode) answers: how many rows it changed, or why it refused. */
+export type BulkResult = { ok: boolean; error?: string; count?: number };
+
+/** Ids sent by a bulk action from the browser: unique positive integers that fit the database, at most 500. */
+export function bulkIds(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return [];
+  return [...new Set(raw.filter((x): x is number => Number.isInteger(x) && x > 0 && x < 2 ** 31))].slice(0, 500);
+}
+
+/** A bulk-edit field: undefined = leave unchanged, "" = clear (null), digits = that id, anything else = NaN (reject). */
+export function patchId(v: unknown): number | null | undefined {
+  if (v === undefined) return undefined;
+  if (v === "") return null;
+  return typeof v === "string" && /^[1-9]\d{0,8}$/.test(v) ? Number(v) : Number.NaN;
+}

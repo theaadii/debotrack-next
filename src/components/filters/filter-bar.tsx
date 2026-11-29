@@ -4,7 +4,7 @@ import { X } from "lucide-react";
 import { SlidersHorizontal } from "lucide-react";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
-import { AutoSubmitForm } from "./auto-submit-form";
+import { FilterForm } from "./filter-form";
 
 export type Chip = { label: string; href: string };
 
@@ -19,8 +19,9 @@ export function FilterField({ label, children }: { label: string; children: Reac
 }
 
 /**
- * The same filter strip on every list: search, "sort by", a collapsible panel of section-specific filters,
- * and removable chips for whatever is applied. Dropdowns and dates apply as soon as they change.
+ * The same filter strip on every list: a search box, a Filters panel (sort plus the section's own filters, applied with
+ * "Show results", which also closes the panel), removable chips for whatever is applied, and an `end` slot on the far
+ * right (e.g. the Select button).
  */
 export function FilterBar({
   basePath,
@@ -30,6 +31,7 @@ export function FilterBar({
   chips,
   children,
   extra,
+  end,
 }: {
   basePath: string;
   hidden?: Record<string, string>;
@@ -38,38 +40,47 @@ export function FilterBar({
   chips: Chip[];
   children?: React.ReactNode;
   extra?: React.ReactNode;
+  end?: React.ReactNode;
 }) {
-  // Navigation is client-side now, so the uncontrolled fields would keep stale values after a chip is removed:
-  // remount them whenever the applied search, sort or filters change.
+  // Navigation is client-side, so the uncontrolled fields would keep stale values after a chip is removed:
+  // remount them whenever the applied search, sort or filters change. The panel then starts closed again.
   const applied = JSON.stringify([search.value ?? "", sort.value, chips.map((c) => c.label)]);
+  const clearHref = basePath + (hidden?.view ? `?view=${hidden.view}` : "");
   return (
     <div className="border-b border-border p-3 md:p-4">
-      <AutoSubmitForm action={basePath} role="search" className="space-y-3">
+      <FilterForm action={basePath} role="search" className="space-y-3">
         <Fragment key={applied}>
+        {/* First submit button = what Enter in the search box presses. */}
+        <button type="submit" className="sr-only" tabIndex={-1}>Search</button>
         {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <div className="flex flex-wrap items-center gap-2">
-          {children && <input id="filters-open" type="checkbox" className="peer sr-only" defaultChecked={chips.length > 0} />}
-          <div className="min-w-48 flex-1">
+          <input id="filters-open" type="checkbox" className="peer sr-only" aria-label="Show filters" />
+          <div className="min-w-40 flex-1 sm:max-w-sm">
             <label htmlFor="q" className="sr-only">Search</label>
             <Input id="q" name="q" type="search" placeholder={search.placeholder} defaultValue={search.value} />
           </div>
-          <label className="flex items-center gap-2 text-sm">
-            <span className="hidden text-muted-foreground sm:inline">Sort by</span>
-            <Select name="sort" defaultValue={sort.value} aria-label="Sort by" className="w-44">
-              {sort.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </Select>
+          <label htmlFor="filters-open" className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted peer-checked:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
+            <SlidersHorizontal size={15} aria-hidden /> Filters{chips.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-brand-foreground">{chips.length}</span>}
           </label>
-          {children && (
-            <label htmlFor="filters-open" className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted peer-checked:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
-              <SlidersHorizontal size={15} aria-hidden /> Filters{chips.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-brand-foreground">{chips.length}</span>}
-            </label>
-          )}
-          <Button type="submit" size="md" className="sm:hidden">Apply</Button>
           {extra}
-          {children && <div className="order-last hidden w-full gap-3 rounded-xl border border-border bg-muted/30 p-3 peer-checked:grid sm:grid-cols-2 lg:grid-cols-4">{children}</div>}
+          {end && <div className="ml-auto flex items-center gap-2">{end}</div>}
+          <div className="order-last hidden w-full rounded-xl border border-border bg-muted/30 p-3 peer-checked:block">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <FilterField label="Sort by">
+                <Select name="sort" defaultValue={sort.value} className="w-full">
+                  {sort.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </Select>
+              </FilterField>
+              {children}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+              <Button type="submit">Show results</Button>
+              {chips.length > 0 && <ClearFilters href={clearHref} />}
+            </div>
+          </div>
         </div>
         </Fragment>
-      </AutoSubmitForm>
+      </FilterForm>
       {chips.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {chips.map((c) => (
@@ -77,10 +88,18 @@ export function FilterBar({
               {c.label} <X size={12} aria-hidden />
             </Link>
           ))}
-          <Link href={basePath + (hidden?.view ? `?view=${hidden.view}` : "")} className="text-xs font-semibold text-muted-foreground hover:underline">Clear all</Link>
+          <ClearFilters href={clearHref} />
         </div>
       )}
     </div>
+  );
+}
+
+function ClearFilters({ href }: { href: string }) {
+  return (
+    <Link href={href} className="inline-flex h-8 items-center gap-1.5 rounded-full border border-danger/60 px-3 text-xs font-semibold text-danger hover:bg-danger/10">
+      <X size={13} aria-hidden /> Clear all filters
+    </Link>
   );
 }
 
@@ -91,7 +110,7 @@ export function buildChips(basePath: string, sp: Record<string, string | string[
     if (!d.value) continue;
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) {
-      if (k === d.key || k === "page" || k === "saved") continue;
+      if (k === d.key || k === "page" || k === "saved" || k === "select") continue;
       if (typeof v === "string" && v) params.set(k, v);
     }
     const qs = params.toString();

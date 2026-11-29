@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { learnerFiltersFrom, listLearners } from "@/server/learners";
@@ -11,10 +12,10 @@ import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-
 import { num } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { LearnersTabs } from "@/components/learners-tabs";
-import { ConfirmButton } from "@/components/confirm-button";
+import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
 import { Flash } from "@/components/flash";
 import { formatDate, yearLabel, niceName } from "@/lib/utils";
-import { deleteLearnerAction } from "./actions";
+import { bulkDeleteLearnersAction, bulkEditLearnersAction } from "./actions";
 import { QuickLook } from "@/components/quick-look";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
@@ -44,18 +45,45 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     { key: "to", label: "Added to", value: filters.to },
   ]);
 
+  const allScope = session.user.viewScope === "all";
+  // Select mode: what each ticked learner currently has, and what can be set on all of them at once.
+  const bulkValues = Object.fromEntries(rows.map((r) => [r.id, {
+    kind: r.kind, owner_id: r.ownerId ? String(r.ownerId) : "", college_id: r.collegeId ? String(r.collegeId) : "", year: r.year ? String(r.year) : "", city: r.city ?? "",
+  }]));
+  const bulkFields: BulkField[] = [
+    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.counsellors.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
+    // Only students have a college (working professionals have a company), so it is off when any ticked learner is a professional.
+    { name: "college_id", label: "School / College", kind: "select", noneLabel: "None", options: options.colleges.map((c) => ({ value: String(c.id), label: c.name })),
+      onlyWhen: { field: "kind", equals: "student", reason: "Some ticked learners are working professionals, who have a company instead of a college." } },
+    { name: "year", label: "Year", kind: "select", noneLabel: "None", options: [1, 2, 3, 4, 5, 6].map((y) => ({ value: String(y), label: yearLabel(y) })) },
+    { name: "city", label: "City", kind: "text" },
+  ];
+
   return (
-    <>
+    <SelectionProvider ids={rows.map((r) => r.id)}>
       <Suspense><Flash /></Suspense>
       <PageHeader
         title="Learners"
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Learners" }]}
         actions={
-          <>
+          <WhenSelecting
+            selecting={
+              <BulkBar
+                noun={{ one: "learner", many: "learners" }}
+                deleteWarning="Their leads, activities and quotes are deleted too."
+                values={bulkValues}
+                fields={bulkFields}
+                onDelete={bulkDeleteLearnersAction}
+                onEdit={bulkEditLearnersAction}
+                canDelete={manage}
+                canEdit={manage}
+              />
+            }
+          >
             {session.can("leads.import") && <ButtonLink href="/learners/import" variant="secondary">Import</ButtonLink>}
             <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
             {manage && <ButtonLink href="/learners/new"><Plus size={16} aria-hidden /> Add learner</ButtonLink>}
-          </>
+          </WhenSelecting>
         }
       />
       <LearnersTabs active="learners" />
@@ -66,6 +94,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           search={{ value: filters.q, placeholder: "Search name, phone, email, college, branch…" }}
           sort={{ value: sort, options: [{ value: "newest", label: "Newest added" }, { value: "oldest", label: "Oldest added" }, { value: "name_asc", label: "Name A to Z" }, { value: "name_desc", label: "Name Z to A" }] }}
           chips={chips}
+          end={manage ? <SelectToggle /> : undefined}
         >
           <FilterField label="College">
             <Select name="college" defaultValue={sp.college as string} className="w-full">
@@ -108,12 +137,12 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
-                <tr><Th className="w-12">Sr</Th><Th>Learner</Th><Th>College · Branch</Th>{session.user.viewScope === "all" && <Th>Counsellor</Th>}<Th>Status</Th><Th className="text-right">Actions</Th></tr>
+                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College · Branch</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.id} className={r.enrolled > 0 ? "hover:bg-muted/50" : "bg-brand-tint/40 hover:bg-brand-tint"}>
-                    <Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
+                    <Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * PAGE_SIZE + i + 1} label={r.name} /></Td>
                     <Td>
                       <QuickLook
                         data={{
@@ -125,7 +154,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                         }}
                       >
                         <div className="min-w-0">
-                          <p className="font-semibold">{niceName(r.name)}</p>
+                          <Link href={`/learners/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.name)}</Link>
                           <p className="truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.emails[0]].filter(Boolean).join(" · ") || "No contact"}</p>
                         </div>
                       </QuickLook>
@@ -138,20 +167,15 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                         </>
                       ) : <Blank />}
                     </Td>
-                    {session.user.viewScope === "all" && <Td>{r.owner ?? <Blank />}</Td>}
+                    {allScope && <Td>{r.owner ?? <Blank />}</Td>}
                     <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>
-                    <Td>
-                      <div className="flex items-center justify-end gap-1">
-                        {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${r.id}`} variant="secondary" size="sm">Create lead</ButtonLink>}
-                        <ButtonLink href={`/learners/${r.id}`} variant="ghost" size="icon" aria-label={`View ${r.name}`}><Eye size={16} /></ButtonLink>
-                        {manage && <ButtonLink href={`/learners/${r.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${r.name}`}><Pencil size={16} /></ButtonLink>}
-                        {manage && (
-                          <form action={deleteLearnerAction.bind(null, r.id)}>
-                            <ConfirmButton message={`Delete ${r.name} and all their leads? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
-                          </form>
-                        )}
-                      </div>
-                    </Td>
+                    {session.can("leads.create") && (
+                      <Td className="text-right">
+                        <WhenSelecting selecting={null}>
+                          <ButtonLink href={`/leads/new?learner=${r.id}`} variant="secondary" size="sm">Create lead</ButtonLink>
+                        </WhenSelecting>
+                      </Td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -160,6 +184,6 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           </div>
         )}
       </Card>
-    </>
+    </SelectionProvider>
   );
 }
