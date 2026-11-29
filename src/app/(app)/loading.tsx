@@ -1,3 +1,7 @@
+/**
+ * Page skeleton. Every page folder re-exports this from its own loading.tsx: on a navigation between two pages
+ * this group-level boundary is already on screen, so only a boundary inside the page's own segment keeps it instant.
+ */
 export default function Loading() {
   return (
     <div className="space-y-4" aria-busy="true" aria-label="Loading">
