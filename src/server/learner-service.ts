@@ -3,7 +3,7 @@ import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { colleges, learners } from "@/db/schema";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
-import { optional, parseId, str, tidy } from "@/lib/utils";
+import { EXPERIENCE_RANGES, optional, parseId, str, tidy } from "@/lib/utils";
 import { lengthErrors, LIMITS } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 
@@ -14,7 +14,6 @@ export type Place = {
   company: string | null; designation: string | null; experienceYears: number | null;
 };
 
-const MAX_EXPERIENCE = 60;
 const NO_STUDY = { collegeId: null, branch: null, year: null, qualification: null } as const;
 const NO_WORK = { company: null, designation: null, experienceYears: null } as const;
 
@@ -27,7 +26,7 @@ export async function readPlace(form: FormData, errors: Record<string, string>):
     const company = optional(form, "company"), designation = optional(form, "designation");
     const exp = optional(form, "experience_years");
     const experienceYears = exp === null ? null : Number(exp);
-    if (experienceYears !== null && !(Number.isInteger(experienceYears) && experienceYears >= 0 && experienceYears <= MAX_EXPERIENCE)) errors.experience_years = `Enter whole years, from 0 to ${MAX_EXPERIENCE}.`;
+    if (experienceYears !== null && !EXPERIENCE_RANGES.some((r) => r.value === experienceYears)) errors.experience_years = "Choose a range from the list.";
     Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], designation: [designation, LIMITS.short, "The designation"] }));
     return { kind: "professional", ...NO_STUDY, company, designation, experienceYears: errors.experience_years ? null : experienceYears };
   }

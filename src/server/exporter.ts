@@ -8,7 +8,7 @@ import { allLeads, type LeadFilters } from "./leads";
 import { allLearners, type LearnerFilters } from "./learners";
 import { toCsv, toXlsx } from "./spreadsheet";
 import { connectionSearch } from "./connections";
-import { formatDate, formatDateTime, istDate, yearLabel } from "@/lib/utils";
+import { EXPERIENCE_RANGES, formatDate, formatDateTime, istDate, yearLabel } from "@/lib/utils";
 
 type Cell = string | number | null;
 /** What an export shows for a value that was never set (the importer reads it back as empty). */
@@ -43,7 +43,7 @@ export async function buildLearnersExport(session: Session, filters: LearnerFilt
   const rows = await allLearners(session, filters);
   return {
     headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Designation", "Years of Experience", "Type", "Counsellor", "Leads", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, r.experienceYears ?? NA, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
+    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, r.experienceYears === null ? NA : EXPERIENCE_RANGES.find((x) => x.value === r.experienceYears)?.label ?? r.experienceYears, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
   };
 }
 

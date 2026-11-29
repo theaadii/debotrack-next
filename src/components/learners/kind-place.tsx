@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { SelectField, TextField } from "@/components/forms";
-import { yearLabel } from "@/lib/utils";
+import { EXPERIENCE_RANGES, yearLabel } from "@/lib/utils";
 
 const KINDS = [{ value: "student", label: "Student" }, { value: "professional", label: "Working professional" }];
 const YEARS = [1, 2, 3, 4, 5, 6].map((y) => ({ value: y, label: yearLabel(y) }));
@@ -37,7 +37,7 @@ export function KindPlace({ d, colleges }: { d: KindPlaceValues; colleges: { id:
         <>
           <TextField name="company" label="Company" defaultValue={d.company} />
           <TextField name="designation" label="Designation" defaultValue={d.designation} />
-          <TextField name="experience_years" label="Years of experience" type="number" inputMode="numeric" min={0} max={60} step={1} defaultValue={d.experience_years} />
+          <SelectField name="experience_years" label="Years of experience" options={EXPERIENCE_RANGES.map((r) => ({ value: r.value, label: r.label }))} defaultValue={d.experience_years} />
         </>
       )}
     </>

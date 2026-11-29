@@ -131,7 +131,16 @@ export function niceTitle(title: string | null | undefined): string {
 /** "Referral" (any case) is the lead source that asks who referred the learner. */
 export const isReferral = (sourceName: string | null | undefined) => sourceName?.trim().toLowerCase() === "referral";
 
-export const experienceLabel = (n: number | null | undefined) => (n === null || n === undefined ? null : `${n} year${n === 1 ? "" : "s"} of experience`);
+/** Years of experience is picked as a range; the database keeps the range's lower bound. */
+export const EXPERIENCE_RANGES = [
+  { value: 0, label: "0-1 years" },
+  { value: 2, label: "2-3 years" },
+  { value: 4, label: "4-5 years" },
+  { value: 6, label: "5+ years" },
+] as const;
+
+export const experienceLabel = (n: number | null | undefined) =>
+  n === null || n === undefined ? null : `${[...EXPERIENCE_RANGES].reverse().find((r) => n >= r.value)!.label} of experience`;
 
 /** The line under a learner's college / company: branch and year for a student, designation and experience for a professional. */
 export function placeDetail(l: { kind: string; branch: string | null; year: number | null; designation: string | null; experienceYears: number | null }): string {

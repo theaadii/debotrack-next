@@ -24,8 +24,9 @@ export function Flash() {
 
   useEffect(() => {
     if (!saved && !problem) return;
-    if (problem) toast.error(problem.slice(0, 200));
-    else if (saved) toast.success(MESSAGES[saved] ?? "Done.");
+    // One fixed id: when dev StrictMode runs this effect twice, the second toast replaces the first.
+    if (problem) toast.error(problem.slice(0, 200), { id: "flash" });
+    else if (saved) toast.success(MESSAGES[saved] ?? "Done.", { id: "flash" });
     const next = new URLSearchParams(params.toString());
     next.delete("saved");
     next.delete("error");

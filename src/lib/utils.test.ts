@@ -17,3 +17,13 @@ describe("dates", () => {
     expect(parseDay("")).toBeNull();
   });
 });
+
+describe("experienceLabel", () => {
+  it("names the range a stored lower bound belongs to", async () => {
+    const { experienceLabel } = await import("./utils");
+    expect(experienceLabel(0)).toBe("0-1 years of experience");
+    expect(experienceLabel(2)).toBe("2-3 years of experience");
+    expect(experienceLabel(6)).toBe("5+ years of experience");
+    expect(experienceLabel(null)).toBeNull();
+  });
+});
