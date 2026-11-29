@@ -7,10 +7,13 @@ import { COLUMNS, LEARNER_TEMPLATE_KEYS, TEMPLATE_KEYS, type ColKey } from "@/li
 import { allLeads, type LeadFilters } from "./leads";
 import { allLearners, type LearnerFilters } from "./learners";
 import { toCsv, toXlsx } from "./spreadsheet";
+import { yearLabel } from "@/lib/utils";
 
 type Cell = string | number | null;
-const date = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : "");
-const stamp = (d: Date | null) => (d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }).replace(",", "") : "");
+/** What an export shows for a value that was never set (the importer reads it back as empty). */
+const NA = "N/A";
+const date = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : NA);
+const stamp = (d: Date | null) => (d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }).replace(",", "") : NA);
 const label = (key: ColKey) => COLUMNS.find((c) => c.key === key)!.label;
 
 export type Built = { headers: string[]; rows: Cell[][] };
@@ -22,13 +25,13 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
     headers: keys.map(label),
     rows: rows.map((r) => {
       const by: Record<ColKey, Cell> = {
-        lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? "", branch: r.branch ?? "",
-        year: r.year ? `${r.year}${r.year === 1 ? "st" : r.year === 2 ? "nd" : r.year === 3 ? "rd" : "th"} Year` : "", title: r.title, source: r.source ?? "", type: r.type ?? "",
-        stage: r.stage, counsellor: r.owner ?? "", course_fee: r.courseFee === null ? "" : Number(r.courseFee), expected_close_date: date(r.expectedCloseDate),
-        program: r.program ?? "", batch: r.batch ?? "", city: r.city ?? "", qualification: r.qualification ?? "",
-        discount_type: r.discountType === "percent" ? "Percent" : r.discountType === "fixed" ? "Fixed" : "",
-        discount_value: r.discountValue === null ? "" : Number(r.discountValue), final_fee: r.finalFee === null ? "" : Number(r.finalFee),
-        remarks: r.remarks ?? "", lost_reason: r.lostReason ?? "", created_at: stamp(r.createdAt), closed_at: stamp(r.closedAt),
+        lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? NA, branch: r.branch ?? NA,
+        year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, type: r.type ?? NA,
+        stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: date(r.expectedCloseDate),
+        program: r.program ?? NA, batch: r.batch ?? NA, city: r.city ?? NA, qualification: r.qualification ?? NA,
+        discount_type: r.discountType === "percent" ? "Percent" : r.discountType === "fixed" ? "Fixed" : NA,
+        discount_value: r.discountValue === null ? NA : Number(r.discountValue), final_fee: r.finalFee === null ? NA : Number(r.finalFee),
+        remarks: r.remarks ?? NA, lost_reason: r.lostReason ?? NA, created_at: stamp(r.createdAt), closed_at: stamp(r.closedAt),
       };
       return keys.map((k) => by[k]);
     }),
@@ -39,7 +42,7 @@ export async function buildLearnersExport(session: Session, filters: LearnerFilt
   const rows = await allLearners(session, filters);
   return {
     headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Type", "Counsellor", "Enquiries", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? "", r.branch ?? "", r.year ?? "", r.city ?? "", r.qualification ?? "", r.kind === "professional" ? "Working professional" : "Student", r.owner ?? "", r.enquiries, date(r.createdAt)]),
+    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
   };
 }
 
@@ -49,10 +52,11 @@ export async function buildConnectionsExport(): Promise<Built> {
     .from(connections)
     .leftJoin(colleges, eq(colleges.id, connections.collegeId))
     .orderBy(asc(colleges.name), asc(connections.name));
-  return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: rows.map((r) => [r.name, r.designation ?? "", r.phone ?? "", r.email ?? "", r.institution ?? "", r.notes ?? ""]) };
+  return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: rows.map((r) => [r.name, r.designation ?? NA, r.phone ?? NA, r.email ?? NA, r.institution ?? NA, r.notes ?? NA]) };
 }
 
-export function buildTemplate(kind: "leads" | "learners" | "connections"): Built {
+export function buildTemplate(kind: "leads" | "learners" | "connections" | "colleges"): Built {
+  if (kind === "colleges") return { headers: ["Name", "City", "Website"], rows: [["Sample Engineering College", "Nashik", "https://example.edu"]] };
   if (kind === "connections") return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: [["Dr. A. Sharma", "HOD", "98765 43210", "sharma@college.edu", "Sample Engineering College", "Met at the campus drive"]] };
   const keys = kind === "learners" ? LEARNER_TEMPLATE_KEYS : TEMPLATE_KEYS;
   const sample: Partial<Record<ColKey, Cell>> = { name: "Asha Verma", phone: "98765 43210", email: "asha@example.com", college: "Sample Engineering College", branch: "CSE", year: "3rd Year", city: "Pune", qualification: "B.E. (pursuing)", source: "Web", remarks: "Interested in the weekend batch" };

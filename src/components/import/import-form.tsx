@@ -69,7 +69,7 @@ function Failures({ failed }: { failed: { row: number; reason: string }[] }) {
   if (failed.length === 0) return null;
   return (
     <details className="mt-3 rounded-lg border border-border p-3 text-sm" open={failed.length <= 8}>
-      <summary className="cursor-pointer font-semibold">{failed.length} row{failed.length === 1 ? "" : "s"} could not be imported</summary>
+      <summary className="cursor-pointer font-semibold">{failed.length} row{failed.length === 1 ? " was" : "s were"} skipped, and why</summary>
       <ul className="mt-2 max-h-56 space-y-1 overflow-y-auto text-muted-foreground">
         {failed.slice(0, 100).map((f) => (
           <li key={f.row}>
@@ -91,7 +91,7 @@ export function ImportForm({
   canAssign,
 }: {
   action: (state: ImportState, form: FormData) => Promise<ImportState>;
-  mode: "leads" | "learners" | "connections";
+  mode: "leads" | "learners" | "connections" | "colleges";
   sources: Opt[];
   counsellors: Opt[];
   colleges: Opt[];
@@ -108,8 +108,10 @@ export function ImportForm({
         <CardTitle className="mb-1">1. Get the template</CardTitle>
         <p className="mb-3 text-sm text-muted-foreground">
           {mode === "connections"
-            ? "Columns: Name, Designation, Phone, Email, School / College, Notes."
-            : "Your own file works too: columns are matched by their titles (Name, Phone, Email, College, Branch, Year…), in any order."}
+            ? "Columns: Name, Designation, Phone, Email, School / College, Notes. The School / College must already be in the college list."
+            : mode === "colleges"
+            ? "Columns: Name, City, Website. Names already in the list are skipped."
+            : "The School / College column must match a name in the college list; rows that don't are skipped. Your own file works too: columns are matched by their titles (Name, Phone, Email, College, Branch, Year…), in any order."}
         </p>
         <div className="flex gap-2">
           <a href={`/api/template?for=${mode}&format=csv`} className="rounded-full border border-foreground px-4 py-2 text-sm font-semibold hover:bg-brand-tint">Download CSV template</a>
@@ -125,16 +127,18 @@ export function ImportForm({
           <FilePicker onValid={setHasFile} />
         </Card>
 
-        {mode !== "connections" && (
+        {(mode === "leads" || learners) && (
           <Card>
             <CardTitle className="mb-1">3. Same for every row <span className="text-xs font-normal text-muted-foreground">(optional)</span></CardTitle>
             <p className="mb-3 text-sm text-muted-foreground">
               Got a list that is all one college, branch or year? Choose it here and that column is skipped in the file: every row gets this value instead.
             </p>
             <div className="grid gap-4 md:grid-cols-3">
-              <Field label="College" htmlFor="all_college">
-                <Input id="all_college" name="all_college" list="import-colleges" placeholder="Use the file's column" autoComplete="off" />
-                <datalist id="import-colleges">{colleges.map((c) => <option key={c.id} value={c.name} />)}</datalist>
+              <Field label="College" htmlFor="all_college_id">
+                <Select id="all_college_id" name="all_college_id" defaultValue="">
+                  <option value="">Use the file&apos;s column</option>
+                  {colleges.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </Select>
               </Field>
               <Field label="Branch / Stream" htmlFor="all_branch">
                 <Input id="all_branch" name="all_branch" placeholder="Use the file's column" autoComplete="off" />
@@ -197,7 +201,7 @@ export function ImportForm({
           <CardTitle className="mb-2">Import finished</CardTitle>
           <p className="text-sm">
             {r.rows} row{r.rows === 1 ? "" : "s"} read: <strong>{r.learnersCreated}</strong> new learner{r.learnersCreated === 1 ? "" : "s"}, <strong>{r.learnersUpdated}</strong> existing learner{r.learnersUpdated === 1 ? "" : "s"} updated
-            {!learners && <>, <strong>{r.leadsCreated}</strong> enquir{r.leadsCreated === 1 ? "y" : "ies"} created{r.leadsUpdated > 0 && <>, <strong>{r.leadsUpdated}</strong> updated</>}</>}, <strong>{r.failed.length}</strong> failed.
+            {!learners && <>, <strong>{r.leadsCreated}</strong> enquir{r.leadsCreated === 1 ? "y" : "ies"} created{r.leadsUpdated > 0 && <>, <strong>{r.leadsUpdated}</strong> updated</>}</>}, <strong>{r.failed.length}</strong> skipped.
           </p>
           {r.unknownColumns.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Columns not recognised, so skipped: {r.unknownColumns.join(", ")}.</p>}
           <Failures failed={r.failed} />
@@ -206,12 +210,12 @@ export function ImportForm({
           </p>
         </Card>
       )}
-      {state.connections && (
+      {state.added && (
         <Card aria-live="polite">
           <CardTitle className="mb-2">Import finished</CardTitle>
-          <p className="text-sm"><strong>{state.connections.created}</strong> connection{state.connections.created === 1 ? "" : "s"} added, <strong>{state.connections.failed.length}</strong> failed.</p>
-          <Failures failed={state.connections.failed} />
-          <p className="mt-3 text-sm"><Link href="/connections" className="font-semibold text-brand underline">See the connections</Link></p>
+          <p className="text-sm"><strong>{state.added.created}</strong> {mode === "colleges" ? "college" : "connection"}{state.added.created === 1 ? "" : "s"} added, <strong>{state.added.failed.length}</strong> skipped.</p>
+          <Failures failed={state.added.failed} />
+          <p className="mt-3 text-sm"><Link href={mode === "colleges" ? "/colleges" : "/connections"} className="font-semibold text-brand underline">See the {mode === "colleges" ? "college list" : "connections"}</Link></p>
         </Card>
       )}
     </div>

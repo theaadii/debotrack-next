@@ -11,7 +11,7 @@ export const COLUMNS: Column[] = [
   { key: "name", label: "Learner Name", aliases: ["learnername", "studentname", "name", "fullname", "student", "candidatename", "candidate"], importable: true },
   { key: "phone", label: "Phone", aliases: ["phone", "mobile", "mobileno", "mobilenumber", "phonenumber", "phoneno", "contactnumber", "contactno", "contact", "contactnumbers", "whatsapp", "whatsappnumber", "whatsappno"], importable: true },
   { key: "email", label: "Email", aliases: ["email", "emails", "emailid", "emailaddress", "mail"], importable: true },
-  { key: "college", label: "School / College / Company", aliases: ["schoolcollegecompany", "school", "college", "institute", "institution", "organization", "organisation", "company", "schoolcollege"], importable: true },
+  { key: "college", label: "School / College / Company", aliases: ["schoolcollegecompany", "school", "college", "institute", "institution", "schoolcollege"], importable: true },
   { key: "branch", label: "Branch / Stream", aliases: ["branch", "stream", "branchstream", "department", "dept"], importable: true },
   { key: "year", label: "Year of Study", aliases: ["year", "yearofstudy", "academicyear", "studyyear"], importable: true },
   { key: "title", label: "Enquiry Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },

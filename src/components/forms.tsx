@@ -6,6 +6,8 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import type { FormState } from "@/lib/form-state";
 
 const Ctx = createContext<FormState>({});
+/** For hand-built forms (not ActionForm): lets TextField / SelectField inside show their echoed value and error. */
+export const FormStateProvider = Ctx.Provider;
 
 /**
  * A form wired to a server action. Child fields (TextField, SelectField…) pick up their error and the
@@ -72,7 +74,8 @@ export function SelectField({
   const { value, error } = useField(name, defaultValue);
   return (
     <Field label={label} htmlFor={name} required={required} hint={hint} error={error} className={className}>
-      <Select id={name} name={name} defaultValue={value} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={describedBy(name, error, hint)} {...rest}>
+      {/* key: React's form reset doesn't re-apply a new defaultValue to a <select>, so remount it with the echoed value. */}
+      <Select key={value} id={name} name={name} defaultValue={value} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={describedBy(name, error, hint)} {...rest}>
         {emptyLabel !== null && <option value="">{emptyLabel}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>

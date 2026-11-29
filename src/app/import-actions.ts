@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import type { ImportState } from "@/lib/import-state";
 import { normalizeHeader } from "@/lib/csv-schema";
-import { optionalInt, str } from "@/lib/utils";
-import { emailProblem, LIMITS, phoneProblem, tooLong } from "@/lib/validate";
+import { blankish, optionalInt, str, tidy } from "@/lib/utils";
+import { collegeErrors, emailProblem, LIMITS, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { importSpreadsheet } from "@/server/importer";
 import { readSpreadsheet } from "@/server/spreadsheet";
-import { ensureCollege } from "@/server/learner-service";
+import { findCollegeByName, readCollegeId } from "@/server/learner-service";
 import { db } from "@/db";
-import { connections } from "@/db/schema";
+import { colleges, connections } from "@/db/schema";
 
 function fileFrom(form: FormData): File | string {
   const f = form.get("file");
@@ -30,6 +30,9 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
   const learnersOnly = form.get("learners_only") === "1";
   const yearRaw = str(form, "all_year");
   if (yearRaw && parseYear(yearRaw) === null) return { error: "That year isn't valid. Choose 1st to 6th year." };
+  const bad: Record<string, string> = {};
+  const allCollegeId = await readCollegeId(form, "all_college_id", bad);
+  if (bad.all_college_id) return { error: bad.all_college_id };
 
   try {
     const grid = await readSpreadsheet(file);
@@ -37,7 +40,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
       learnersOnly,
       defaultSourceId: optionalInt(form, "default_source_id"),
       assign: str(form, "assign") || "me",
-      all: { college: str(form, "all_college") || undefined, branch: str(form, "all_branch") || undefined, year: yearRaw ? parseYear(yearRaw) : undefined },
+      all: { collegeId: allCollegeId ?? undefined, branch: str(form, "all_branch") || undefined, year: yearRaw ? parseYear(yearRaw) : undefined },
     });
     revalidatePath("/leads");
     revalidatePath("/learners");
@@ -69,22 +72,64 @@ export async function importConnectionsAction(_prev: ImportState, form: FormData
     const out = { created: 0, failed: [] as { row: number; reason: string }[] };
     for (let r = 1; r < grid.length; r++) {
       const v: Partial<Record<(typeof cols)[number] & string, string>> = {};
-      cols.forEach((k, i) => k && (v[k] = (grid[r]![i] ?? "").trim()));
+      cols.forEach((k, i) => k && (v[k] = k === "name" ? (grid[r]![i] ?? "").trim() : blankish((grid[r]![i] ?? "").trim())));
       if (Object.values(v).every((x) => !x)) continue;
       try {
         if (!v.name) throw new Error("Missing name.");
         if (!v.phone && !v.email) throw new Error("Needs a phone number or an email.");
         const bad = tooLong(v.name, LIMITS.name, "The name") ?? (v.phone ? phoneProblem(v.phone) : null) ?? (v.email ? emailProblem(v.email) : null)
-          ?? tooLong(v.designation, LIMITS.short, "The designation") ?? tooLong(v.institution, LIMITS.short, "The institution") ?? tooLong(v.notes, LIMITS.long, "The notes");
+          ?? tooLong(v.designation, LIMITS.short, "The designation") ?? tooLong(v.notes, LIMITS.long, "The notes");
         if (bad) throw new Error(bad);
-        await db.insert(connections).values({ name: v.name, designation: v.designation || null, phone: v.phone || null, email: v.email || null, collegeId: await ensureCollege(v.institution), notes: v.notes || null, ownerId: session.user.id });
+        const collegeId = await findCollegeByName(v.institution);
+        if (v.institution && !collegeId) throw new Error(`“${v.institution}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
+        await db.insert(connections).values({ name: v.name, designation: v.designation || null, phone: v.phone || null, email: v.email || null, collegeId, notes: v.notes || null, ownerId: session.user.id });
         out.created++;
       } catch (e) {
         out.failed.push({ row: r + 1, reason: e instanceof Error ? e.message : "Could not import this row." });
       }
     }
     revalidatePath("/connections");
-    return { connections: out };
+    return { added: out };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "The import failed." };
+  }
+}
+
+const COLLEGE_COLS: Record<string, "name" | "city" | "website"> = {
+  name: "name", college: "name", collegename: "name", school: "name", schoolcollege: "name", institution: "name", institute: "name",
+  city: "city", town: "city", website: "website", web: "website", url: "website",
+};
+
+/** Adds names to the college list from a spreadsheet. A name already in the list (ignoring case) is skipped and reported. */
+export async function importCollegesAction(_prev: ImportState, form: FormData): Promise<ImportState> {
+  const session = await requireSession();
+  if (!session.can("learners.manage")) return { error: "You don't have permission to add colleges." };
+  const file = fileFrom(form);
+  if (typeof file === "string") return { error: file };
+
+  try {
+    const grid = await readSpreadsheet(file);
+    const cols = grid[0]!.map((h) => COLLEGE_COLS[normalizeHeader(h)] ?? null);
+    if (!cols.includes("name")) return { error: "No “Name” column found. The first row must be the column titles." };
+
+    const out = { created: 0, failed: [] as { row: number; reason: string }[] };
+    for (let r = 1; r < grid.length; r++) {
+      const v: Partial<Record<"name" | "city" | "website", string>> = {};
+      cols.forEach((k, i) => k && (v[k] = k === "name" ? tidy(grid[r]![i] ?? "") : blankish(tidy(grid[r]![i] ?? ""))));
+      if (Object.values(v).every((x) => !x)) continue;
+      try {
+        const c = { name: v.name ?? "", city: v.city || null, website: v.website || null };
+        const problem = Object.values(collegeErrors(c))[0];
+        if (problem) throw new Error(problem);
+        const [made] = await db.insert(colleges).values(c).onConflictDoNothing().returning({ id: colleges.id });
+        if (!made) throw new Error(`“${v.name}” is already in the list.`);
+        out.created++;
+      } catch (e) {
+        out.failed.push({ row: r + 1, reason: e instanceof Error ? e.message : "Could not import this row." });
+      }
+    }
+    revalidatePath("/colleges");
+    return { added: out };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "The import failed." };
   }

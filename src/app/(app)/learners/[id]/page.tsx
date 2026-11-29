@@ -63,7 +63,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
           <dl className="divide-y divide-border">
             <Row label="Phone">{learner.phones.length > 0 && learner.phones.map((p) => <a key={p} href={`tel:${p}`} className="mr-2 text-brand hover:underline">{p}</a>)}</Row>
             <Row label="Email">{learner.emails.length > 0 && learner.emails.map((e) => <a key={e} href={`mailto:${e}`} className="mr-2 text-brand hover:underline">{e}</a>)}</Row>
-            <Row label="College">{learner.college}</Row>
+            <Row label={learner.kind === "professional" ? "Company" : "College"}>{learner.college}</Row>
             <Row label="Year">{learner.year ? yearLabel(learner.year) : null}</Row>
             <Row label="Branch">{learner.branch}</Row>
             <Row label="Degree / Course">{learner.qualification}</Row>

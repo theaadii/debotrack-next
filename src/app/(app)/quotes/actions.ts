@@ -92,7 +92,11 @@ function parse(form: FormData) {
   return { errors, subject, description, expiredAt, adjustment, bill, items, totals };
 }
 
-const addressOrNull = (b: { address: string; city: string; state: string; postcode: string; country: string }) => (Object.values(b).some(Boolean) ? b : null);
+/** Only the address lines that were filled in (no "" values); null when none were. */
+const addressOrNull = (b: { address: string; city: string; state: string; postcode: string; country: string }) => {
+  const filled = Object.fromEntries(Object.entries(b).filter(([, v]) => v));
+  return Object.keys(filled).length ? filled : null;
+};
 const money = (n: number) => n.toFixed(2);
 
 type Recipient = { ok: boolean; learnerId: number | null; leadId: number | null; kind: "learner" | "college" | "vendor" | "other"; name: string | null; contact: string | null };

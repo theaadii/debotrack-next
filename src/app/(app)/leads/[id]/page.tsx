@@ -80,7 +80,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             <dl className="divide-y divide-border">
               <Row label="Phone">{lead.phones.length > 0 && lead.phones.map((p) => <a key={p} href={`tel:${p}`} className="mr-2 text-brand hover:underline">{p}</a>)}</Row>
               <Row label="Email">{lead.emails.length > 0 && lead.emails.map((e) => <a key={e} href={`mailto:${e}`} className="mr-2 text-brand hover:underline">{e}</a>)}</Row>
-              <Row label="College">{lead.college}</Row>
+              <Row label={lead.kind === "professional" ? "Company" : "College"}>{lead.college}</Row>
               <Row label="Year">{lead.year ? yearLabel(lead.year) : null}</Row>
               <Row label="Branch">{lead.branch}</Row>
               <Row label="Degree / Course">{lead.qualification}</Row>

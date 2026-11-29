@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners } from "@/db/schema";
+import { learners } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { learnerScope } from "@/server/scope";
@@ -21,15 +21,15 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
   let linked = false;
   if (Number.isInteger(learnerId) && learnerId > 0) {
     const [l] = await db
-      .select({ l: learners, college: colleges.name })
+      .select({ l: learners })
       .from(learners)
-      .leftJoin(colleges, eq(colleges.id, learners.collegeId))
       .where(and(eq(learners.id, learnerId), learnerScope(session)))
       .limit(1);
     if (l) {
       linked = true;
       initial = {
-        learner_id: String(l.l.id), name: l.l.name, phone: l.l.phones.join(", "), email: l.l.emails.join(", "), college: l.college ?? "",
+        learner_id: String(l.l.id), name: l.l.name, phone: l.l.phones.join(", "), email: l.l.emails.join(", "),
+        kind: l.l.kind, college_id: l.l.collegeId ? String(l.l.collegeId) : "", company: l.l.company ?? "",
         branch: l.l.branch ?? "", year: l.l.year ? String(l.l.year) : "", city: l.l.city ?? "", qualification: l.l.qualification ?? "",
       };
     }

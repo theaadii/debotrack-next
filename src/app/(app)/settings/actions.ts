@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leadSources, leadTypes, leads, pipelineStages, roles, sessions, users } from "@/db/schema";
+import { leadSources, leadTypes, roles, sessions, users } from "@/db/schema";
 import { passwordProblem, requireSession } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
@@ -138,46 +138,9 @@ export async function deleteRoleAction(id: number) {
   redirect("/settings/roles?saved=deleted");
 }
 
-// ------------------------------------------------------------------ pipeline stages, sources, lead types
+// ------------------------------------------------------------------ lead sources and lead types
+// Pipeline statuses are a fixed Postgres enum: they are changed only by a database migration.
 const PIPE = "/settings/pipeline";
-
-export async function saveStageAction(id: number | null, form: FormData) {
-  await guard("settings.pipeline");
-  const name = str(form, "name");
-  const kind = (["open", "won", "lost"] as const).find((k) => k === str(form, "kind")) ?? "open";
-  const probability = Math.min(100, Math.max(0, optionalInt(form, "probability") ?? 0));
-  const sortOrder = optionalInt(form, "sort_order") ?? 99;
-  if (!name) back(PIPE, { error: "Enter the status name." });
-
-  if (id) {
-    // At least one open, one won and one lost status must remain.
-    const [cur] = await db.select().from(pipelineStages).where(eq(pipelineStages.id, id)).limit(1);
-    if (cur && cur.kind !== kind) {
-      const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(pipelineStages).where(and(eq(pipelineStages.kind, cur.kind), ne(pipelineStages.id, id)));
-      if (n === 0) back(PIPE, { error: `At least one "${cur.kind}" status must remain.` });
-    }
-    await db.update(pipelineStages).set({ name, kind, probability, sortOrder }).where(eq(pipelineStages.id, id));
-  } else {
-    await db.insert(pipelineStages).values({ name, kind, probability, sortOrder });
-  }
-  revalidatePath(PIPE);
-  revalidatePath("/leads");
-  redirect(`${PIPE}?saved=saved`);
-}
-
-export async function deleteStageAction(id: number) {
-  await guard("settings.pipeline");
-  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(leads).where(eq(leads.stageId, id));
-  if (n > 0) back(PIPE, { error: `${n} enquiries are in this status. Move them first.` });
-  const [cur] = await db.select().from(pipelineStages).where(eq(pipelineStages.id, id)).limit(1);
-  if (cur) {
-    const [{ m } = { m: 0 }] = await db.select({ m: count() }).from(pipelineStages).where(and(eq(pipelineStages.kind, cur.kind), ne(pipelineStages.id, id)));
-    if (m === 0) back(PIPE, { error: `At least one "${cur.kind}" status must remain.` });
-  }
-  await db.delete(pipelineStages).where(eq(pipelineStages.id, id));
-  revalidatePath(PIPE);
-  redirect(`${PIPE}?saved=deleted`);
-}
 
 async function saveNamed(table: typeof leadSources | typeof leadTypes, id: number | null, form: FormData) {
   await guard("settings.pipeline");

@@ -32,6 +32,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
       or(
         ilike(learners.name, like),
         ilike(colleges.name, like),
+        ilike(learners.company, like),
         ilike(learners.branch, like),
         ilike(learners.city, like),
         sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`,
@@ -53,7 +54,9 @@ const select = {
   qualification: learners.qualification,
   kind: learners.kind,
   collegeId: learners.collegeId,
-  college: colleges.name,
+  company: learners.company,
+  /** Where they study or work: the college for a student, the company for a working professional. */
+  college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
   ownerId: learners.ownerId,
   owner: users.name,
   createdAt: learners.createdAt,

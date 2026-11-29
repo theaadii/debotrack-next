@@ -57,7 +57,7 @@ export function dateProblem(raw: string, { allowPast = true }: { allowPast?: boo
 }
 
 /** The checks every learner form shares (enquiry form, learner form). */
-export function learnerErrors(l: { name: string; phones: string[]; emails: string[]; college: string; branch: string | null; city: string | null; qualification: string | null }): Record<string, string> {
+export function learnerErrors(l: { name: string; phones: string[]; emails: string[]; branch: string | null; city: string | null; qualification: string | null }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!l.name) errors.name = "Enter the learner's name.";
   else if (l.name.length > LIMITS.name) errors.name = `The name can be at most ${LIMITS.name} characters.`;
@@ -69,11 +69,18 @@ export function learnerErrors(l: { name: string; phones: string[]; emails: strin
   Object.assign(
     errors,
     lengthErrors({
-      college: [l.college, LIMITS.short, "The college"],
       branch: [l.branch, LIMITS.short, "The branch"],
       city: [l.city, LIMITS.short, "The city"],
       qualification: [l.qualification, LIMITS.short, "The degree / course"],
     }),
   );
   return errors;
+}
+
+/** The checks for a college in the list (add / edit form and the CSV import). */
+export function collegeErrors(c: { name: string; city: string | null; website: string | null }): Record<string, string> {
+  const e = lengthErrors({ name: [c.name, LIMITS.short, "The name"], city: [c.city, LIMITS.short, "The city"], website: [c.website, LIMITS.short, "The website"] });
+  if (!c.name) e.name = "Enter the name.";
+  if (c.website && !/^https?:\/\/\S+$/i.test(c.website)) e.website = "Enter a full web address starting with http:// or https://.";
+  return e;
 }

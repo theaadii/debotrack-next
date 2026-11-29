@@ -27,7 +27,7 @@ export default async function EditLearnerPage({ params }: PageProps<"/learners/[
           <LearnerFields editingId={id}
             colleges={options.colleges}
             counsellors={session.user.viewScope === "all" ? options.counsellors : undefined}
-            d={{ name: learner.name, phone: learner.phones.join(", "), email: learner.emails.join(", "), college: learner.college ?? "", branch: learner.branch ?? "", year: learner.year ? String(learner.year) : "", city: learner.city ?? "", qualification: learner.qualification ?? "", kind: learner.kind, owner_id: learner.ownerId ? String(learner.ownerId) : "" }}
+            d={{ name: learner.name, phone: learner.phones.join(", "), email: learner.emails.join(", "), college_id: learner.collegeId ? String(learner.collegeId) : "", company: learner.company ?? "", branch: learner.branch ?? "", year: learner.year ? String(learner.year) : "", city: learner.city ?? "", qualification: learner.qualification ?? "", kind: learner.kind, owner_id: learner.ownerId ? String(learner.ownerId) : "" }}
           />
         </ActionForm>
       </Card>

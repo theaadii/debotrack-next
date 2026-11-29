@@ -11,6 +11,7 @@ import {
   uuid,
   index,
   uniqueIndex,
+  check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -74,10 +75,14 @@ export const loginAttempts = app.table(
 );
 
 // ---------------------------------------------------------------- reference data
+/** The fixed set of pipeline statuses. Changed only by a database migration, never from the app. */
+export const stageName = app.enum("stage_name", ["New", "In Progress", "Won", "Lost"]);
+export const stageKind = app.enum("stage_kind", ["open", "won", "lost"]);
+
 export const pipelineStages = app.table("pipeline_stages", {
   id: id(),
-  name: text("name").notNull(),
-  kind: text("kind", { enum: ["open", "won", "lost"] }).notNull().default("open"),
+  name: stageName("name").notNull().unique(),
+  kind: stageKind("kind").notNull().default("open"),
   sortOrder: integer("sort_order").notNull().default(0),
   probability: smallint("probability").notNull().default(0),
 });
@@ -109,7 +114,7 @@ export const batches = app.table(
 );
 
 // ---------------------------------------------------------------- people
-/** Schools, colleges and companies. */
+/** Schools and colleges: the fixed list students pick from (working professionals type a company instead). */
 export const colleges = app.table(
   "colleges",
   {
@@ -120,19 +125,6 @@ export const colleges = app.table(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("colleges_name_key").on(sql`lower(${t.name})`)],
-);
-
-/** Other spellings of a college (e.g. "MET IOE", "MET BKC"): an import with any of them lands on the same college. */
-export const collegeAliases = app.table(
-  "college_aliases",
-  {
-    id: id(),
-    collegeId: integer("college_id").notNull().references(() => colleges.id, { onDelete: "cascade" }),
-    alias: text("alias").notNull(),
-    /** The alias with case, punctuation and apostrophes removed; what imports are matched on. */
-    aliasKey: text("alias_key").notNull(),
-  },
-  (t) => [uniqueIndex("college_aliases_key").on(t.aliasKey), index("college_aliases_college_idx").on(t.collegeId)],
 );
 
 /** Students and working professionals (what the old CRM called "persons"). */
@@ -146,7 +138,10 @@ export const learners = app.table(
     /** Last 10 digits of every phone / lower-cased emails: used to recognise an existing learner. */
     phoneKeys: text("phone_keys").array().notNull().default(sql`'{}'::text[]`),
     emailKeys: text("email_keys").array().notNull().default(sql`'{}'::text[]`),
+    /** Students only: a college from the list. */
     collegeId: integer("college_id").references(() => colleges.id, { onDelete: "set null" }),
+    /** Working professionals only: where they work, as typed. */
+    company: text("company"),
     branch: text("branch"),
     year: smallint("year"),
     qualification: text("qualification"),
@@ -160,6 +155,8 @@ export const learners = app.table(
     index("learners_college_idx").on(t.collegeId),
     index("learners_owner_idx").on(t.ownerId),
     index("learners_name_idx").on(sql`lower(${t.name})`),
+    // A student has (at most) a college, a working professional (at most) a company — never both.
+    check("learners_place_by_kind", sql`(${t.kind} = 'student' and ${t.company} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null)`),
   ],
 );
 

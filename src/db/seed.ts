@@ -32,17 +32,13 @@ async function main() {
     { name: "Counsellor", description: "Works the enquiries assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own" },
   ]).onConflictDoNothing();
 
-  const [{ n: stageCount } = { n: 0 }] = await db.select({ n: count() }).from(s.pipelineStages);
-  if (stageCount === 0) {
-    await db.insert(s.pipelineStages).values([
-      { name: "New", kind: "open", sortOrder: 1, probability: 10 },
-      { name: "Follow Up", kind: "open", sortOrder: 2, probability: 25 },
-      { name: "Prospect", kind: "open", sortOrder: 3, probability: 40 },
-      { name: "Negotiation", kind: "open", sortOrder: 4, probability: 70 },
-      { name: "Won", kind: "won", sortOrder: 5, probability: 100 },
-      { name: "Lost", kind: "lost", sortOrder: 6, probability: 0 },
-    ]);
-  }
+  // One row per value of the stage_name enum; already-present statuses are left as they are.
+  await db.insert(s.pipelineStages).values([
+    { name: "New", kind: "open", sortOrder: 1, probability: 0 },
+    { name: "In Progress", kind: "open", sortOrder: 2, probability: 25 },
+    { name: "Won", kind: "won", sortOrder: 5, probability: 100 },
+    { name: "Lost", kind: "lost", sortOrder: 6, probability: 0 },
+  ]).onConflictDoNothing();
 
   await db.insert(s.leadSources).values(
     ["Email", "Web", "Web Form", "Phone", "Direct", "Walk-in", "Referral", "College visit"].map((name) => ({ name })),

@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
 import { MatchHint } from "@/components/learners/match-hint";
+import { KindPlace } from "@/components/learners/kind-place";
+import { FormStateProvider } from "@/components/forms";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { computeFinalFee } from "@/lib/fees";
@@ -13,7 +15,7 @@ import type { Options } from "@/server/options";
 import { Blank } from "@/components/ui/blank";
 
 export type LeadFormValues = Partial<Record<
-  | "learner_id" | "name" | "phone" | "email" | "college" | "branch" | "year" | "city" | "qualification"
+  | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "branch" | "year" | "city" | "qualification"
   | "source_id" | "type_id" | "owner_id" | "expected_close_date" | "program_id" | "batch_id"
   | "discount_type" | "discount_value" | "remarks",
   string
@@ -59,6 +61,7 @@ export function LeadForm({
 
 
   return (
+    <FormStateProvider value={state}>
     <form ref={ref} action={formAction} className="space-y-4" noValidate>
       <ErrorSummary state={state} />
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
@@ -83,14 +86,7 @@ export function LeadForm({
             <Input id="email" name="email" type="email" defaultValue={v("email")} autoComplete="off" maxLength={254} placeholder="name@example.com" aria-invalid={err("email") ? true : undefined} aria-describedby={err("email") ? "email-error" : undefined} />
           </Field>
           <MatchHint mode="enquiry" except={learnerId ?? (Number(initial.learner_id) || undefined)} />
-          <Field label="School / College / Company" htmlFor="college" className="md:col-span-2" hint="Pick a saved one, or type a new name to add it.">
-            <Input id="college" name="college" list="college-list" defaultValue={v("college")} autoComplete="off" />
-            <datalist id="college-list">
-              {options.colleges.map((c) => (
-                <option key={c.id} value={c.name} />
-              ))}
-            </datalist>
-          </Field>
+          <KindPlace kind={v("kind")} collegeId={v("college_id")} company={v("company")} colleges={options.colleges} />
           <Field label="Degree / Course" htmlFor="qualification">
             <Input id="qualification" name="qualification" defaultValue={v("qualification")} autoComplete="off" />
           </Field>
@@ -237,5 +233,6 @@ export function LeadForm({
 
       <ActionBar pending={pending} submitLabel={submitLabel} cancelHref={cancelHref} dirty={dirty} />
     </form>
+    </FormStateProvider>
   );
 }

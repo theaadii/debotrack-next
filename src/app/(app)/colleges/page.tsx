@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { listColleges } from "@/server/learners";
 import { Button, ButtonLink } from "@/components/ui/button";
@@ -28,7 +28,12 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
       <PageHeader
         title="Schools & Colleges"
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Learners", href: "/learners" }, { label: "Schools & Colleges" }]}
-        actions={manage ? <ButtonLink href="/colleges/new"><Plus size={16} aria-hidden /> Add college</ButtonLink> : undefined}
+        actions={manage ? (
+          <div className="flex gap-2">
+            <ButtonLink href="/colleges/import" variant="secondary"><Upload size={16} aria-hidden /> Import CSV</ButtonLink>
+            <ButtonLink href="/colleges/new"><Plus size={16} aria-hidden /> Add college</ButtonLink>
+          </div>
+        ) : undefined}
       />
       <LearnersTabs active="colleges" />
       <Card className="p-0">
@@ -37,7 +42,7 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
           <Button type="submit">Search</Button>
         </form>
         {rows.length === 0 ? (
-          <EmptyState title="No schools or colleges yet" hint="They are added automatically when you import learners or create enquiries, or you can add one here." />
+          <EmptyState title="No schools or colleges yet" hint="Students pick their college from this list. Add colleges one by one, or import a CSV of names." />
         ) : (
           <div className="px-1 pb-3 md:px-2">
             <Table>

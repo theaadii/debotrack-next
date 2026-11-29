@@ -23,7 +23,8 @@ export default async function EditLeadPage({ params }: PageProps<"/leads/[id]/ed
   const [raw] = await db.select({ programId: leads.programId, batchId: leads.batchId, sourceId: leads.sourceId, typeId: leads.typeId }).from(leads).where(eq(leads.id, id)).limit(1);
 
   const initial: LeadFormValues = {
-    name: lead.learner, phone: lead.phones.join(", "), email: lead.emails.join(", "), college: lead.college ?? "", branch: lead.branch ?? "",
+    name: lead.learner, phone: lead.phones.join(", "), email: lead.emails.join(", "),
+    kind: lead.kind, college_id: lead.collegeId ? String(lead.collegeId) : "", company: lead.company ?? "", branch: lead.branch ?? "",
     year: lead.year ? String(lead.year) : "", city: lead.city ?? "", qualification: lead.qualification ?? "",
     source_id: raw?.sourceId ? String(raw.sourceId) : "", type_id: raw?.typeId ? String(raw.typeId) : "", owner_id: lead.ownerId ? String(lead.ownerId) : "",
     expected_close_date: lead.expectedCloseDate ?? "", program_id: raw?.programId ? String(raw.programId) : "", batch_id: raw?.batchId ? String(raw.batchId) : "",

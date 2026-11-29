@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners } from "@/db/schema";
+import { learners } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { getLead } from "@/server/leads";
@@ -48,9 +48,8 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
     const learnerId = parseId(sp.learner);
     if (Number.isInteger(learnerId)) {
       const [l] = await db
-        .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city, college: colleges.name })
+        .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city })
         .from(learners)
-        .leftJoin(colleges, eq(colleges.id, learners.collegeId))
         .where(and(eq(learners.id, learnerId), learnerScope(session)))
         .limit(1);
       if (l) {

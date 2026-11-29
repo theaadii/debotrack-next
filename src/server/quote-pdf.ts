@@ -18,7 +18,7 @@ const TINT = "#eef2ee";
 
 const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = (v: string | number) => `₹${inr.format(Number(v))}`;
-const day = (v: Date | string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "Not set");
+const day = (v: Date | string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) : "N/A");
 
 /** Renders a quote as an A4 PDF, laid out like the Laravel quote print: header, meta, bill to, items, totals. */
 export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {
@@ -49,7 +49,7 @@ export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {
       ["Subject", q.subject],
       ["Date", day(q.createdAt)],
       ["Valid until", day(q.expiredAt)],
-      ["Sales person", q.owner ?? "Not set"],
+      ["Sales person", q.owner ?? "N/A"],
     ];
     const colW = width / 2 - 12;
     let my = y;

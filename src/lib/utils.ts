@@ -8,22 +8,22 @@ export function cn(...inputs: ClassValue[]) {
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
 
 export function formatMoney(value: number | string | null | undefined): string {
-  if (value === null || value === undefined || value === "") return "Not set";
+  if (value === null || value === undefined || value === "") return "N/A";
   const n = Number(value);
   return Number.isFinite(n) ? inr.format(n) : "—";
 }
 
 export function formatDate(value: Date | string | null | undefined): string {
-  if (!value) return "Not set";
+  if (!value) return "N/A";
   const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "Not set";
+  if (Number.isNaN(d.getTime())) return "N/A";
   return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export function formatDateTime(value: Date | string | null | undefined): string {
-  if (!value) return "Not set";
+  if (!value) return "N/A";
   const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "Not set";
+  if (Number.isNaN(d.getTime())) return "N/A";
   return d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
 }
 
@@ -37,7 +37,7 @@ export function initials(name: string): string {
 }
 
 export function yearLabel(year: number | null | undefined): string {
-  if (!year) return "Not set";
+  if (!year) return "N/A";
   const suffix = year === 1 ? "st" : year === 2 ? "nd" : year === 3 ? "rd" : "th";
   return `${year}${suffix} Year`;
 }
@@ -46,6 +46,9 @@ export function yearLabel(year: number | null | undefined): string {
 export function tidy(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
+
+/** A spreadsheet cell of "N/A", "NA" or "-" (what exports write for "never set") reads back as empty. Not for names. */
+export const blankish = (s: string) => (/^(n\/?a|-+)$/i.test(s) ? "" : s);
 
 /** Reads a form value as a trimmed string ("" when missing). */
 export function str(form: FormData, key: string): string {

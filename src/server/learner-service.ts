@@ -1,30 +1,40 @@
 import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { collegeAliases, colleges, learners } from "@/db/schema";
-import { collegeKey, collegeKeySql } from "@/lib/college-key";
+import { colleges, learners } from "@/db/schema";
 import { keysFor } from "@/lib/phone";
+import { optional, parseId, str, tidy } from "@/lib/utils";
+import { LIMITS, tooLong } from "@/lib/validate";
 
-/**
- * The college an imported or typed name belongs to: matched by name (ignoring case, apostrophes and punctuation), then by
- * its saved aliases (e.g. "MET IOE" and "MET BKC" for one college); created only when neither matches.
- */
-export async function ensureCollege(name: string | null | undefined): Promise<number | null> {
-  const clean = name?.trim();
+type Place = { kind: "student" | "professional"; collegeId: number | null; company: string | null };
+
+/** Type, then where they study or work: students pick a college from the list, working professionals type a company. */
+export async function readPlace(form: FormData, errors: Record<string, string>): Promise<Place> {
+  if (str(form, "kind") === "professional") {
+    const company = optional(form, "company");
+    const long = tooLong(company, LIMITS.short, "The company");
+    if (long) errors.company = long;
+    return { kind: "professional", collegeId: null, company };
+  }
+  return { kind: "student", collegeId: await readCollegeId(form, "college_id", errors), company: null };
+}
+
+/** A posted college id that is in the list; empty = null. Anything else adds a field error (no 500 on a bad id). */
+export async function readCollegeId(form: FormData, field: string, errors: Record<string, string>): Promise<number | null> {
+  const raw = str(form, field);
+  if (!raw) return null;
+  const id = parseId(raw);
+  if (Number.isInteger(id) && (await db.select({ id: colleges.id }).from(colleges).where(eq(colleges.id, id)).limit(1))[0]) return id;
+  errors[field] = "That college is no longer in the list. Choose another.";
+  return null;
+}
+
+/** The listed college with exactly this name (ignoring case and extra spaces), or null. Never creates one. */
+export async function findCollegeByName(name: string | null | undefined): Promise<number | null> {
+  const clean = name ? tidy(name) : "";
   if (!clean) return null;
-  const key = collegeKey(clean);
-  if (!key) return null;
-  const find = async () => {
-    const [byName] = await db.select({ id: colleges.id }).from(colleges).where(sql`${sql.raw(collegeKeySql("name"))} = ${key}`).limit(1);
-    if (byName) return byName.id;
-    const [byAlias] = await db.select({ id: collegeAliases.collegeId }).from(collegeAliases).where(eq(collegeAliases.aliasKey, key)).limit(1);
-    return byAlias?.id ?? null;
-  };
-
-  const existing = await find();
-  if (existing) return existing;
-  await db.insert(colleges).values({ name: clean }).onConflictDoNothing();
-  return (await find()) ?? (await db.select({ id: colleges.id }).from(colleges).where(sql`lower(${colleges.name}) = lower(${clean})`).limit(1))[0]?.id ?? null;
+  const [hit] = await db.select({ id: colleges.id }).from(colleges).where(sql`lower(${colleges.name}) = lower(${clean})`).limit(1);
+  return hit?.id ?? null;
 }
 
 /** An existing learner with the same phone (last 10 digits) or email; undefined scope = everyone. */
@@ -46,15 +56,16 @@ export async function findExistingLearner(phones: string[], emails: string[], sc
   return row?.id ?? null;
 }
 
-/** Fills Year / Branch / College on an existing learner only where they are still blank. */
+/** Fills College / Company / Year / Branch… on an existing learner only where they are still blank. College only for a student, company only for a professional. */
 export async function fillBlankDetails(
   learnerId: number,
-  details: { collegeId?: number | null; branch?: string | null; year?: number | null; city?: string | null; qualification?: string | null },
+  details: { collegeId?: number | null; company?: string | null; branch?: string | null; year?: number | null; city?: string | null; qualification?: string | null },
 ) {
   const [cur] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
   if (!cur) return;
   const patch: Partial<typeof learners.$inferInsert> = {};
-  if (!cur.collegeId && details.collegeId) patch.collegeId = details.collegeId;
+  if (cur.kind === "student" && !cur.collegeId && details.collegeId) patch.collegeId = details.collegeId;
+  if (cur.kind === "professional" && !cur.company && details.company) patch.company = details.company;
   if (!cur.branch && details.branch) patch.branch = details.branch;
   if (!cur.year && details.year) patch.year = details.year;
   if (!cur.city && details.city) patch.city = details.city;

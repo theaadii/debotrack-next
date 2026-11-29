@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { dateProblem, emailProblem, learnerErrors, phoneProblem } from "./validate";
+import { collegeErrors, dateProblem, emailProblem, learnerErrors, phoneProblem } from "./validate";
+import { blankish } from "./utils";
 import { parseId } from "./utils";
 
 describe("phoneProblem", () => {
@@ -19,7 +20,7 @@ describe("emailProblem", () => {
 });
 
 describe("learnerErrors", () => {
-  const base = { name: "Asha", phones: ["9876543210"], emails: [], college: "", branch: null, city: null, qualification: null };
+  const base = { name: "Asha", phones: ["9876543210"], emails: [], branch: null, city: null, qualification: null };
   it("passes a good learner", () => expect(learnerErrors(base)).toEqual({}));
   it("flags a 300-character name", () => expect(learnerErrors({ ...base, name: "x".repeat(300) }).name).toBeDefined());
 });
@@ -41,4 +42,17 @@ describe("parseId", () => {
     expect(parseId("42")).toBe(42);
     for (const v of ["99999999999999999999", "0", "-1", "1.5", "abc", "007"]) expect(parseId(v)).toBeNaN();
   });
+});
+
+describe("collegeErrors", () => {
+  const ok = { name: "Sample Engineering College", city: null, website: null };
+  it("passes a plain name", () => expect(collegeErrors(ok)).toEqual({}));
+  it("needs a name", () => expect(collegeErrors({ ...ok, name: "" }).name).toBeDefined());
+  it("needs a full web address", () => expect(collegeErrors({ ...ok, website: "example.edu" }).website).toBeDefined());
+  it("accepts https", () => expect(collegeErrors({ ...ok, website: "https://example.edu" })).toEqual({}));
+});
+
+describe("blankish (exported N/A reads back as empty)", () => {
+  it.each(["N/A", "n/a", "NA", "-", "--"])("%s is empty", (v) => expect(blankish(v)).toBe(""));
+  it.each(["Nashik", "NAAC", "B.E.", "0"])("%s is kept", (v) => expect(blankish(v)).toBe(v));
 });

@@ -8,7 +8,8 @@ import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { ensureCollege, fillBlankDetails, findExistingLearner } from "./learner-service";
+import { blankish } from "@/lib/utils";
+import { fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
 import { logSystemActivity } from "./leads";
 import { learnerScope } from "./scope";
 
@@ -18,7 +19,7 @@ export type ImportOptions = {
   /** "me", "round_robin", or a user id as text */
   assign: string;
   /** "Same for every row": when set, replaces the file's own column. */
-  all: { college?: string; branch?: string; year?: number | null };
+  all: { collegeId?: number; branch?: string; year?: number | null };
 };
 
 export type ImportResult = {
@@ -70,7 +71,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   const collegeCache = new Map<string, number | null>();
   const college = async (name: string) => {
     const k = lc(name);
-    if (!collegeCache.has(k)) collegeCache.set(k, await ensureCollege(name));
+    if (!collegeCache.has(k)) collegeCache.set(k, await findCollegeByName(name));
     return collegeCache.get(k) ?? null;
   };
 
@@ -80,7 +81,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
     const row = grid[r]!;
     const v: Partial<Record<ColKey, string>> = {};
     map.forEach((key, i) => {
-      if (key) v[key] = (row[i] ?? "").trim();
+      if (key) v[key] = key === "name" ? (row[i] ?? "").trim() : blankish((row[i] ?? "").trim());
     });
     if (Object.values(v).every((x) => !x)) continue;
     result.rows++;
@@ -94,14 +95,19 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       if (phones.length === 0 && emails.length === 0) throw new Error("Needs a phone number or an email.");
       const bad =
         tooLong(name, LIMITS.name, "The name") ?? listProblem(phones, phoneProblem) ?? listProblem(emails, emailProblem) ??
-        tooLong(opts.all.college || v.college, LIMITS.short, "The college") ?? tooLong(opts.all.branch || v.branch, LIMITS.short, "The branch") ??
+        tooLong(opts.all.branch || v.branch, LIMITS.short, "The branch") ??
         tooLong(v.city, LIMITS.short, "The city") ?? tooLong(v.qualification, LIMITS.short, "The degree / course") ?? tooLong(v.title, LIMITS.short, "The title");
       if (bad) throw new Error(bad);
 
-      const collegeName = opts.all.college || v.college || "";
+      // New learners are imported as students: their college must already be in the list, otherwise the row is skipped.
+      // An already-saved working professional keeps their company, so the column is ignored for them (an export lists it there).
+      const existingId = await findExistingLearner(phones, emails, scope);
+      const [existing] = existingId ? await db.select({ kind: learners.kind }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
+      const professional = existing?.kind === "professional";
+      const collegeId = professional ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
+      if (!professional && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
       const branch = opts.all.branch || v.branch || null;
       const year = opts.all.year ?? parseYear(v.year);
-      const collegeId = collegeName ? await college(collegeName) : null;
 
       // ---------- check the enquiry's details first, so a bad row creates nothing
       const wantsEnquiry = !opts.learnersOnly;
@@ -128,7 +134,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       }
 
       // ---------- the learner
-      let learnerId = await findExistingLearner(phones, emails, scope);
+      let learnerId = existingId;
       if (learnerId) {
         const [before] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
         await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: v.qualification || null });

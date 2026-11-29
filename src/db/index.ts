@@ -34,7 +34,8 @@ const pool = globalForDb.__pg ?? makePool();
 if (process.env.NODE_ENV !== "production") globalForDb.__pg = pool;
 // On Vercel, keeps the instance alive until idle connections are released, so a frozen instance
 // does not leave half-open connections behind in the pooler.
-attachDatabasePool(pool);
+// Vercel-only: it does nothing elsewhere, and its per-connect Date.now() trips the dev server's prerender check.
+if (process.env.VERCEL) attachDatabasePool(pool);
 
 export const db = drizzle(pool, { schema });
 export { schema };

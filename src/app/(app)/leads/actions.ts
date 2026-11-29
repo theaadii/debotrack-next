@@ -12,7 +12,7 @@ import { keysFor, splitList } from "@/lib/phone";
 import { optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { ensureCollege, fillBlankDetails, findExistingLearner } from "@/server/learner-service";
+import { fillBlankDetails, findExistingLearner, readPlace } from "@/server/learner-service";
 import { getLead, logSystemActivity } from "@/server/leads";
 import { learnerScope, leadScope } from "@/server/scope";
 
@@ -23,7 +23,6 @@ function readLearner(form: FormData) {
     name: tidy(str(form, "name")),
     phones: splitList(str(form, "phone")),
     emails: splitList(str(form, "email")),
-    college: str(form, "college"),
     branch: optional(form, "branch"),
     year: parseYear(str(form, "year")),
     city: optional(form, "city"),
@@ -95,13 +94,13 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   const learner = readLearner(form);
   const existingId = optionalInt(form, "learner_id");
   Object.assign(errors, learnerErrors(learner));
+  const place = await readPlace(form, errors);
   const enquiry = await readEnquiry(form, errors);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
   // Counsellors with "own" scope always own what they create; others may assign it.
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
 
-  const collegeId = await ensureCollege(learner.college);
   const scope = learnerScope(session);
 
   let learnerId: number | null = null;
@@ -112,11 +111,11 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   learnerId ??= await findExistingLearner(learner.phones, learner.emails, scope);
 
   if (learnerId) {
-    await fillBlankDetails(learnerId, { collegeId, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
+    await fillBlankDetails(learnerId, { collegeId: place.collegeId, company: place.company, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
   } else {
     const [created] = await db
       .insert(learners)
-      .values({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), collegeId, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, ownerId })
+      .values({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, ownerId })
       .returning({ id: learners.id });
     learnerId = created!.id;
   }
@@ -156,10 +155,10 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   const errors: Errors = {};
   const learner = readLearner(form);
   Object.assign(errors, learnerErrors(learner));
+  const place = await readPlace(form, errors);
   const enquiry = await readEnquiry(form, errors);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  const collegeId = await ensureCollege(learner.college);
 
   // A phone / email that belongs to a different learner means this enquiry is really theirs: link to them
   // instead of copying the number onto this learner (which would leave two learners with the same phone).
@@ -169,12 +168,12 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
     const [target] = await db.select({ id: learners.id }).from(learners).where(and(eq(learners.id, other), learnerScope(session))).limit(1);
     if (!target) return { fieldErrors: { phone: "Another learner already has this phone or email." }, error: "Please fix the highlighted fields.", values: echo(form) };
     learnerId = target.id;
-    await fillBlankDetails(learnerId, { collegeId, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
+    await fillBlankDetails(learnerId, { collegeId: place.collegeId, company: place.company, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
     await db.update(activities).set({ learnerId }).where(eq(activities.leadId, id));
   } else {
     await db
       .update(learners)
-      .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), collegeId, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, updatedAt: new Date() })
+      .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, updatedAt: new Date() })
       .where(eq(learners.id, current.learnerId));
   }
 
