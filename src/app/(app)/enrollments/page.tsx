@@ -14,7 +14,7 @@ import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { formatDate, formatMoney, niceName, yearLabel } from "@/lib/utils";
 
-export const metadata: Metadata = { title: "Enrollments" };
+export const metadata: Metadata = { title: "Enrolments" };
 const PAGE_SIZE = 25;
 
 /** Learners who converted: enquiries that reached an "enrolled" (won) status. */
@@ -41,9 +41,9 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
   return (
     <>
       <PageHeader
-        title="Enrollments"
-        subtitle="Learners who converted: learner → enquiry → enrolled."
-        crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Enrollments" }]}
+        title="Enrolments"
+        subtitle="Learners who converted: learner → lead → enrolled."
+        crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Enrolments" }]}
       />
       <Card className="p-0">
         <FilterBar
@@ -85,8 +85,8 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
         {rows.length === 0 ? (
           <EmptyState
             title={chips.length ? "No enrollments match these filters" : "No enrollments yet"}
-            hint={chips.length ? "Try removing a filter." : "When an enquiry is moved to the enrolled status, the learner shows up here."}
-            action={!chips.length ? <ButtonLink href="/leads">Go to enquiries</ButtonLink> : undefined}
+            hint={chips.length ? "Try removing a filter." : "When a lead is moved to the enrolled status, the learner shows up here."}
+            action={!chips.length ? <ButtonLink href="/leads">Go to leads</ButtonLink> : undefined}
           />
         ) : (
           <div className="px-1 pb-3 md:px-2">

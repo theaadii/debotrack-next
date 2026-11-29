@@ -5,7 +5,7 @@ import { useActionState, useRef, useState } from "react";
 import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
 import { MatchHint } from "@/components/learners/match-hint";
 import { KindPlace } from "@/components/learners/kind-place";
-import { FormStateProvider } from "@/components/forms";
+import { echoKey, FormStateProvider } from "@/components/forms";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { computeFinalFee } from "@/lib/fees";
@@ -71,9 +71,9 @@ export function LeadForm({
       <Card>
         <CardTitle className="mb-1">Student</CardTitle>
         {linkedLearner ? (
-          <p className="mb-3 text-xs text-muted-foreground">This enquiry is linked to an existing learner. Blank details are filled in; saved ones stay as they are.</p>
+          <p className="mb-3 text-xs text-muted-foreground">This lead is linked to an existing learner. Blank details are filled in; saved ones stay as they are.</p>
         ) : (
-          <p className="mb-3 text-xs text-muted-foreground">If this phone or email is already saved, the enquiry is linked to that learner instead of making a duplicate.</p>
+          <p className="mb-3 text-xs text-muted-foreground">If this phone or email is already saved, the lead is linked to that learner instead of making a duplicate.</p>
         )}
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Student name" htmlFor="name" required error={err("name")} className="md:col-span-2">
@@ -91,7 +91,7 @@ export function LeadForm({
             <Input id="qualification" name="qualification" defaultValue={v("qualification")} autoComplete="off" />
           </Field>
           <Field label="Year" htmlFor="year">
-            <Select id="year" name="year" defaultValue={v("year")}>
+            <Select key={echoKey(state, "year")} id="year" name="year" defaultValue={v("year")}>
               <option value="">None</option>
               {YEARS.map((y) => (
                 <option key={y} value={y}>
@@ -110,10 +110,10 @@ export function LeadForm({
       </Card>
 
       <Card>
-        <CardTitle className="mb-3">Enquiry details</CardTitle>
+        <CardTitle className="mb-3">Lead details</CardTitle>
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Lead source" htmlFor="source_id">
-            <Select id="source_id" name="source_id" defaultValue={v("source_id")}>
+            <Select key={echoKey(state, "source_id")} id="source_id" name="source_id" defaultValue={v("source_id")}>
               <option value="">None</option>
               {options.sources.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
@@ -121,7 +121,7 @@ export function LeadForm({
             </Select>
           </Field>
           <Field label="Lead type" htmlFor="type_id">
-            <Select id="type_id" name="type_id" defaultValue={v("type_id") || String(options.types[0]?.id ?? "")}>
+            <Select key={echoKey(state, "type_id")} id="type_id" name="type_id" defaultValue={v("type_id") || String(options.types[0]?.id ?? "")}>
               {options.types.map((t) => (
                 <option key={t.id} value={t.id}>{t.name}</option>
               ))}
@@ -129,7 +129,7 @@ export function LeadForm({
           </Field>
           {canPickOwner && (
             <Field label="Counsellor" htmlFor="owner_id">
-              <Select id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
+              <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
                 <option value="">Me</option>
                 {options.counsellors.map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>
@@ -159,7 +159,7 @@ export function LeadForm({
           </Field>
           <Field label="Batch" htmlFor="batch_id" error={err("batch_id")} hint={program && program.batches.length === 0 ? "This program has no active batches." : undefined}>
             <Select id="batch_id" name="batch_id" value={batchId} onChange={(e) => setBatchId(e.target.value)} disabled={!program}>
-              <option value="">{program ? <Blank /> : "Choose a program first"}</option>
+              <option value="">{program ? "None" : "Choose a program first"}</option>
               {program?.batches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
               ))}

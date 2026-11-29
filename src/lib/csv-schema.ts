@@ -14,7 +14,7 @@ export const COLUMNS: Column[] = [
   { key: "college", label: "School / College / Company", aliases: ["schoolcollegecompany", "school", "college", "institute", "institution", "schoolcollege"], importable: true },
   { key: "branch", label: "Branch / Stream", aliases: ["branch", "stream", "branchstream", "department", "dept"], importable: true },
   { key: "year", label: "Year of Study", aliases: ["year", "yearofstudy", "academicyear", "studyyear"], importable: true },
-  { key: "title", label: "Enquiry Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },
+  { key: "title", label: "Lead Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },
   { key: "source", label: "Source", aliases: ["source", "leadsource"], importable: true },
   { key: "type", label: "Lead Type", aliases: ["leadtype", "type"], importable: true },
   { key: "stage", label: "Stage", aliases: ["stage", "leadstage", "pipelinestage", "status"], importable: true },

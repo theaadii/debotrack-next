@@ -18,7 +18,7 @@ import { formatDate, formatDateTime, formatMoney, initials, yearLabel, parseId, 
 import { addActivityAction, deleteLeadAction, toggleActivityAction } from "../actions";
 import { Blank } from "@/components/ui/blank";
 
-export const metadata: Metadata = { title: "Enquiry" };
+export const metadata: Metadata = { title: "Lead" };
 
 const ICONS = { note: StickyNote, call: Phone, meeting: Users, task: ListChecks, email: Mail, system: Info } as const;
 
@@ -52,13 +52,13 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
       <PageHeader
         title={niceName(lead.learner)}
         subtitle={niceTitle(lead.title)}
-        crumbs={[{ label: "Enquiries", href: "/leads" }, { label: `#${lead.id}` }]}
+        crumbs={[{ label: "Leads", href: "/leads" }, { label: `#${lead.id}` }]}
         actions={
           <>
             {canEdit && <ButtonLink href={`/leads/${id}/edit`} variant="secondary">Edit</ButtonLink>}
             {session.can("leads.delete") && (
               <form action={deleteLeadAction.bind(null, id)}>
-                <ConfirmButton message={`Delete the enquiry for ${lead.learner}? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
+                <ConfirmButton message={`Delete the lead for ${lead.learner}? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
               </form>
             )}
           </>
@@ -66,7 +66,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
       />
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
-        <div className="order-2 space-y-4 lg:sticky lg:top-20">
+        <div className="thin-scroll order-2 space-y-4 lg:sticky lg:top-20 lg:-mx-1 lg:max-h-[calc(100vh-6rem-var(--footer-h))] lg:overflow-y-auto lg:px-1 lg:pb-1">
           <Card>
             <div className="mb-3 flex items-center gap-3">
               <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand">{initials(lead.learner)}</span>
@@ -95,7 +95,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 {session.can("quotes.create") && <ButtonLink href={`/quotes/new?lead=${id}`} size="sm" variant="secondary">Create quote</ButtonLink>}
               </div>
               {leadQuotes.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No quotes for this enquiry yet.</p>
+                <p className="text-sm text-muted-foreground">No quotes for this lead yet.</p>
               ) : (
                 <ul className="divide-y divide-border">
                   {leadQuotes.map((qt) => (
@@ -124,7 +124,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               <Row label="Final fee">{lead.finalFee ? <strong>{formatMoney(lead.finalFee)}</strong> : null}</Row>
               <Row label="Counsellor">{lead.owner}</Row>
               <Row label="Expected enrolment">{lead.expectedCloseDate ? formatDate(lead.expectedCloseDate) : null}</Row>
-              <Row label="Enquiry date">{formatDate(lead.createdAt)}</Row>
+              <Row label="Lead date">{formatDate(lead.createdAt)}</Row>
               <Row label="Remarks">{lead.remarks}</Row>
             </dl>
           </Card>
@@ -132,26 +132,26 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
         <div className="order-1 min-w-0 space-y-4">
           <Card className="p-0">
-            <dl className="grid grid-cols-2 divide-x divide-border md:grid-cols-4">
-              <div className="p-4 md:p-5">
+            <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[inherit] bg-border md:grid-cols-4">
+              <div className="bg-card p-4 md:p-5">
                 <dt className="text-sm text-muted-foreground">Final fee</dt>
                 <dd className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">{lead.finalFee ? formatMoney(lead.finalFee) : <Blank />}</dd>
                 <p className="mt-0.5 text-xs text-muted-foreground">{discount ?? "No discount"}</p>
               </div>
-              <div className="min-w-0 p-4 md:p-5">
+              <div className="min-w-0 bg-card p-4 md:p-5">
                 <dt className="text-sm text-muted-foreground">Program</dt>
                 <dd className="mt-1 truncate text-base font-bold">{lead.program ?? <Blank />}</dd>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{lead.batch ?? "No batch chosen"}</p>
               </div>
-              <div className="min-w-0 p-4 md:p-5">
+              <div className="min-w-0 bg-card p-4 md:p-5">
                 <dt className="text-sm text-muted-foreground">Counsellor</dt>
                 <dd className="mt-1 truncate text-base font-bold">{lead.owner ?? <Blank />}</dd>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">{lead.source ? `Source: ${lead.source}` : "No source"}</p>
               </div>
-              <div className="min-w-0 p-4 md:p-5">
+              <div className="min-w-0 bg-card p-4 md:p-5">
                 <dt className="text-sm text-muted-foreground">Expected enrolment</dt>
                 <dd className="mt-1 text-base font-bold">{lead.expectedCloseDate ? formatDate(lead.expectedCloseDate) : <Blank />}</dd>
-                <p className="mt-0.5 text-xs text-muted-foreground">Enquired {formatDate(lead.createdAt)}</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">Created {formatDate(lead.createdAt)}</p>
               </div>
             </dl>
           </Card>

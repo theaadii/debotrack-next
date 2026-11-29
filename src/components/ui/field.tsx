@@ -26,7 +26,7 @@ export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<H
 export function FieldError({ message, id }: { message?: string; id?: string }) {
   if (!message) return null;
   return (
-    <p id={id} role="alert" className="mt-1 text-xs font-medium text-danger">
+    <p id={id} className="mt-1 text-xs font-medium text-danger">
       {message}
     </p>
   );

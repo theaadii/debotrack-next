@@ -1,14 +1,14 @@
 /** Every permission a role can hold. The administrator role holds all of them. */
 export const PERMISSION_GROUPS: { group: string; items: { key: string; label: string }[] }[] = [
   {
-    group: "Enquiries",
+    group: "Leads",
     items: [
-      { key: "leads.view", label: "View enquiries" },
-      { key: "leads.create", label: "Create enquiries" },
-      { key: "leads.edit", label: "Edit enquiries and change status" },
-      { key: "leads.delete", label: "Delete enquiries" },
-      { key: "leads.import", label: "Import enquiries / learners" },
-      { key: "leads.export", label: "Export enquiries" },
+      { key: "leads.view", label: "View leads" },
+      { key: "leads.create", label: "Create leads" },
+      { key: "leads.edit", label: "Edit leads and change status" },
+      { key: "leads.delete", label: "Delete leads" },
+      { key: "leads.import", label: "Import leads / learners" },
+      { key: "leads.export", label: "Export leads" },
     ],
   },
   {

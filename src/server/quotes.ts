@@ -1,4 +1,5 @@
 import "server-only";
+import { istDay, istToday } from "./scope";
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, learners, quoteItems, quotes, users } from "@/db/schema";
@@ -44,10 +45,10 @@ export async function listQuotes(session: Session, opts: QuoteFilters) {
   }
   if (opts.kind) where.push(eq(quotes.recipientKind, opts.kind));
   if (opts.ownerId) where.push(eq(quotes.ownerId, opts.ownerId));
-  if (opts.validity === "active") where.push(sql`(${quotes.expiredAt} is null or ${quotes.expiredAt} >= current_date)`);
-  if (opts.validity === "expired") where.push(sql`${quotes.expiredAt} < current_date`);
-  if (opts.from) where.push(sql`${quotes.createdAt} >= ${opts.from}::date`);
-  if (opts.to) where.push(sql`${quotes.createdAt} < (${opts.to}::date + 1)`);
+  if (opts.validity === "active") where.push(sql`(${quotes.expiredAt} is null or ${quotes.expiredAt} >= ${istToday})`);
+  if (opts.validity === "expired") where.push(sql`${quotes.expiredAt} < ${istToday}`);
+  if (opts.from) where.push(sql`${istDay(quotes.createdAt)} >= ${opts.from}::date`);
+  if (opts.to) where.push(sql`${istDay(quotes.createdAt)} <= ${opts.to}::date`);
   const cond = and(...where);
 
   const [rows, [count]] = await Promise.all([

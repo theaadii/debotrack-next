@@ -8,19 +8,18 @@ export function NavLink({
   href,
   label,
   children,
-  onNavigate,
+  also = [],
 }: {
   href: string;
   label: string;
   children: React.ReactNode;
-  onNavigate?: () => void;
+  also?: string[];
 }) {
   const pathname = usePathname();
-  const active = pathname === href || pathname.startsWith(href + "/");
+  const active = [href, ...also].some((h) => pathname === h || pathname.startsWith(h + "/"));
   return (
     <Link
       href={href}
-      onClick={onNavigate}
       aria-current={active ? "page" : undefined}
       className={cn(
         "relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-semibold transition-colors active:opacity-80",

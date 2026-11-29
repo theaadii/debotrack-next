@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MenuDetails } from "@/components/ui/menu-details";
 import { Suspense } from "react";
 import { Eye, Pencil, Trash2 } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
@@ -20,7 +21,7 @@ import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 
-export const metadata: Metadata = { title: "Enquiries" };
+export const metadata: Metadata = { title: "Leads" };
 
 const PAGE_SIZE = 20;
 const BOARD_LIMIT = 300;
@@ -70,8 +71,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         <Flash />
       </Suspense>
       <PageHeader
-        title="Enquiries"
-        crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Enquiries" }]}
+        title="Leads"
+        crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads" }]}
         actions={
           <>
             {session.can("leads.import") && (
@@ -80,7 +81,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               </ButtonLink>
             )}
             {session.can("leads.export") && (
-              <details className="relative">
+              <MenuDetails className="relative">
                 <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-2 rounded-full border border-foreground px-4 text-sm font-semibold hover:bg-brand-tint [&::-webkit-details-marker]:hidden">
                   Export
                 </summary>
@@ -88,9 +89,9 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                   <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href={`/api/export/leads?format=xlsx&${exportQuery}`}>Excel (.xlsx)</a>
                   <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href={`/api/export/leads?format=csv&${exportQuery}`}>CSV</a>
                 </div>
-              </details>
+              </MenuDetails>
             )}
-            {session.can("leads.create") && <ButtonLink href="/leads/new">Create enquiry</ButtonLink>}
+            {session.can("leads.create") && <ButtonLink href="/leads/new">Create lead</ButtonLink>}
           </>
         }
       />
@@ -143,17 +144,23 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           )}
           <FilterField label="Fee from (₹)"><Input name="min_fee" type="number" min={0} step={1000} defaultValue={filters.minFee} className="w-full" /></FilterField>
           <FilterField label="Fee up to (₹)"><Input name="max_fee" type="number" min={0} step={1000} defaultValue={filters.maxFee} className="w-full" /></FilterField>
-          <FilterField label="Enquiry from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
-          <FilterField label="Enquiry to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
+          <FilterField label="Lead from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
+          <FilterField label="Lead to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (
           <EmptyState
-            title={filtersActive ? "No enquiries match these filters" : "No enquiries yet"}
+            title={filtersActive ? "No leads match these filters" : "No leads yet"}
             hint={filtersActive ? "Try clearing a filter." : "Create the first one, or import your learners from a spreadsheet."}
-            action={!filtersActive && session.can("leads.create") ? <ButtonLink href="/leads/new">Create enquiry</ButtonLink> : undefined}
+            action={!filtersActive && session.can("leads.create") ? <ButtonLink href="/leads/new">Create lead</ButtonLink> : undefined}
           />
         ) : board ? (
+          <>
+          {total > BOARD_LIMIT && (
+            <p role="status" className="mx-3 mt-3 rounded-lg border border-border bg-muted/40 px-3 py-2 text-sm md:mx-4">
+              Showing the first {BOARD_LIMIT} of {total} leads (in the chosen sort order). Narrow the filters, or use the list view, to see the rest.
+            </p>
+          )}
           <div className="thin-scroll flex gap-3 overflow-x-auto p-3 md:p-4">
             {options.stages.map((s) => {
               const col = rows.filter((r) => r.stageId === s.id);
@@ -180,12 +187,13 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               );
             })}
           </div>
+          </>
         ) : (
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12">Sr</Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th className="text-right">Final fee</Th><Th>Enquiry date</Th><Th className="text-right">Actions</Th>
+                  <Th className="w-12">Sr</Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th className="text-right">Final fee</Th><Th>Lead date</Th><Th className="text-right">Actions</Th>
                 </tr>
               </thead>
               <tbody>
@@ -219,7 +227,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         {canEdit && <ButtonLink href={`/leads/${r.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${r.learner}`}><Pencil size={16} /></ButtonLink>}
                         {session.can("leads.delete") && (
                           <form action={deleteLeadAction.bind(null, r.id)}>
-                            <ConfirmButton message={`Delete the enquiry for ${r.learner}? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.learner}`}><Trash2 size={16} /></ConfirmButton>
+                            <ConfirmButton message={`Delete the lead for ${r.learner}? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.learner}`}><Trash2 size={16} /></ConfirmButton>
                           </form>
                         )}
                       </div>

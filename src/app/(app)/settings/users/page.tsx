@@ -43,7 +43,7 @@ export default async function UsersPage() {
                     <div className="flex items-center justify-end gap-1">
                       <ButtonLink href={`/settings/users/${u.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${u.name}`}><Pencil size={16} /></ButtonLink>
                       <form action={deleteUserAction.bind(null, u.id)}>
-                        <ConfirmButton message={`Delete ${u.name}? They will be signed out and can no longer sign in. Their enquiries and learners stay but become unassigned.`} variant="ghost" size="icon" aria-label={`Delete ${u.name}`} disabled={u.id === me.user.id}><Trash2 size={16} /></ConfirmButton>
+                        <ConfirmButton message={`Delete ${u.name}? They will be signed out and can no longer sign in. Their leads and learners stay but become unassigned.`} variant="ghost" size="icon" aria-label={`Delete ${u.name}`} disabled={u.id === me.user.id} title={u.id === me.user.id ? "You can't delete your own account" : undefined}><Trash2 size={16} /></ConfirmButton>
                       </form>
                     </div>
                   </Td>

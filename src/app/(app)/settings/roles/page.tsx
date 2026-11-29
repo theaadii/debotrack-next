@@ -42,7 +42,7 @@ export default async function RolesPage() {
                   <Td>
                     <div className="flex justify-end">
                       <form action={deleteRoleAction.bind(null, r.id)}>
-                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`} disabled={r.members > 0}><Trash2 size={16} /></ConfirmButton>
+                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`} disabled={r.members > 0} title={r.members > 0 ? "Move its users to another role first" : undefined}><Trash2 size={16} /></ConfirmButton>
                       </form>
                     </div>
                   </Td>

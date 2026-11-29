@@ -55,8 +55,8 @@ export function MatchHint({ mode, except }: { mode: "enquiry" | "learner"; excep
       {match && (
         <p className="rounded-lg border border-brand/40 bg-brand-tint px-3 py-2 text-sm">
           <strong>{match.name}</strong> ({match.phones.join(", ")}) is already saved
-          {match.enquiries > 0 && <> with {match.enquiries} enquir{match.enquiries === 1 ? "y" : "ies"}</>}.{" "}
-          {mode === "enquiry" ? "Saving will add this enquiry to them instead of creating a duplicate. " : "A second learner with this phone or email can't be saved. "}
+          {match.enquiries > 0 && <> with {match.enquiries} lead{match.enquiries === 1 ? "" : "s"}</>}.{" "}
+          {mode === "enquiry" ? "Saving will add this lead to them instead of creating a duplicate. " : "A second learner with this phone or email can't be saved. "}
           <Link href={`/learners/${match.id}`} target="_blank" className="font-semibold text-brand underline">
             Open learner
           </Link>

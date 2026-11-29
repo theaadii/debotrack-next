@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
 import { Pencil, Plus, Trash2, Upload } from "lucide-react";
@@ -37,12 +38,12 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
       />
       <LearnersTabs active="colleges" />
       <Card className="p-0">
-        <form className="flex gap-2 border-b border-border p-3 md:p-4" role="search">
-          <Input name="q" type="search" placeholder="Search name or city…" defaultValue={typeof q === "string" ? q : ""} aria-label="Search" />
+        <Form action="/colleges" className="flex gap-2 border-b border-border p-3 md:p-4" role="search">
+          <Input key={String(q ?? "")} name="q" type="search" placeholder="Search name or city…" defaultValue={typeof q === "string" ? q : ""} aria-label="Search" />
           <Button type="submit">Search</Button>
-        </form>
+        </Form>
         {rows.length === 0 ? (
-          <EmptyState title="No schools or colleges yet" hint="Students pick their college from this list. Add colleges one by one, or import a CSV of names." />
+          <EmptyState title={q ? "No colleges match" : "No schools or colleges yet"} hint={q ? "Try another name or city." : "Students pick their college from this list. Add colleges one by one, or import a CSV of names."} />
         ) : (
           <div className="px-1 pb-3 md:px-2">
             <Table>

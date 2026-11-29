@@ -36,7 +36,7 @@ export function ActionForm({
       <form ref={ref} action={formAction} className={className ?? "space-y-4"} noValidate>
         <ErrorSummary state={state} />
         {children}
-        <ActionBar pending={pending} submitLabel={submitLabel} cancelHref={cancelHref} danger={danger} dirty={dirty} />
+        <ActionBar pending={pending} submitLabel={submitLabel} cancelHref={cancelHref} danger={danger} dirty={dirty} inCard />
       </form>
     </Ctx.Provider>
   );
@@ -52,9 +52,18 @@ function describedBy(name: string, error?: string, hint?: string) {
   return error ? `${name}-error` : hint ? `${name}-hint` : undefined;
 }
 
+/**
+ * React resets a form after every action but doesn't re-apply a changed defaultValue to a <select> or a checkbox, so
+ * those snap back to their first value after a failed save. Keying them on the echoed value remounts them with it.
+ * It changes only when a save comes back, never while typing or picking, so focus isn't lost.
+ */
+export function echoKey(state: FormState, name: string) {
+  return state.values ? `echo:${state.values[name] ?? ""}` : "init";
+}
+
 function useField(name: string, defaultValue: Common["defaultValue"]) {
   const state = useContext(Ctx);
-  return { value: String(state.values?.[name] ?? defaultValue ?? ""), error: state.fieldErrors?.[name] };
+  return { value: String(state.values?.[name] ?? defaultValue ?? ""), error: state.fieldErrors?.[name], key: echoKey(state, name) };
 }
 
 export function TextField({
@@ -71,11 +80,10 @@ export function TextField({
 export function SelectField({
   name, label, required, hint, className, defaultValue, options, emptyLabel = "None", ...rest
 }: Common & { options: { value: string | number; label: string }[]; emptyLabel?: string | null } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "name" | "defaultValue">) {
-  const { value, error } = useField(name, defaultValue);
+  const { value, error, key } = useField(name, defaultValue);
   return (
     <Field label={label} htmlFor={name} required={required} hint={hint} error={error} className={className}>
-      {/* key: React's form reset doesn't re-apply a new defaultValue to a <select>, so remount it with the echoed value. */}
-      <Select key={value} id={name} name={name} defaultValue={value} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={describedBy(name, error, hint)} {...rest}>
+      <Select key={key} id={name} name={name} defaultValue={value} aria-required={required || undefined} aria-invalid={error ? true : undefined} aria-describedby={describedBy(name, error, hint)} {...rest}>
         {emptyLabel !== null && <option value="">{emptyLabel}</option>}
         {options.map((o) => (
           <option key={o.value} value={o.value}>
@@ -84,6 +92,18 @@ export function SelectField({
         ))}
       </Select>
     </Field>
+  );
+}
+
+/** A tick box that keeps what was submitted after a failed save (an unticked box isn't sent, so "absent" = unticked). */
+export function CheckboxField({ name, label, defaultChecked = false, className }: { name: string; label: string; defaultChecked?: boolean; className?: string }) {
+  const state = useContext(Ctx);
+  const checked = state.values ? state.values[name] === "on" : defaultChecked;
+  return (
+    <label className={className ?? "flex items-center gap-2 text-sm font-semibold"}>
+      <input key={echoKey(state, name)} type="checkbox" name={name} defaultChecked={checked} className="h-4 w-4 accent-[var(--brand)]" />
+      {label}
+    </label>
   );
 }
 

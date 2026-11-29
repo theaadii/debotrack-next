@@ -16,7 +16,7 @@ export function ConnectionFields({
         <TextField name="designation" label="Designation" list="designation-list" defaultValue={d?.designation} hint="HOD, Principal, TPO… or type your own" />
         <datalist id="designation-list">{DESIGNATIONS.map((x) => <option key={x} value={x} />)}</datalist>
       </div>
-      <SelectField name="college_id" label="School / College" defaultValue={d?.collegeId} emptyLabel="N/A" options={colleges.map((c) => ({ value: c.id, label: c.name }))} />
+      <SelectField name="college_id" label="School / College" defaultValue={d?.collegeId} emptyLabel="None" options={colleges.map((c) => ({ value: c.id, label: c.name }))} />
       <TextField name="phone" label="Phone" type="tel" inputMode="tel" defaultValue={d?.phone} />
       <TextField name="email" label="Email" type="email" defaultValue={d?.email} />
       <AreaField name="notes" label="Notes" defaultValue={d?.notes} className="md:col-span-2" />

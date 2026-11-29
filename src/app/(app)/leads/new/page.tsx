@@ -9,7 +9,7 @@ import { PageHeader } from "@/components/ui/page";
 import { LeadForm, type LeadFormValues } from "@/components/leads/lead-form";
 import { createLeadAction } from "../actions";
 
-export const metadata: Metadata = { title: "Create enquiry" };
+export const metadata: Metadata = { title: "Create lead" };
 
 export default async function NewLeadPage({ searchParams }: PageProps<"/leads/new">) {
   const session = await requirePermission("leads.create");
@@ -37,8 +37,8 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
 
   return (
     <>
-      <PageHeader title="Create enquiry" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Enquiries", href: "/leads" }, { label: "Create" }]} />
-      <LeadForm action={createLeadAction} options={options} initial={initial} linkedLearner={linked} canPickOwner={session.user.viewScope === "all"} submitLabel="Save enquiry" cancelHref="/leads" />
+      <PageHeader title="Create lead" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads", href: "/leads" }, { label: "Create" }]} />
+      <LeadForm action={createLeadAction} options={options} initial={initial} linkedLearner={linked} canPickOwner={session.user.viewScope === "all"} submitLabel="Save lead" cancelHref="/leads" />
     </>
   );
 }

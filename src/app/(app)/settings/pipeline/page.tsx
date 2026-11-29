@@ -28,8 +28,8 @@ export default async function PipelinePage() {
       <PageHeader title="Lead sources & types" subtitle="Changes apply everywhere straight away." crumbs={[{ label: "Settings", href: "/settings" }, { label: "Lead sources & types" }]} />
       <div className="grid max-w-5xl gap-4 md:grid-cols-2">
           {[
-            { title: "Lead sources", rows: sources, save: saveSourceAction, del: deleteSourceAction, hint: "Where an enquiry came from." },
-            { title: "Lead types", rows: types, save: saveTypeAction, del: deleteTypeAction, hint: "The first type is used for new enquiries." },
+            { title: "Lead sources", rows: sources, save: saveSourceAction, del: deleteSourceAction, hint: "Where a lead came from." },
+            { title: "Lead types", rows: types, save: saveTypeAction, del: deleteTypeAction, hint: "The first type is used for new leads." },
           ].map((g) => (
             <Card key={g.title}>
               <CardTitle className="mb-1">{g.title}</CardTitle>
@@ -38,11 +38,11 @@ export default async function PipelinePage() {
                 {g.rows.map((r) => (
                   <li key={r.id} className="flex items-center gap-2">
                     <form action={g.save.bind(null, r.id)} className="flex flex-1 items-center gap-2">
-                      <Input name="name" defaultValue={r.name} aria-label="Name" required />
+                      <Input name="name" defaultValue={r.name} aria-label={`${g.title}: ${r.name}`} required />
                       <Button type="submit" variant="secondary" size="sm">Save</Button>
                     </form>
                     <form action={g.del.bind(null, r.id)}>
-                      <ConfirmButton message={`Delete ${r.name}? Enquiries that used it keep no value.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
+                      <ConfirmButton message={`Delete ${r.name}? Leads that used it will show it as not set.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
                     </form>
                   </li>
                 ))}

@@ -88,7 +88,7 @@ const money = (n: number | null) => (n === null ? null : n.toFixed(2));
 
 export async function createLeadAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (!session.can("leads.create")) return { error: "You don't have permission to create enquiries." };
+  if (!session.can("leads.create")) return { error: "You don't have permission to create leads." };
 
   const errors: Errors = {};
   const learner = readLearner(form);
@@ -137,7 +137,7 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
     })
     .returning({ id: leads.id });
 
-  await logSystemActivity(lead!.id, session.user.id, "Enquiry created");
+  await logSystemActivity(lead!.id, session.user.id, "Lead created");
   if (learnerName.trim().toLowerCase() !== learner.name.trim().toLowerCase()) {
     await logSystemActivity(lead!.id, session.user.id, "Linked to an existing learner", `The phone or email matched ${learnerName}. The name entered was "${learner.name}".`);
   }
@@ -148,9 +148,9 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
 
 export async function updateLeadAction(id: number, _prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
-  if (!session.can("leads.edit")) return { error: "You don't have permission to edit enquiries." };
+  if (!session.can("leads.edit")) return { error: "You don't have permission to edit leads." };
   const current = await getLead(session, id);
-  if (!current) return { error: "This enquiry no longer exists." };
+  if (!current) return { error: "This lead no longer exists." };
 
   const errors: Errors = {};
   const learner = readLearner(form);
@@ -205,7 +205,7 @@ export async function changeStageAction(leadId: number, stageId: number, reason?
   const session = await requireSession();
   if (!session.can("leads.edit")) return { ok: false, error: "You don't have permission to change the status." };
   const lead = await getLead(session, leadId);
-  if (!lead) return { ok: false, error: "This enquiry no longer exists." };
+  if (!lead) return { ok: false, error: "This lead no longer exists." };
   const [stage] = await db.select().from(pipelineStages).where(eq(pipelineStages.id, stageId)).limit(1);
   if (!stage) return { ok: false, error: "Unknown status." };
   if (stage.id === lead.stageId) return { ok: true };
@@ -236,7 +236,7 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   const session = await requireSession();
   if (!session.can("activities.manage")) return { error: "You don't have permission to log activities." };
   const lead = await getLead(session, leadId);
-  if (!lead) return { error: "This enquiry no longer exists." };
+  if (!lead) return { error: "This lead no longer exists." };
 
   const type = str(form, "type");
   if (!["note", "call", "meeting", "task"].includes(type)) return { error: "Choose the kind of activity.", values: echo(form) };

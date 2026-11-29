@@ -47,7 +47,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
 
   return (
     <>
-      <PageHeader title="Activities" subtitle="Calls, meetings and tasks planned on enquiries." crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Activities" }]} />
+      <PageHeader title="Activities" subtitle="Calls, meetings and tasks planned on leads." crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Activities" }]} />
       <nav className="mb-3 inline-flex gap-1 rounded-full border border-border p-1" aria-label="Filter">
         {TABS.map((t) => (
           <Link key={t.key} href={`/activities?tab=${t.key}`} aria-current={t.key === tab ? "page" : undefined} className={`rounded-full px-4 py-1.5 text-sm font-semibold ${t.key === tab ? "bg-brand text-brand-foreground" : "hover:bg-muted"}`}>
@@ -57,7 +57,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
       </nav>
       <Card className="p-0">
         {rows.length === 0 ? (
-          <EmptyState title="Nothing here" hint={tab === "today" ? "No calls or meetings are planned for today. Plan one from an enquiry's page." : undefined} />
+          <EmptyState title="Nothing here" hint={tab === "today" ? "No calls or meetings are planned for today. Plan one from a lead's page." : undefined} />
         ) : (
           <ul className="divide-y divide-border">
             {rows.map((a) => (
@@ -71,7 +71,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                   {a.comment && <p className="text-xs text-muted-foreground">{a.comment}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge tone="neutral">{a.type}</Badge>
+                  <Badge tone="neutral" className="capitalize">{a.type}</Badge>
                   <span className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.startsAt)}</span>
                 </div>
               </li>

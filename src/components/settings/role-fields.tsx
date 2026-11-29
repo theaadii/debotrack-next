@@ -23,7 +23,7 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
     <div className="space-y-5">
       <FormGrid>
         <TextField name="name" label="Role name" required defaultValue={d?.name} />
-        <SelectField name="view_scope" label="Which enquiries and learners can they see?" emptyLabel={null} defaultValue={d?.viewScope ?? "all"} options={[{ value: "all", label: "Everyone's" }, { value: "own", label: "Only their own" }]} />
+        <SelectField name="view_scope" label="Which leads and learners can they see?" emptyLabel={null} defaultValue={d?.viewScope ?? "all"} options={[{ value: "all", label: "Everyone's" }, { value: "own", label: "Only their own" }]} />
         <AreaField name="description" label="Description" defaultValue={d?.description} className="md:col-span-2" />
         <SelectField name="permission_type" label="Access" emptyLabel={null} defaultValue={type} onChange={(e) => setType(e.target.value)} className="md:col-span-2" hint="“Full access” ignores the checkboxes below: it is for administrators." options={[{ value: "custom", label: "Only what is ticked below" }, { value: "all", label: "Full access (administrator)" }]} />
       </FormGrid>

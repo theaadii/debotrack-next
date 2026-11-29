@@ -171,12 +171,12 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const leadId = Number(v.lead_id);
       if (v.lead_id && Number.isInteger(leadId)) {
         const [existing] = await db.select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), session.user.viewScope === "own" ? eq(leads.ownerId, session.user.id) : undefined)).limit(1);
-        if (!existing) throw new Error(`Enquiry #${leadId} was not found.`);
+        if (!existing) throw new Error(`Lead #${leadId} was not found.`);
         await db.update(leads).set({ ...values, updatedAt: new Date() }).where(eq(leads.id, leadId));
         result.leadsUpdated++;
       } else {
         const [created] = await db.insert(leads).values({ ...values, learnerId }).returning({ id: leads.id });
-        await logSystemActivity(created!.id, session.user.id, "Enquiry imported");
+        await logSystemActivity(created!.id, session.user.id, "Lead imported");
         result.leadsCreated++;
       }
     } catch (e) {

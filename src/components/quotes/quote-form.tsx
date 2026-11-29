@@ -3,6 +3,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useActionState, useMemo, useRef, useState } from "react";
 import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
+import { echoKey } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
@@ -109,8 +110,8 @@ export function QuoteForm({
                 <Input id="expired_at" name="expired_at" type="date" defaultValue={v("expired_at")} aria-invalid={err("expired_at") ? true : undefined} />
               </Field>
               {canPickOwner && (
-                <Field label="Sales person" htmlFor="owner_id">
-                  <Select id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
+                <Field label="Counsellor" htmlFor="owner_id">
+                  <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
                     <option value="">Me</option>
                     {options.counsellors.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>

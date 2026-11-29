@@ -3,13 +3,12 @@ import { Suspense } from "react";
 import { Eye, Pencil, Plus, Trash2 } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
-import { listLearners } from "@/server/learners";
-import { ButtonLink } from "@/components/ui/button";
+import { learnerFiltersFrom, listLearners } from "@/server/learners";
+import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select, Input } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { LEARNER_SORTS } from "@/server/learners";
-import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { num } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { LearnersTabs } from "@/components/learners-tabs";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -27,17 +26,8 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
   const session = await requirePermission("learners.view");
   const sp = await searchParams;
   const page = num(sp.page) ?? 1;
-  const sort = oneOf(sp.sort, LEARNER_SORTS) ?? "newest";
-  const filters = {
-    q: text(sp.q),
-    collegeId: num(sp.college),
-    year: num(sp.year),
-    ownerId: num(sp.owner),
-    enrolment: oneOf(sp.status, ["enrolled", "not"] as const),
-    from: isoDate(sp.from),
-    to: isoDate(sp.to),
-    sort,
-  };
+  const filters = learnerFiltersFrom(sp);
+  const sort = filters.sort;
   const [options, { rows, total }] = await Promise.all([getOptions(), listLearners(session, filters, page, PAGE_SIZE)]);
   const manage = session.can("learners.manage");
 
@@ -63,7 +53,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
         actions={
           <>
             {session.can("leads.import") && <ButtonLink href="/learners/import" variant="secondary">Import</ButtonLink>}
-            {session.can("learners.view") && <ButtonLink href="/api/export/learners?format=xlsx" variant="secondary" prefetch={false}>Export</ButtonLink>}
+            <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
             {manage && <ButtonLink href="/learners/new"><Plus size={16} aria-hidden /> Add learner</ButtonLink>}
           </>
         }
@@ -130,7 +120,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                           id: r.id, name: r.name, phone: r.phones[0], email: r.emails[0], college: r.college, branch: r.branch,
                           year: r.year ? yearLabel(r.year) : null, city: r.city, owner: r.owner, added: formatDate(r.createdAt),
                           badge: <EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} />,
-                          stats: [{ label: "Enquiries", value: String(r.enquiries) }, { label: "Enrolled", value: String(r.enrolled) }, { label: "Open", value: String(r.openEnquiries) }],
+                          stats: [{ label: "Leads", value: String(r.enquiries) }, { label: "Enrolled", value: String(r.enrolled) }, { label: "Open", value: String(r.openEnquiries) }],
                           canCreateEnquiry: session.can("leads.create"),
                         }}
                       >
@@ -152,12 +142,12 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                     <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>
                     <Td>
                       <div className="flex items-center justify-end gap-1">
-                        {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${r.id}`} variant="secondary" size="sm">Create enquiry</ButtonLink>}
+                        {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${r.id}`} variant="secondary" size="sm">Create lead</ButtonLink>}
                         <ButtonLink href={`/learners/${r.id}`} variant="ghost" size="icon" aria-label={`View ${r.name}`}><Eye size={16} /></ButtonLink>
                         {manage && <ButtonLink href={`/learners/${r.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${r.name}`}><Pencil size={16} /></ButtonLink>}
                         {manage && (
                           <form action={deleteLearnerAction.bind(null, r.id)}>
-                            <ConfirmButton message={`Delete ${r.name} and all their enquiries? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
+                            <ConfirmButton message={`Delete ${r.name} and all their leads? This cannot be undone.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
                           </form>
                         )}
                       </div>

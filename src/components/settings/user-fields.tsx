@@ -1,4 +1,4 @@
-import { FormGrid, SelectField, TextField } from "@/components/forms";
+import { CheckboxField, FormGrid, SelectField, TextField } from "@/components/forms";
 
 export function UserFields({
   roles,
@@ -22,10 +22,7 @@ export function UserFields({
         autoComplete="new-password"
         hint="At least 10 characters, with upper-case, lower-case and a number."
       />
-      <label className="flex items-center gap-2 text-sm font-semibold md:col-span-2">
-        <input type="checkbox" name="active" defaultChecked={d?.active ?? true} className="h-4 w-4 accent-[var(--brand)]" />
-        Active (can sign in)
-      </label>
+      <CheckboxField name="active" label="Active (can sign in)" defaultChecked={d?.active ?? true} className="flex items-center gap-2 text-sm font-semibold md:col-span-2" />
     </FormGrid>
   );
 }

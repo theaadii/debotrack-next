@@ -7,13 +7,14 @@ import { COLUMNS, LEARNER_TEMPLATE_KEYS, TEMPLATE_KEYS, type ColKey } from "@/li
 import { allLeads, type LeadFilters } from "./leads";
 import { allLearners, type LearnerFilters } from "./learners";
 import { toCsv, toXlsx } from "./spreadsheet";
-import { yearLabel } from "@/lib/utils";
+import { connectionSearch } from "./connections";
+import { IST, istDate, yearLabel } from "@/lib/utils";
 
 type Cell = string | number | null;
 /** What an export shows for a value that was never set (the importer reads it back as empty). */
 const NA = "N/A";
-const date = (d: Date | string | null) => (d ? new Date(d).toISOString().slice(0, 10) : NA);
-const stamp = (d: Date | null) => (d ? new Date(d).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }).replace(",", "") : NA);
+const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("en-CA", { timeZone: IST }) : NA);
+const stamp = (d: Date | null) => (d ? new Date(d).toLocaleString("en-IN", { timeZone: IST, hour12: false }).replace(",", "") : NA);
 const label = (key: ColKey) => COLUMNS.find((c) => c.key === key)!.label;
 
 export type Built = { headers: string[]; rows: Cell[][] };
@@ -41,16 +42,17 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
 export async function buildLearnersExport(session: Session, filters: LearnerFilters): Promise<Built> {
   const rows = await allLearners(session, filters);
   return {
-    headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Type", "Counsellor", "Enquiries", "Added On"],
+    headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Type", "Counsellor", "Leads", "Added On"],
     rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
   };
 }
 
-export async function buildConnectionsExport(): Promise<Built> {
+export async function buildConnectionsExport(q?: string): Promise<Built> {
   const rows = await db
     .select({ name: connections.name, designation: connections.designation, phone: connections.phone, email: connections.email, institution: colleges.name, notes: connections.notes })
     .from(connections)
     .leftJoin(colleges, eq(colleges.id, connections.collegeId))
+    .where(connectionSearch(q))
     .orderBy(asc(colleges.name), asc(connections.name));
   return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: rows.map((r) => [r.name, r.designation ?? NA, r.phone ?? NA, r.email ?? NA, r.institution ?? NA, r.notes ?? NA]) };
 }
@@ -64,7 +66,7 @@ export function buildTemplate(kind: "leads" | "learners" | "connections" | "coll
 }
 
 export async function fileResponse(built: Built, format: string, baseName: string): Promise<Response> {
-  const day = new Date().toISOString().slice(0, 10);
+  const day = istDate();
   if (format === "csv") {
     return new Response(toCsv(built.headers, built.rows), {
       headers: { "Content-Type": "text/csv; charset=utf-8", "Content-Disposition": `attachment; filename="${baseName}-${day}.csv"`, "Cache-Control": "no-store" },

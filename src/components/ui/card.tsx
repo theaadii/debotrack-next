@@ -20,7 +20,7 @@ export function Badge({
     brand: "bg-brand text-brand-foreground",
     solid: "bg-foreground text-background",
     muted: "border border-dashed border-border bg-muted text-muted-foreground",
-    danger: "bg-danger text-white",
+    danger: "bg-danger text-white dark:text-[#0a0a0a]",
   } as const;
   return (
     <span

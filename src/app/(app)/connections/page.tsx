@@ -1,34 +1,34 @@
 import type { Metadata } from "next";
+import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { db } from "@/db";
 import { colleges, connections } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { Badge, Card } from "@/components/ui/card";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
 import { deleteConnectionAction } from "./actions";
+import { connectionQuery, connectionSearch } from "@/server/connections";
 
 export const metadata: Metadata = { title: "Connections" };
 
-const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 export default async function ConnectionsPage({ searchParams }: PageProps<"/connections">) {
   const session = await requirePermission("connections.view");
   const sp = await searchParams;
-  const q = typeof sp.q === "string" ? sp.q.trim() : "";
-  const like = q ? `%${esc(q)}%` : null;
+  const q = connectionQuery(sp.q);
 
   const rows = await db
     .select({ id: connections.id, name: connections.name, designation: connections.designation, phone: connections.phone, email: connections.email, notes: connections.notes, institution: colleges.name })
     .from(connections)
     .leftJoin(colleges, eq(colleges.id, connections.collegeId))
-    .where(like ? and(or(ilike(connections.name, like), ilike(connections.designation, like), ilike(colleges.name, like), ilike(connections.phone, like), ilike(connections.email, like))) : undefined)
+    .where(connectionSearch(q))
     .orderBy(asc(colleges.name), asc(connections.name));
 
   const manage = session.can("connections.manage");
@@ -45,16 +45,16 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
         actions={
           <>
             {manage && <ButtonLink href="/connections/import" variant="secondary">Import</ButtonLink>}
-            <ButtonLink href="/api/export/connections" variant="secondary" prefetch={false}>Export</ButtonLink>
+            <a href={`/api/export/connections${q ? `?${new URLSearchParams({ q })}` : ""}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
             {manage && <ButtonLink href="/connections/new"><Plus size={16} aria-hidden /> Add connection</ButtonLink>}
           </>
         }
       />
-      <form className="mb-4 flex gap-2" role="search">
-        <Input name="q" type="search" placeholder="Search name, designation, college, phone…" defaultValue={q} aria-label="Search" className="max-w-md" />
+      <Form action="/connections" className="mb-4 flex gap-2" role="search">
+        <Input key={q ?? ""} name="q" type="search" placeholder="Search name, designation, college, phone…" defaultValue={q} aria-label="Search" className="max-w-md" />
         <Button type="submit">Search</Button>
         {q && <ButtonLink href="/connections" variant="ghost">Clear</ButtonLink>}
-      </form>
+      </Form>
 
       {rows.length === 0 ? (
         <Card><EmptyState title={q ? "No connections match" : "No connections yet"} hint="Add the HODs, principals and TPOs you know, grouped by their institution." action={manage && !q ? <ButtonLink href="/connections/new">Add connection</ButtonLink> : undefined} /></Card>

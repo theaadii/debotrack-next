@@ -12,7 +12,7 @@ export default async function ImportLearnersPage() {
   const o = await getOptions();
   return (
     <>
-      <PageHeader title="Import learners" subtitle="Adds learners only, with no enquiry yet. Create enquiries later from each learner." crumbs={[{ label: "Learners", href: "/learners" }, { label: "Import" }]} />
+      <PageHeader title="Import learners" subtitle="Adds learners only, with no lead yet. Create leads later from each learner." crumbs={[{ label: "Learners", href: "/learners" }, { label: "Import" }]} />
       <ImportForm action={importAction} mode="learners" sources={o.sources} counsellors={o.counsellors} colleges={o.colleges} canAssign={session.user.viewScope === "all"} />
     </>
   );

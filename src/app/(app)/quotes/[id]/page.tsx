@@ -12,7 +12,7 @@ import { Blank } from "@/components/ui/blank";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, niceName, parseId } from "@/lib/utils";
+import { formatDate, formatMoney, istDate, niceName, parseId } from "@/lib/utils";
 import { deleteQuoteAction } from "../actions";
 
 export const metadata: Metadata = { title: "Quote" };
@@ -24,7 +24,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const q = await getQuote(session, id);
   if (!q) notFound();
 
-  const expired = !!q.expiredAt && q.expiredAt < new Date().toISOString().slice(0, 10);
+  const expired = !!q.expiredAt && q.expiredAt < istDate();
   const a = q.billingAddress;
   const addressLines = [a?.address, [a?.city, a?.postcode].filter(Boolean).join(" "), a?.state, a?.country].filter(Boolean) as string[];
   const adjustment = Number(q.adjustmentAmount);
@@ -66,7 +66,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                 <p className="mt-0.5 text-xs text-muted-foreground">{expired ? "This quote has expired" : q.expiredAt ? "Still valid" : "No expiry date"}</p>
               </div>
               <div className="min-w-0 p-4 md:p-5">
-                <dt className="text-sm text-muted-foreground">Sales person</dt>
+                <dt className="text-sm text-muted-foreground">Counsellor</dt>
                 <dd className="mt-1 truncate text-base font-bold">{q.owner ?? <Blank />}</dd>
               </div>
               <div className="p-4 md:p-5">
@@ -138,7 +138,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
             {addressLines.length > 0 ? <address className="text-sm not-italic text-muted-foreground">{addressLines.map((l) => <span key={l} className="block">{l}</span>)}</address> : <p className="text-sm text-muted-foreground">No billing address.</p>}
             {q.leadId && session.can("leads.view") && (
               <p className="mt-3 text-sm">
-                Enquiry: <Link href={`/leads/${q.leadId}`} className="font-semibold text-brand hover:underline">{q.leadTitle ?? `#${q.leadId}`}</Link>
+                Lead: <Link href={`/leads/${q.leadId}`} className="font-semibold text-brand hover:underline">{q.leadTitle ?? `#${q.leadId}`}</Link>
               </p>
             )}
           </Card>

@@ -13,7 +13,8 @@ export function LoginStage({ children }: { children: ReactNode }) {
     el.style.setProperty("--mx", `${e.clientX}px`);
     el.style.setProperty("--my", `${e.clientY}px`);
     const c = card.current;
-    if (c) {
+    // The 3D tilt is decoration: skip it for people who asked for less motion.
+    if (c && !window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const r = c.getBoundingClientRect();
       const dx = (e.clientX - (r.left + r.width / 2)) / window.innerWidth;
       const dy = (e.clientY - (r.top + r.height / 2)) / window.innerHeight;

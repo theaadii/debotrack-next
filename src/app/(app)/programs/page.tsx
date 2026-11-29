@@ -35,7 +35,7 @@ export default async function ProgramsPage() {
         actions={manage ? <><ButtonLink href="/programs/batches/new" variant="secondary"><Plus size={16} aria-hidden /> Add batch</ButtonLink><ButtonLink href="/programs/new"><Plus size={16} aria-hidden /> Add program</ButtonLink></> : undefined}
       />
       {progs.length === 0 ? (
-        <Card><EmptyState title="No programs yet" hint="Add your first program, then a batch with its fee. Enquiries pick their fee from the batch." action={manage ? <ButtonLink href="/programs/new">Add program</ButtonLink> : undefined} /></Card>
+        <Card><EmptyState title="No programs yet" hint="Add your first program, then a batch with its fee. Leads pick their fee from the batch." action={manage ? <ButtonLink href="/programs/new">Add program</ButtonLink> : undefined} /></Card>
       ) : (
         <div className="space-y-4">
           {progs.map((p) => {
@@ -55,7 +55,7 @@ export default async function ProgramsPage() {
                       <ButtonLink href={`/programs/batches/new?program=${p.id}`} variant="secondary" size="sm">Add batch</ButtonLink>
                       <ButtonLink href={`/programs/${p.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${p.name}`}><Pencil size={16} /></ButtonLink>
                       <form action={deleteProgramAction.bind(null, p.id)}>
-                        <ConfirmButton message={`Delete ${p.name} and its ${mine.length} batch(es)? Enquiries keep their saved fee.`} variant="ghost" size="icon" aria-label={`Delete ${p.name}`}><Trash2 size={16} /></ConfirmButton>
+                        <ConfirmButton message={`Delete ${p.name} and its ${mine.length} batch(es)? Leads keep their saved fee.`} variant="ghost" size="icon" aria-label={`Delete ${p.name}`}><Trash2 size={16} /></ConfirmButton>
                       </form>
                     </div>
                   )}

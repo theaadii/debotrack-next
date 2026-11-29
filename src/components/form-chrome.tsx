@@ -98,9 +98,11 @@ export function ErrorSummary({ state }: { state: FormState }) {
 }
 
 /** Save / Cancel kept in view at the bottom, above the footer, so a long form never needs a scroll to submit. */
-export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty }: { pending: boolean; submitLabel: string; cancelHref?: string; danger?: boolean; dirty?: RefObject<boolean> }) {
+export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty, inCard }: { pending: boolean; submitLabel: string; cancelHref?: string; danger?: boolean; dirty?: RefObject<boolean>; inCard?: boolean }) {
+  // Inside a card it spans the card edge to edge (matching its padding and background); on a page, the page's.
+  const edge = inCard ? "-mx-4 -mb-4 rounded-b-2xl bg-card px-4 md:-mx-5 md:-mb-5 md:px-5" : "-mx-3 bg-background px-3 md:-mx-5 md:px-5";
   return (
-    <div className="sticky bottom-[var(--footer-h)] z-10 -mx-3 mt-2 flex flex-wrap items-center gap-3 border-t border-border bg-background px-3 py-3 md:-mx-5 md:px-5">
+    <div className={`sticky bottom-[var(--footer-h)] z-10 mt-2 flex flex-wrap items-center gap-3 border-t border-border py-3 ${edge}`}>
       <Button type="submit" disabled={pending} variant={danger ? "danger" : "primary"} aria-busy={pending}>
         {pending ? "Saving…" : submitLabel}
       </Button>

@@ -26,7 +26,7 @@ export function KindPlace({
           name="college_id"
           label="School / College"
           defaultValue={collegeId}
-          emptyLabel="N/A"
+          emptyLabel="None"
           options={colleges.map((c) => ({ value: c.id, label: c.name }))}
           hint={colleges.length ? undefined : "The college list is empty. Add colleges under Learners → Schools & Colleges."}
         />

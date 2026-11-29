@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Settings" };
 const ITEMS = [
   { href: "/settings/users", label: "Users", note: "Counsellors and administrators, their logins and roles.", icon: Users, permission: "settings.users" },
   { href: "/settings/roles", label: "Roles & permissions", note: "What each kind of user can see and do.", icon: ShieldCheck, permission: "settings.roles" },
-  { href: "/settings/pipeline", label: "Lead sources & types", note: "Where enquiries come from, and lead types.", icon: GitBranch, permission: "settings.pipeline" },
+  { href: "/settings/pipeline", label: "Lead sources & types", note: "Where leads come from, and lead types.", icon: GitBranch, permission: "settings.pipeline" },
   { href: "/settings/notice", label: "Server shutdown notice", note: "Warn counsellors before the server PC is switched off.", icon: BellRing, permission: "notice.manage" },
 ] as const;
 

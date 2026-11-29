@@ -1,5 +1,7 @@
 import Image from "next/image";
+import Form from "next/form";
 import Link from "next/link";
+import { MenuDetails } from "@/components/ui/menu-details";
 import { Search } from "lucide-react";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -24,9 +26,9 @@ export async function Shell({ children }: { children: React.ReactNode }) {
     .filter((g) => g.items.length > 0);
   const links = groups.map((g) => (
     <div key={g.name} role="group" aria-label={g.name} className="mb-3 flex flex-col gap-0.5">
-      <p className="px-3 pb-1 pt-2 text-xs font-semibold text-muted-foreground/80">{g.name}</p>
+      <p className="px-3 pb-1 pt-2 text-xs font-semibold text-muted-foreground">{g.name}</p>
       {g.items.map((i) => (
-        <NavLink key={i.href} href={i.href} label={i.label}>
+        <NavLink key={i.href} href={i.href} label={i.label} also={i.also}>
           <i.icon size={18} aria-hidden />
         </NavLink>
       ))}
@@ -43,23 +45,23 @@ export async function Shell({ children }: { children: React.ReactNode }) {
         </Link>
 
         {session.can("leads.view") && (
-          <form action="/leads" role="search" className="mx-auto hidden w-full max-w-md items-center md:flex">
-            <label htmlFor="global-search" className="sr-only">Search enquiries</label>
+          <Form action="/leads" role="search" className="mx-auto hidden w-full max-w-md items-center md:flex">
+            <label htmlFor="global-search" className="sr-only">Search leads</label>
             <div className="relative w-full">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" aria-hidden />
               <input
                 id="global-search"
                 name="q"
-                placeholder="Search learners, phone, email…"
+                placeholder="Search leads by name, phone, email…"
                 className="h-9 w-full rounded-full border border-border bg-muted pl-9 pr-3 text-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-tint"
               />
             </div>
-          </form>
+          </Form>
         )}
 
         <div className="ml-auto flex items-center gap-1">
           <ThemeToggle />
-          <details className="relative">
+          <MenuDetails className="relative">
             <summary
               className="flex h-9 w-9 cursor-pointer list-none items-center justify-center rounded-full bg-brand text-sm font-bold text-brand-foreground [&::-webkit-details-marker]:hidden"
               aria-label="Account menu"
@@ -77,7 +79,7 @@ export async function Shell({ children }: { children: React.ReactNode }) {
                 <button type="submit" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">Sign out</button>
               </form>
             </div>
-          </details>
+          </MenuDetails>
         </div>
       </header>
 
@@ -87,8 +89,8 @@ export async function Shell({ children }: { children: React.ReactNode }) {
       </div>
 
       <footer className="fixed inset-x-0 bottom-0 z-30 flex h-[var(--footer-h)] items-center justify-between gap-2 border-t border-border bg-card px-3 md:px-4 lg:left-52">
-        <span className="hidden w-24 md:block" aria-hidden />
-        <Greeting message={footer?.value ?? "Ready to turn today's enquiries into admissions?"} />
+        <span className="hidden w-40 md:block" aria-hidden />
+        <Greeting message={footer?.value ?? "Ready to turn today's leads into admissions?"} />
         <Clock />
       </footer>
 

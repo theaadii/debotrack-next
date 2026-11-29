@@ -43,12 +43,12 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
         crumbs={[{ label: "Learners", href: "/learners" }, { label: `#${learner.id}` }]}
         actions={
           <>
-            {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${id}`}>Create enquiry</ButtonLink>}
+            {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${id}`}>Create lead</ButtonLink>}
             {session.can("quotes.create") && <ButtonLink href={`/quotes/new?learner=${id}`} variant="secondary">Create quote</ButtonLink>}
             {manage && <ButtonLink href={`/learners/${id}/edit`} variant="secondary">Edit</ButtonLink>}
             {manage && (
               <form action={deleteLearnerAction.bind(null, id)}>
-                <ConfirmButton message={`Delete ${learner.name} and all their enquiries? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
+                <ConfirmButton message={`Delete ${learner.name} and all their leads? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
               </form>
             )}
           </>
@@ -75,11 +75,11 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
 
         <Card className="order-1">
           <div className="mb-3 flex items-baseline justify-between gap-2">
-            <CardTitle>Enquiries</CardTitle>
+            <CardTitle>Leads</CardTitle>
             <span className="text-sm text-muted-foreground">{enquiries.length} in total</span>
           </div>
           {enquiries.length === 0 ? (
-            <EmptyState title="No enquiries yet" hint="Create one to start tracking this learner through the pipeline." />
+            <EmptyState title="No leads yet" hint="Create one to start tracking this learner through the pipeline." />
           ) : (
             <ul className="divide-y divide-border">
               {enquiries.map((e) => (

@@ -10,21 +10,29 @@ const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR",
 export function formatMoney(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "N/A";
   const n = Number(value);
-  return Number.isFinite(n) ? inr.format(n) : "—";
+  return Number.isFinite(n) ? inr.format(n) : "N/A";
+}
+
+/** Everyone using the CRM is in India: show and compare dates in IST, not in the server's time zone (UTC on Vercel). */
+export const IST = "Asia/Kolkata";
+
+/** Today's date in IST as YYYY-MM-DD, optionally `days` ahead. */
+export function istDate(days = 0): string {
+  return new Date(Date.now() + days * 864e5).toLocaleDateString("en-CA", { timeZone: IST });
 }
 
 export function formatDate(value: Date | string | null | undefined): string {
   if (!value) return "N/A";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "N/A";
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST });
 }
 
 export function formatDateTime(value: Date | string | null | undefined): string {
   if (!value) return "N/A";
   const d = typeof value === "string" ? new Date(value) : value;
   if (Number.isNaN(d.getTime())) return "N/A";
-  return d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  return d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: IST });
 }
 
 export function initials(name: string): string {
@@ -99,5 +107,5 @@ export function niceName(name: string | null | undefined): string {
 export function niceTitle(title: string | null | undefined): string {
   if (!title) return "";
   const m = /^(.+) - Enquiry$/.exec(title);
-  return m ? `Enquiry for ${niceName(m[1])}` : title;
+  return m ? `Lead for ${niceName(m[1])}` : title;
 }

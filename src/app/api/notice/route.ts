@@ -10,7 +10,7 @@ export async function GET() {
   const notice = await getNotice();
   const downloads: { label: string; href: string }[] = [];
   if (notice.active) {
-    if (session.can("leads.export")) downloads.push({ label: "Enquiries (Excel)", href: "/api/export/leads?format=xlsx" });
+    if (session.can("leads.export")) downloads.push({ label: "Leads (Excel)", href: "/api/export/leads?format=xlsx" });
     if (session.can("learners.view")) downloads.push({ label: "Learners (Excel)", href: "/api/export/learners?format=xlsx" });
     if (session.can("connections.view")) downloads.push({ label: "Connections", href: "/api/export/connections" });
   }

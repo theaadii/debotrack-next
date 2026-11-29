@@ -45,7 +45,7 @@ export function NoticeWatcher() {
   const left = (notice.minutesLeft ?? 0) > 0 ? `in about ${notice.minutesLeft} minute${notice.minutesLeft === 1 ? "" : "s"}` : "very soon";
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="notice-title">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="alertdialog" aria-modal="true" aria-labelledby="notice-title" onKeyDown={(e) => e.key === "Escape" && setDismissedFor(notice.at)}>
       <div className="w-full max-w-md rounded-2xl bg-card p-6 shadow-2xl">
         <h2 id="notice-title" className="mb-2 text-lg font-bold">
           Server going offline {left}
@@ -64,7 +64,7 @@ export function NoticeWatcher() {
           ))}
         </div>
         <div className="mt-4 text-right">
-          <Button variant="secondary" onClick={() => setDismissedFor(notice.at)}>
+          <Button variant="secondary" autoFocus onClick={() => setDismissedFor(notice.at)}>
             Close
           </Button>
         </div>

@@ -1,10 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { activities, batches, colleges, leadSources, leadTypes, leads, learners, pipelineStages, programs, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
-import { leadScope } from "./scope";
+import { istDay, leadScope } from "./scope";
 
 export type LeadFilters = {
   q?: string;
@@ -55,10 +55,10 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.minFee !== undefined) c.push(sql`${feeExpr} >= ${f.minFee}`);
   if (f.maxFee !== undefined) c.push(sql`${feeExpr} <= ${f.maxFee}`);
-  if (f.enrolledFrom) c.push(gte(leads.closedAt, sql`${f.enrolledFrom}::date`));
-  if (f.enrolledTo) c.push(lt(leads.closedAt, sql`(${f.enrolledTo}::date + 1)`));
-  if (f.from) c.push(gte(leads.createdAt, sql`${f.from}::date`));
-  if (f.to) c.push(lt(leads.createdAt, sql`(${f.to}::date + 1)`));
+  if (f.enrolledFrom) c.push(sql`${istDay(leads.closedAt)} >= ${f.enrolledFrom}::date`);
+  if (f.enrolledTo) c.push(sql`${istDay(leads.closedAt)} <= ${f.enrolledTo}::date`);
+  if (f.from) c.push(sql`${istDay(leads.createdAt)} >= ${f.from}::date`);
+  if (f.to) c.push(sql`${istDay(leads.createdAt)} <= ${f.to}::date`);
   const q = f.q?.trim();
   if (q) {
     const like = `%${esc(q)}%`;

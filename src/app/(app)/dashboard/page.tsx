@@ -5,7 +5,7 @@ import { getDashboard } from "@/server/dashboard";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
-import { formatDate, formatMoney, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, IST, niceName, niceTitle } from "@/lib/utils";
 import { EnquiryChart } from "./chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -20,11 +20,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const totalOpen = d.stages.reduce((n, s) => n + s.count, 0);
 
   const stats = [
-    { label: "New enquiries", value: String(d.newEnq), note: "in this period" },
+    { label: "New leads", value: String(d.newEnq), note: "in this period" },
     { label: "Enrolled", value: String(d.enrolled), note: "in this period" },
-    { label: "Conversion", value: d.conversion === null ? "No data" : `${d.conversion}%`, note: "of these enquiries enrolled" },
+    { label: "Conversion", value: d.conversion === null ? "No data" : `${d.conversion}%`, note: "of these leads enrolled" },
     { label: "Fees enrolled", value: formatMoney(d.fees), note: "after discounts" },
-    { label: "Open enquiries", value: String(d.openEnq), note: d.cold ? `${d.cold} going cold (14+ days)` : "none going cold" },
+    { label: "Open leads", value: String(d.openEnq), note: d.cold ? `${d.cold} going cold (14+ days)` : "none going cold" },
     { label: "Follow-ups today", value: String(d.followUps.length), note: d.overdue ? `${d.overdue} overdue` : "none overdue" },
   ];
 
@@ -50,9 +50,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       />
 
       <Card className="mb-4 p-0">
-        <dl className="grid grid-cols-2 divide-x divide-y divide-border md:grid-cols-3 xl:grid-cols-6 xl:divide-y-0" aria-label="Key numbers">
+        <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[inherit] bg-border md:grid-cols-3 xl:grid-cols-6" aria-label="Key numbers">
           {stats.map((s) => (
-            <div key={s.label} className="p-4 md:p-5">
+            <div key={s.label} className="bg-card p-4 md:p-5">
               <dt className="text-sm text-muted-foreground">{s.label}</dt>
               <dd className="mt-1 text-2xl font-extrabold tabular-nums tracking-tight">{s.value}</dd>
               <p className="mt-0.5 text-xs text-muted-foreground">{s.note}</p>
@@ -67,7 +67,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <span className="text-sm text-muted-foreground">{d.openEnq} open</span>
         </div>
         {d.openEnq === 0 || totalOpen === 0 ? (
-          <p className="py-6 text-center text-sm text-muted-foreground">No open enquiries right now.</p>
+          <p className="py-6 text-center text-sm text-muted-foreground">No open leads right now.</p>
         ) : (
           <>
             <div className="flex h-3 gap-1 overflow-hidden rounded-full" role="img" aria-label={d.stages.map((s) => `${s.name} ${s.count}`).join(", ")}>
@@ -91,7 +91,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <div className="space-y-4">
           <Card>
             <div className="mb-3 flex items-baseline gap-2">
-              <CardTitle>Enquiries &amp; enrolments</CardTitle>
+              <CardTitle>Leads &amp; enrolments</CardTitle>
               <span className="text-xs text-muted-foreground">per day</span>
             </div>
             <EnquiryChart data={d.series} />
@@ -99,8 +99,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
           <div className="grid gap-4 lg:grid-cols-2">
             {[
-              { title: "Enquiries by source", rows: d.bySource },
-              { title: "Enquiries by program", rows: d.byProgram },
+              { title: "Leads by source", rows: d.bySource },
+              { title: "Leads by program", rows: d.byProgram },
             ].map((g) => (
               <Card key={g.title}>
                 <CardTitle className="mb-3">{g.title}</CardTitle>
@@ -108,7 +108,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   <p className="py-6 text-center text-sm text-muted-foreground">Nothing in this period.</p>
                 ) : (
                   <table className="w-full text-sm">
-                    <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-1 font-semibold">Name</th><th className="pb-1 text-right font-semibold">Enquiries</th><th className="pb-1 text-right font-semibold">Enrolled</th></tr></thead>
+                    <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-1 font-semibold">Name</th><th className="pb-1 text-right font-semibold">Leads</th><th className="pb-1 text-right font-semibold">Enrolled</th></tr></thead>
                     <tbody>
                       {g.rows.map((r) => (
                         <tr key={r.name} className="border-t border-border"><td className="py-2">{r.name}</td><td className="py-2 text-right tabular-nums">{r.enquiries}</td><td className="py-2 text-right tabular-nums">{r.enrolled}</td></tr>
@@ -127,7 +127,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 <p className="py-6 text-center text-sm text-muted-foreground">No counsellors yet.</p>
               ) : (
                 <table className="w-full text-sm">
-                  <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-1 font-semibold">Name</th><th className="pb-1 text-right font-semibold">Enquiries</th><th className="pb-1 text-right font-semibold">Enrolled</th><th className="pb-1 text-right font-semibold">Fees</th></tr></thead>
+                  <thead><tr className="text-left text-xs text-muted-foreground"><th className="pb-1 font-semibold">Name</th><th className="pb-1 text-right font-semibold">Leads</th><th className="pb-1 text-right font-semibold">Enrolled</th><th className="pb-1 text-right font-semibold">Fees</th></tr></thead>
                   <tbody>
                     {d.counsellors.map((c) => (
                       <tr key={c.name} className="border-t border-border"><td className="py-2">{c.name}</td><td className="py-2 text-right tabular-nums">{c.enquiries}</td><td className="py-2 text-right tabular-nums">{c.enrolled}</td><td className="py-2 text-right tabular-nums">{formatMoney(c.fees)}</td></tr>
@@ -154,11 +154,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{f.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {f.learner ? niceName(f.learner) : "Unknown"} · {f.type}
+                        {f.learner ? niceName(f.learner) : "Unknown"} · <span className="capitalize">{f.type}</span>
                       </p>
                     </div>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {f.startsAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" })}
+                      {f.startsAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST })}
                     </span>
                   </li>
                 ))}
@@ -170,10 +170,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </Card>
 
           <Card>
-            <CardTitle className="mb-3">Latest enquiries</CardTitle>
+            <CardTitle className="mb-3">Latest leads</CardTitle>
             {d.latest.length === 0 ? (
               <EmptyState
-                title="No enquiries yet"
+                title="No leads yet"
                 hint="Add the first one, or import your learners from a spreadsheet."
                 action={
                   session.can("leads.create") ? (
@@ -201,7 +201,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               </ul>
             )}
             <Link href="/leads" className="mt-3 inline-block text-sm font-semibold text-brand hover:underline">
-              All enquiries
+              All leads
             </Link>
           </Card>
 
@@ -216,7 +216,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     <p className="truncate font-semibold">{b.program} · {b.name}</p>
                     <p className="text-xs text-muted-foreground">
                       {b.startDate ? `Starts ${formatDate(b.startDate)}` : "Start date not set"}
-                      {" · "}{b.enrolled}{b.seats ? ` / ${b.seats}` : ""} enrolled, {b.enquiries} enquiries
+                      {" · "}{b.enrolled}{b.seats ? ` / ${b.seats}` : ""} enrolled, {b.enquiries} leads
                     </p>
                   </li>
                 ))}

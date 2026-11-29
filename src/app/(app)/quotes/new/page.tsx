@@ -8,12 +8,12 @@ import { getLead } from "@/server/leads";
 import { learnerScope } from "@/server/scope";
 import { PageHeader } from "@/components/ui/page";
 import { newItem, QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
-import { parseId } from "@/lib/utils";
+import { istDate, parseId } from "@/lib/utils";
 import { createQuoteAction } from "../actions";
 
 export const metadata: Metadata = { title: "Create quote" };
 
-const inThirtyDays = () => new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
+const inThirtyDays = () => istDate(30);
 
 export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/new">) {
   const session = await requirePermission("quotes.create");

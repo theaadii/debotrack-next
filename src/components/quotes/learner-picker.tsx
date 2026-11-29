@@ -74,6 +74,7 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
         aria-expanded={open}
         aria-controls={listId}
         aria-autocomplete="list"
+        aria-activedescendant={open && shown[active] ? `${listId}-${shown[active]!.id}` : undefined}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? "learner_search-error" : undefined}
         placeholder="Search by name, phone or email"
@@ -83,6 +84,8 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
         onChange={(e) => {
           setQ(e.target.value);
           setOpen(true);
+          // Searching starts now (the request waits for typing to pause), so don't flash "No learner found" meanwhile.
+          if (e.target.value.trim().length >= 2) setBusy(true);
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
@@ -104,11 +107,17 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
             <li className="px-3 py-2 text-sm text-muted-foreground">{busy ? "Searching…" : "No learner found. Add them under Learners first."}</li>
           ) : (
             shown.map((r, i) => (
-              <li key={r.id} role="option" aria-selected={i === active}>
-                <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pick(r)} className={`w-full rounded-lg px-3 py-2 text-left text-sm ${i === active ? "bg-brand-tint" : "hover:bg-muted"}`}>
-                  <span className="block truncate font-semibold">{niceName(r.name)}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{[r.phone, r.email].filter(Boolean).join(", ") || "No contact details"}</span>
-                </button>
+              <li
+                key={r.id}
+                id={`${listId}-${r.id}`}
+                role="option"
+                aria-selected={i === active}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(r)}
+                className={`cursor-pointer rounded-lg px-3 py-2 text-sm ${i === active ? "bg-brand-tint" : "hover:bg-muted"}`}
+              >
+                <span className="block truncate font-semibold">{niceName(r.name)}</span>
+                <span className="block truncate text-xs text-muted-foreground">{[r.phone, r.email].filter(Boolean).join(", ") || "No contact details"}</span>
               </li>
             ))
           )}

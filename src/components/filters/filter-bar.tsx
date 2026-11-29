@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import Link from "next/link";
 import { X } from "lucide-react";
 import { SlidersHorizontal } from "lucide-react";
@@ -38,9 +39,13 @@ export function FilterBar({
   children?: React.ReactNode;
   extra?: React.ReactNode;
 }) {
+  // Navigation is client-side now, so the uncontrolled fields would keep stale values after a chip is removed:
+  // remount them whenever the applied search, sort or filters change.
+  const applied = JSON.stringify([search.value ?? "", sort.value, chips.map((c) => c.label)]);
   return (
     <div className="border-b border-border p-3 md:p-4">
-      <AutoSubmitForm role="search" className="space-y-3">
+      <AutoSubmitForm action={basePath} role="search" className="space-y-3">
+        <Fragment key={applied}>
         {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <div className="flex flex-wrap items-center gap-2">
           {children && <input id="filters-open" type="checkbox" className="peer sr-only" defaultChecked={chips.length > 0} />}
@@ -55,7 +60,7 @@ export function FilterBar({
             </Select>
           </label>
           {children && (
-            <label htmlFor="filters-open" className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted">
+            <label htmlFor="filters-open" className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-border px-4 text-sm font-semibold hover:bg-muted peer-checked:border-brand peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-brand">
               <SlidersHorizontal size={15} aria-hidden /> Filters{chips.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-brand-foreground">{chips.length}</span>}
             </label>
           )}
@@ -63,6 +68,7 @@ export function FilterBar({
           {extra}
           {children && <div className="order-last hidden w-full gap-3 rounded-xl border border-border bg-muted/30 p-3 peer-checked:grid sm:grid-cols-2 lg:grid-cols-4">{children}</div>}
         </div>
+        </Fragment>
       </AutoSubmitForm>
       {chips.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">

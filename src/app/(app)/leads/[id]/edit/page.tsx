@@ -1,4 +1,4 @@
-import { parseId } from "@/lib/utils";
+import { niceName, parseId } from "@/lib/utils";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
@@ -7,11 +7,11 @@ import { getOptions } from "@/server/options";
 import { PageHeader } from "@/components/ui/page";
 import { LeadForm, type LeadFormValues } from "@/components/leads/lead-form";
 import { db } from "@/db";
-import { leads } from "@/db/schema";
+import { batches, leads, programs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { updateLeadAction } from "../../actions";
 
-export const metadata: Metadata = { title: "Edit enquiry" };
+export const metadata: Metadata = { title: "Edit lead" };
 
 export default async function EditLeadPage({ params }: PageProps<"/leads/[id]/edit">) {
   const session = await requirePermission("leads.edit");
@@ -21,6 +21,19 @@ export default async function EditLeadPage({ params }: PageProps<"/leads/[id]/ed
   if (!lead) notFound();
   const options = await getOptions();
   const [raw] = await db.select({ programId: leads.programId, batchId: leads.batchId, sourceId: leads.sourceId, typeId: leads.typeId }).from(leads).where(eq(leads.id, id)).limit(1);
+
+  // The form only lists active programs and batches. Keep this lead's own ones selectable even after they close,
+  // otherwise the select falls back to "None" and saving would silently drop the batch and its fee.
+  const list = options.programs.map((p) => ({ ...p, batches: [...p.batches] }));
+  if (raw?.programId && !list.some((p) => p.id === raw.programId)) {
+    const [p] = await db.select({ name: programs.name }).from(programs).where(eq(programs.id, raw.programId)).limit(1);
+    if (p) list.push({ id: raw.programId, name: `${p.name} (closed)`, batches: [] });
+  }
+  const own = list.find((p) => p.id === raw?.programId);
+  if (raw?.batchId && own && !own.batches.some((b) => b.id === raw.batchId)) {
+    const [b] = await db.select().from(batches).where(eq(batches.id, raw.batchId)).limit(1);
+    if (b) own.batches.push({ id: b.id, name: `${b.name} (closed)`, fee: Number(b.fee), startDate: b.startDate });
+  }
 
   const initial: LeadFormValues = {
     name: lead.learner, phone: lead.phones.join(", "), email: lead.emails.join(", "),
@@ -33,8 +46,8 @@ export default async function EditLeadPage({ params }: PageProps<"/leads/[id]/ed
 
   return (
     <>
-      <PageHeader title={`Edit · ${lead.learner}`} crumbs={[{ label: "Enquiries", href: "/leads" }, { label: lead.learner, href: `/leads/${id}` }, { label: "Edit" }]} />
-      <LeadForm learnerId={lead.learnerId} action={updateLeadAction.bind(null, id)} options={options} initial={initial} canPickOwner={session.user.viewScope === "all"} submitLabel="Save changes" cancelHref={`/leads/${id}`} />
+      <PageHeader title={`Edit · ${niceName(lead.learner)}`} crumbs={[{ label: "Leads", href: "/leads" }, { label: niceName(lead.learner), href: `/leads/${id}` }, { label: "Edit" }]} />
+      <LeadForm learnerId={lead.learnerId} action={updateLeadAction.bind(null, id)} options={{ ...options, programs: list }} initial={initial} canPickOwner={session.user.viewScope === "all"} submitLabel="Save changes" cancelHref={`/leads/${id}`} />
     </>
   );
 }

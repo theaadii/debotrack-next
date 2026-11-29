@@ -15,7 +15,7 @@ import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-
 import { getOptions } from "@/server/options";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, niceName } from "@/lib/utils";
+import { formatDate, formatMoney, istDate, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
 
 export const metadata: Metadata = { title: "Quotes" };
@@ -38,13 +38,13 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
     { key: "q", label: "Search", value: q || undefined },
     { key: "kind", label: "For", value: filters.kind ? { learner: "Learner", college: "College / institute", vendor: "Vendor / company", other: "Other" }[filters.kind] : undefined },
     { key: "validity", label: "Validity", value: filters.validity === "active" ? "Still valid" : filters.validity === "expired" ? "Expired" : undefined },
-    { key: "owner", label: "Sales person", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
     { key: "from", label: "Created from", value: filters.from },
     { key: "to", label: "Created to", value: filters.to },
   ]);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = istDate();
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
@@ -83,7 +83,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
             </Select>
           </FilterField>
           {session.user.viewScope === "all" && (
-            <FilterField label="Sales person">
+            <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">Everyone</option>
                 {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
@@ -96,7 +96,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
         {rows.length === 0 ? (
           <EmptyState
             title={chips.length ? "No quotes match these filters" : "No quotes yet"}
-            hint={chips.length ? "Try removing a filter." : "Create a quote for a learner, or open an enquiry and choose Create quote."}
+            hint={chips.length ? "Try removing a filter." : "Create a quote for a learner, or open a lead and choose Create quote."}
             action={!chips.length && session.can("quotes.create") ? <ButtonLink href="/quotes/new">Create quote</ButtonLink> : undefined}
           />
         ) : (

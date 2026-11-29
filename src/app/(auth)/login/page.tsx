@@ -24,7 +24,7 @@ export default function LoginPage() {
         </div>
         <h1 className="login-fade text-2xl font-extrabold tracking-tight" style={{ animationDelay: "250ms" }}>Sign in</h1>
         <p className="login-fade mb-5 mt-1 text-sm text-muted-foreground" style={{ animationDelay: "320ms" }}>
-          Every enquiry, from the first call to enrolment.
+          Every lead, from the first call to enrolment.
         </p>
         <div className="login-fade" style={{ animationDelay: "400ms" }}>
           <LoginForm />

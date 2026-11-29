@@ -116,7 +116,7 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
 
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
             <Link href={`/learners/${data.id}`} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90">Open profile</Link>
-            {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create enquiry</Link>}
+            {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create lead</Link>}
             {data.added && <span className="w-full text-[11px] text-muted-foreground">Added {data.added}</span>}
           </div>
         </div>,

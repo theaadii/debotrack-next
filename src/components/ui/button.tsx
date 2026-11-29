@@ -10,7 +10,7 @@ export const buttonStyles = cva(
         primary: "bg-brand text-brand-foreground hover:opacity-90",
         secondary: "border border-foreground bg-transparent text-foreground hover:bg-brand-tint",
         ghost: "text-foreground hover:bg-muted",
-        danger: "bg-danger text-white hover:opacity-90",
+        danger: "bg-danger text-white dark:text-[#0a0a0a] hover:opacity-90",
         "danger-outline": "border border-danger bg-transparent text-danger hover:bg-danger/10",
       },
       size: {

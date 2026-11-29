@@ -29,7 +29,7 @@ const COUNSELLOR_PERMISSIONS = [
 async function main() {
   await db.insert(s.roles).values([
     { name: "Administrator", description: "Full access", permissionType: "all", permissions: [], viewScope: "all" },
-    { name: "Counsellor", description: "Works the enquiries assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own" },
+    { name: "Counsellor", description: "Works the leads assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own" },
   ]).onConflictDoNothing();
 
   // One row per value of the stage_name enum; already-present statuses are left as they are.
@@ -45,7 +45,7 @@ async function main() {
   ).onConflictDoNothing();
   await db.insert(s.leadTypes).values([{ name: "New Business" }, { name: "Existing Business" }]).onConflictDoNothing();
 
-  await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's enquiries into admissions?" }).onConflictDoNothing();
+  await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's leads into admissions?" }).onConflictDoNothing();
 
   const [{ n: userCount } = { n: 0 }] = await db.select({ n: count() }).from(s.users);
   if (userCount === 0) {

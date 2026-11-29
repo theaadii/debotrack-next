@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, desc, eq, gte, ilike, lt, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { colleges, leads, learners, pipelineStages, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
-import { learnerScope } from "./scope";
+import { istDay, learnerScope } from "./scope";
+import { isoDate, num, oneOf, text } from "@/lib/list-params";
 
 export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
 export const LEARNER_SORTS = ["newest", "oldest", "name_asc", "name_desc"] as const;
@@ -15,13 +16,27 @@ const hasEnrolment = sql`exists (select 1 from ${leads} join ${pipelineStages} o
 const closed = sql`not exists (select 1 from ${leads} join ${pipelineStages} on ${pipelineStages.id} = ${leads.stageId} where ${leads.learnerId} = ${learners.id} and ${pipelineStages.kind} = 'open') and exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id})`;
 const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
+/** The learner list's filters from the URL: shared by the page and its export, so an export matches the screen. */
+export function learnerFiltersFrom(sp: Record<string, string | string[] | undefined>): LearnerFilters & { sort: LearnerSort } {
+  return {
+    q: text(sp.q),
+    collegeId: num(sp.college),
+    year: num(sp.year),
+    ownerId: num(sp.owner),
+    enrolment: oneOf(sp.status, ["enrolled", "not"] as const),
+    from: isoDate(sp.from),
+    to: isoDate(sp.to),
+    sort: oneOf(sp.sort, LEARNER_SORTS) ?? "newest",
+  };
+}
+
 function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   const c: (SQL | undefined)[] = [learnerScope(session)];
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.year) c.push(eq(learners.year, f.year));
   if (f.ownerId) c.push(eq(learners.ownerId, f.ownerId));
-  if (f.from) c.push(gte(learners.createdAt, sql`${f.from}::date`));
-  if (f.to) c.push(lt(learners.createdAt, sql`(${f.to}::date + 1)`));
+  if (f.from) c.push(sql`${istDay(learners.createdAt)} >= ${f.from}::date`);
+  if (f.to) c.push(sql`${istDay(learners.createdAt)} <= ${f.to}::date`);
   if (f.enrolment === "enrolled") c.push(hasEnrolment);
   if (f.enrolment === "not") c.push(sql`not ${hasEnrolment}`);
   const q = f.q?.trim();

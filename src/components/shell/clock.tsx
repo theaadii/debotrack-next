@@ -22,14 +22,15 @@ export function Clock() {
     return () => clearTimeout(timer);
   }, []);
 
-  if (!now) return <span className="w-24" aria-hidden />;
+  // Same width before and after the time appears, so the greeting in the middle doesn't jump.
+  if (!now) return <span className="w-24 shrink-0 md:w-40" aria-hidden />;
   return (
-    <span className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-[13px] font-semibold tabular-nums" aria-label="Current time">
+    <time dateTime={now.toISOString()} className="flex w-24 shrink-0 items-center justify-end gap-2.5 whitespace-nowrap text-[13px] font-semibold tabular-nums md:w-40">
       <span className="hidden font-medium text-muted-foreground md:inline">
         {now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
       </span>
       <span>{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
-    </span>
+    </time>
   );
 }
 

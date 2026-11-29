@@ -8,7 +8,7 @@ const manrope = Manrope({ variable: "--font-manrope", subsets: ["latin"], displa
 
 export const metadata: Metadata = {
   title: { default: "deboTrack", template: "%s · deboTrack" },
-  description: "Deboistech's admissions CRM: learners, enquiries, programs and follow-ups in one place.",
+  description: "Deboistech's admissions CRM: learners, leads, programs and follow-ups in one place.",
   applicationName: "deboTrack",
   robots: { index: false, follow: false },
 };

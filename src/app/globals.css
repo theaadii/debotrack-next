@@ -95,7 +95,8 @@ body {
 .thin-scroll { scrollbar-width: thin; }
 
 @media (prefers-reduced-motion: reduce) {
-  * { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  /* one short run, not an endless 0.01ms loop (that made the pulsing skeletons flicker) */
+  * { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
 /* Login stage animations */
@@ -127,8 +128,11 @@ body {
 .page-enter tbody tr:nth-child(4) { animation-delay: 240ms; }
 .page-enter tbody tr:nth-child(5) { animation-delay: 280ms; }
 .page-enter tbody tr:nth-child(n+6) { animation-delay: 320ms; }
-.page-enter tbody tr { transition: background-color 0.15s; }
-.page-enter tbody tr:hover { background: var(--muted); }
+/* In the base layer so a row's own hover:bg-* utility still wins. */
+@layer base {
+  .page-enter tbody tr { transition: background-color 0.15s; }
+  .page-enter tbody tr:hover { background: var(--muted); }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .page-enter > *, .page-enter tbody tr { animation: none; }

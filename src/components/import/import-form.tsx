@@ -99,6 +99,14 @@ export function ImportForm({
 }) {
   const [state, formAction, pending] = useActionState<ImportState, FormData>(action, {});
   const [hasFile, setHasFile] = useState(false);
+  // React clears the file input after every import; start the picker afresh too, so it never shows a file that is gone.
+  const [seen, setSeen] = useState(state);
+  const [round, setRound] = useState(0);
+  if (seen !== state) {
+    setSeen(state);
+    setHasFile(false);
+    setRound((n) => n + 1);
+  }
   const learners = mode === "learners";
   const r = state.result;
 
@@ -124,7 +132,7 @@ export function ImportForm({
         <Card>
           <CardTitle className="mb-3">2. Upload your file</CardTitle>
           <p className="mb-2 text-sm text-muted-foreground">CSV or Excel, up to 4 MB and 10,000 rows.</p>
-          <FilePicker onValid={setHasFile} />
+          <FilePicker key={round} onValid={setHasFile} />
         </Card>
 
         {(mode === "leads" || learners) && (
@@ -201,12 +209,12 @@ export function ImportForm({
           <CardTitle className="mb-2">Import finished</CardTitle>
           <p className="text-sm">
             {r.rows} row{r.rows === 1 ? "" : "s"} read: <strong>{r.learnersCreated}</strong> new learner{r.learnersCreated === 1 ? "" : "s"}, <strong>{r.learnersUpdated}</strong> existing learner{r.learnersUpdated === 1 ? "" : "s"} updated
-            {!learners && <>, <strong>{r.leadsCreated}</strong> enquir{r.leadsCreated === 1 ? "y" : "ies"} created{r.leadsUpdated > 0 && <>, <strong>{r.leadsUpdated}</strong> updated</>}</>}, <strong>{r.failed.length}</strong> skipped.
+            {!learners && <>, <strong>{r.leadsCreated}</strong> lead{r.leadsCreated === 1 ? "" : "s"} created{r.leadsUpdated > 0 && <>, <strong>{r.leadsUpdated}</strong> updated</>}</>}, <strong>{r.failed.length}</strong> skipped.
           </p>
           {r.unknownColumns.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Columns not recognised, so skipped: {r.unknownColumns.join(", ")}.</p>}
           <Failures failed={r.failed} />
           <p className="mt-3 text-sm">
-            <Link href={learners ? "/learners" : "/leads"} className="font-semibold text-brand underline">See the {learners ? "learners" : "enquiries"}</Link>
+            <Link href={learners ? "/learners" : "/leads"} className="font-semibold text-brand underline">See the {learners ? "learners" : "leads"}</Link>
           </p>
         </Card>
       )}
