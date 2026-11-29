@@ -1,6 +1,6 @@
 /** The columns of the enquiry spreadsheet — one definition shared by the template, the importer and the exporter. */
 export type ColKey =
-  | "lead_id" | "name" | "phone" | "email" | "college" | "branch" | "year" | "title" | "source" | "type" | "stage" | "counsellor"
+  | "lead_id" | "referred_by" | "name" | "phone" | "email" | "college" | "branch" | "year" | "title" | "source" | "stage" | "counsellor"
   | "course_fee" | "expected_close_date" | "program" | "batch" | "city" | "qualification" | "discount_type" | "discount_value"
   | "final_fee" | "remarks" | "lost_reason" | "created_at" | "closed_at";
 
@@ -16,7 +16,7 @@ export const COLUMNS: Column[] = [
   { key: "year", label: "Year of Study", aliases: ["year", "yearofstudy", "academicyear", "studyyear"], importable: true },
   { key: "title", label: "Lead Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },
   { key: "source", label: "Source", aliases: ["source", "leadsource"], importable: true },
-  { key: "type", label: "Lead Type", aliases: ["leadtype", "type"], importable: true },
+  { key: "referred_by", label: "Referred By", aliases: ["referredby", "referrer", "referredbyname"], importable: true },
   { key: "stage", label: "Stage", aliases: ["stage", "leadstage", "pipelinestage", "status"], importable: true },
   { key: "counsellor", label: "Counsellor", aliases: ["counsellor", "counselor", "salesowner", "assignedto", "owner"], importable: true },
   { key: "course_fee", label: "Course Fee", aliases: ["coursefee", "fee", "fees", "leadvalue", "amount"], importable: true },

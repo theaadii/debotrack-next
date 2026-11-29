@@ -1,19 +1,6 @@
-import type { Metadata } from "next";
-import { requirePermission } from "@/lib/auth";
-import { getOptions } from "@/server/options";
-import { PageHeader } from "@/components/ui/page";
-import { ImportForm } from "@/components/import/import-form";
-import { importAction } from "@/app/import-actions";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Import leads" };
-
-export default async function ImportLeadsPage() {
-  const session = await requirePermission("leads.import");
-  const o = await getOptions();
-  return (
-    <>
-      <PageHeader title="Import leads" subtitle="Each row becomes a lead; learners already saved are matched by phone or email." crumbs={[{ label: "Leads", href: "/leads" }, { label: "Import" }]} />
-      <ImportForm action={importAction} mode="leads" sources={o.sources} counsellors={o.counsellors} colleges={o.colleges} canAssign={session.user.viewScope === "all"} />
-    </>
-  );
+/** Import opens as a popup over the leads list; old links and bookmarks land there. */
+export default function ImportLeadsPage() {
+  redirect("/leads?import=1");
 }

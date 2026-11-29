@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { asc, eq } from "drizzle-orm";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
-import { deleteUserAction } from "../actions";
+import { deleteUserAction, sendLoginDetailsAction } from "../actions";
 import { db } from "@/db";
 import { roles, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
@@ -42,6 +42,20 @@ export default async function UsersPage() {
                   <Td>
                     <div className="flex items-center justify-end gap-1">
                       <ButtonLink href={`/settings/users/${u.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${u.name}`}><Pencil size={16} /></ButtonLink>
+                      <form action={sendLoginDetailsAction.bind(null, u.id)}>
+                        <ConfirmButton
+                          message={`Email ${u.name} new login details? A new password is set and sent to ${u.email}; their current password stops working.`}
+                          confirmLabel="Send"
+                          danger={false}
+                          variant="ghost"
+                          size="icon"
+                          aria-label={`Email ${u.name} their login details`}
+                          title="Email login details"
+                          disabled={!u.active}
+                        >
+                          <KeyRound size={16} />
+                        </ConfirmButton>
+                      </form>
                       <form action={deleteUserAction.bind(null, u.id)}>
                         <ConfirmButton message={`Delete ${u.name}? They will be signed out and can no longer sign in. Their leads and learners stay but become unassigned.`} variant="ghost" size="icon" aria-label={`Delete ${u.name}`} disabled={u.id === me.user.id} title={u.id === me.user.id ? "You can't delete your own account" : undefined}><Trash2 size={16} /></ConfirmButton>
                       </form>

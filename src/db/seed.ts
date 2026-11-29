@@ -1,5 +1,5 @@
 /**
- * Creates the starting data: roles, the first administrator, pipeline stages, lead sources and types.
+ * Creates the starting data: roles, the first administrator, pipeline stages, lead sources and activity types.
  * Safe to run again — it only fills in what is missing.   Run:  pnpm db:seed
  * Reads .env.local / .env when present, so it also works with DATABASE_URL exported in the shell.
  */
@@ -43,7 +43,7 @@ async function main() {
   await db.insert(s.leadSources).values(
     ["Email", "Web", "Web Form", "Phone", "Direct", "Walk-in", "Referral", "College visit"].map((name) => ({ name })),
   ).onConflictDoNothing();
-  await db.insert(s.leadTypes).values([{ name: "New Business" }, { name: "Existing Business" }]).onConflictDoNothing();
+  await db.insert(s.activityTypes).values([{ name: "Note" }, { name: "Call", hasDate: true }, { name: "Meeting", hasDate: true }, { name: "Task", hasDate: true }]).onConflictDoNothing();
 
   await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's leads into admissions?" }).onConflictDoNothing();
 

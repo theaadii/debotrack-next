@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { BackLink } from "./back-link";
 
 export function PageHeader({
   title,
   crumbs,
   subtitle,
   actions,
+  back,
 }: {
   title: string;
+  /** Where "← Back" goes (forms and sub-pages). */
+  back?: string;
   crumbs?: { label: string; href?: string }[];
   subtitle?: string;
   actions?: React.ReactNode;
@@ -31,7 +35,10 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
+        <div className="flex min-w-0 items-center gap-3">
+          {back && <BackLink href={back} />}
+          <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
+        </div>
         {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

@@ -11,6 +11,7 @@ const MESSAGES: Record<string, string> = {
   saved: "Saved.",
   imported: "Import finished.",
   password: "Password changed.",
+  sent: "Login details emailed.",
 };
 
 /** Shows a toast for `?saved=…` (set by an action's redirect), then removes it from the address. */

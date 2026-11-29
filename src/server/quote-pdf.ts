@@ -1,5 +1,5 @@
 import "server-only";
-import { IST } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
 import fs from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
@@ -19,7 +19,7 @@ const TINT = "#eef2ee";
 
 const inr = new Intl.NumberFormat("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const money = (v: string | number) => `₹${inr.format(Number(v))}`;
-const day = (v: Date | string | null) => (v ? new Date(v).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric", timeZone: IST }) : "N/A");
+const day = (v: Date | string | null) => formatDate(v);
 
 /** Renders a quote as an A4 PDF, laid out like the Laravel quote print: header, meta, bill to, items, totals. */
 export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {

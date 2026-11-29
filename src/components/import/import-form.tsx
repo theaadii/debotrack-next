@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select } from "@/components/ui/field";
 import type { ImportState } from "@/lib/import-state";
+import { useCloseSheet } from "@/components/ui/sheet";
 
 type Opt = { id: number; name: string };
 
@@ -82,6 +83,16 @@ function Failures({ failed }: { failed: { row: number; reason: string }[] }) {
   );
 }
 
+/** Every counsellor by name (you are preselected), or share the rows between counsellors. */
+function AssignSelect({ counsellors, meId }: { counsellors: Opt[]; meId?: number }) {
+  return (
+    <Select id="assign" name="assign" defaultValue={meId ? String(meId) : undefined}>
+      {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+      <option value="round_robin">Share equally between counsellors</option>
+    </Select>
+  );
+}
+
 export function ImportForm({
   action,
   mode,
@@ -89,6 +100,7 @@ export function ImportForm({
   counsellors,
   colleges,
   canAssign,
+  meId,
 }: {
   action: (state: ImportState, form: FormData) => Promise<ImportState>;
   mode: "leads" | "learners" | "connections" | "colleges";
@@ -96,7 +108,10 @@ export function ImportForm({
   counsellors: Opt[];
   colleges: Opt[];
   canAssign: boolean;
+  meId?: number;
 }) {
+  // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
+  const closeSheet = useCloseSheet();
   const [state, formAction, pending] = useActionState<ImportState, FormData>(action, {});
   const [hasFile, setHasFile] = useState(false);
   // React clears the file input after every import; start the picker afresh too, so it never shows a file that is gone.
@@ -111,7 +126,7 @@ export function ImportForm({
   const r = state.result;
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className={closeSheet ? "space-y-4" : "max-w-3xl space-y-4"}>
       <Card>
         <CardTitle className="mb-1">1. Get the template</CardTitle>
         <p className="mb-3 text-sm text-muted-foreground">
@@ -167,11 +182,7 @@ export function ImportForm({
             <div className="grid gap-4 md:grid-cols-2">
               {canAssign && (
                 <Field label="Assign to" htmlFor="assign" hint="A “Counsellor” column in the file overrides this.">
-                  <Select id="assign" name="assign" defaultValue="me">
-                    <option value="me">Me</option>
-                    <option value="round_robin">Share equally between counsellors</option>
-                    {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </Select>
+                  <AssignSelect counsellors={counsellors} meId={meId} />
                 </Field>
               )}
               <Field label="Source when the file has none" htmlFor="default_source_id">
@@ -188,17 +199,13 @@ export function ImportForm({
           <Card>
             <CardTitle className="mb-3">4. Who looks after them?</CardTitle>
             <Field label="Assign to" htmlFor="assign">
-              <Select id="assign" name="assign" defaultValue="me">
-                <option value="me">Me</option>
-                <option value="round_robin">Share equally between counsellors</option>
-                {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </Select>
+              <AssignSelect counsellors={counsellors} meId={meId} />
             </Field>
           </Card>
         )}
 
         {state.error && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{state.error}</p>}
-        <div className="sticky bottom-[var(--footer-h)] z-10 -mx-3 flex items-center gap-3 border-t border-border bg-background px-3 py-3 md:-mx-5 md:px-5">
+        <div className={`sticky z-10 flex items-center gap-3 border-t border-border bg-background py-3 ${closeSheet ? "-mx-4 bottom-0 px-4 md:-mx-5 md:px-5" : "bottom-[var(--footer-h)] -mx-3 px-3 md:-mx-5 md:px-5"}`}>
           <Button type="submit" disabled={pending || !hasFile} aria-busy={pending}>{pending ? "Importing… please wait" : "Import"}</Button>
           {!hasFile && <span className="text-xs text-muted-foreground">Choose a file to continue.</span>}
         </div>
@@ -214,7 +221,11 @@ export function ImportForm({
           {r.unknownColumns.length > 0 && <p className="mt-2 text-xs text-muted-foreground">Columns not recognised, so skipped: {r.unknownColumns.join(", ")}.</p>}
           <Failures failed={r.failed} />
           <p className="mt-3 text-sm">
-            <Link href={learners ? "/learners" : "/leads"} className="font-semibold text-brand underline">See the {learners ? "learners" : "leads"}</Link>
+            {closeSheet ? (
+              <Button type="button" size="sm" onClick={closeSheet}>Close and see the {learners ? "learners" : "leads"}</Button>
+            ) : (
+              <Link href={learners ? "/learners" : "/leads"} className="font-semibold text-brand underline">See the {learners ? "learners" : "leads"}</Link>
+            )}
           </p>
         </Card>
       )}

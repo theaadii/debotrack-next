@@ -12,7 +12,7 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
-import { formatDate, formatMoney, niceName, yearLabel } from "@/lib/utils";
+import { formatDate, formatMoney, niceName, placeDetail } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Enrolments" };
 const PAGE_SIZE = 25;
@@ -100,8 +100,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
                     <Td>
                       <QuickLook
                         data={{
-                          id: r.learnerId, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, branch: r.branch,
-                          year: r.year ? yearLabel(r.year) : null, city: r.city, owner: r.owner,
+                          id: r.learnerId, leadId: r.id, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner,
                           badge: <StageBadge name={r.stage} kind={r.stageKind} />,
                           stats: [{ label: "Final fee", value: formatMoney(r.finalFee ?? r.courseFee) }],
                           canCreateEnquiry: false,

@@ -20,10 +20,7 @@ function read(form: FormData) {
     name: tidy(str(form, "name")),
     phones: splitList(str(form, "phone")),
     emails: splitList(str(form, "email")),
-    branch: optional(form, "branch"),
-    year: parseYear(str(form, "year")),
     city: optional(form, "city"),
-    qualification: optional(form, "qualification"),
   };
 }
 
@@ -45,7 +42,7 @@ export async function createLearnerAction(_prev: FormState, form: FormData): Pro
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
   const [row] = await db
     .insert(learners)
-    .values({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, branch: l.branch, year: l.year, city: l.city, qualification: l.qualification, ownerId })
+    .values({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ownerId })
     .returning({ id: learners.id });
   revalidatePath("/learners");
   redirect(`/learners/${row!.id}?saved=created`);
@@ -67,7 +64,7 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? null) : undefined;
   await db
     .update(learners)
-    .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, branch: l.branch, year: l.year, city: l.city, qualification: l.qualification, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
+    .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
     .where(eq(learners.id, id));
   revalidatePath("/learners");
   revalidatePath(`/learners/${id}`);
@@ -138,7 +135,7 @@ export async function bulkDeleteLearnersAction(rawIds: unknown): Promise<BulkRes
   return { ok: true, count: gone.length };
 }
 
-/** Sets the same counsellor / college (students only) / year / city on many learners. Only the fields sent are changed. */
+/** Sets the same counsellor / college and year (students only) / city on many learners. Only the fields sent are changed. */
 export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Promise<BulkResult> {
   const session = await requireSession();
   if (!session.can("learners.manage")) return { ok: false, error: "You don't have permission to edit learners." };
@@ -156,14 +153,16 @@ export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Pro
   const scope = and(inArray(learners.id, ids), learnerScope(session));
   const common: Partial<typeof learners.$inferInsert> = {};
   if (ownerId !== undefined) common.ownerId = ownerId;
-  if (year !== undefined) common.year = year;
   if (city !== undefined) common.city = city;
+  // College and year belong to students only (working professionals have a company and years of experience instead).
+  const study: Partial<typeof learners.$inferInsert> = {};
+  if (collegeId !== undefined) study.collegeId = collegeId;
+  if (year !== undefined) study.year = year;
   // Both updates or neither.
   const count = await db.transaction(async (tx) => {
     let n = 0;
     if (Object.keys(common).length) n = (await tx.update(learners).set({ ...common, updatedAt: new Date() }).where(scope).returning({ id: learners.id })).length;
-    // A college belongs to students only (working professionals have a company instead).
-    if (collegeId !== undefined) n = Math.max(n, (await tx.update(learners).set({ collegeId, updatedAt: new Date() }).where(and(scope, eq(learners.kind, "student"))).returning({ id: learners.id })).length);
+    if (Object.keys(study).length) n = Math.max(n, (await tx.update(learners).set({ ...study, updatedAt: new Date() }).where(and(scope, eq(learners.kind, "student"))).returning({ id: learners.id })).length);
     return n;
   });
   revalidatePath("/learners");

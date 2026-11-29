@@ -14,10 +14,10 @@ export default async function NewLearnerPage() {
   const options = await getOptions();
   return (
     <>
-      <PageHeader title="Add learner" crumbs={[{ label: "Learners", href: "/learners" }, { label: "Add" }]} />
+      <PageHeader title="Add learner" back="/learners" crumbs={[{ label: "Learners", href: "/learners" }, { label: "Add" }]} />
       <Card className="max-w-3xl">
         <ActionForm action={createLearnerAction} submitLabel="Save learner" cancelHref="/learners">
-          <LearnerFields colleges={options.colleges} counsellors={session.user.viewScope === "all" ? options.counsellors : undefined} />
+          <LearnerFields colleges={options.colleges} counsellors={session.user.viewScope === "all" ? options.counsellors : undefined} meId={session.user.id} />
         </ActionForm>
       </Card>
     </>

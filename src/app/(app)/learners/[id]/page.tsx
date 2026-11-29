@@ -10,20 +10,11 @@ import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, initials, yearLabel, parseId, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, initials, parseId, niceName, niceTitle } from "@/lib/utils";
 import { deleteLearnerAction } from "../actions";
-import { Blank } from "@/components/ui/blank";
+import { DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 
 export const metadata: Metadata = { title: "Learner" };
-
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="grid grid-cols-[110px_1fr] gap-3 py-1.5 text-sm">
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 break-words">{children || <Blank />}</dd>
-    </div>
-  );
-}
 
 export default async function LearnerPage({ params }: PageProps<"/learners/[id]">) {
   const session = await requirePermission("learners.view");
@@ -40,6 +31,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
       <PageHeader
         title={niceName(learner.name)}
         subtitle={learner.kind === "professional" ? "Working professional" : "Student"}
+        back="/learners"
         crumbs={[{ label: "Learners", href: "/learners" }, { label: `#${learner.id}` }]}
         actions={
           <>
@@ -61,13 +53,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
             <CardTitle>Details</CardTitle>
           </div>
           <dl className="divide-y divide-border">
-            <Row label="Phone">{learner.phones.length > 0 && learner.phones.map((p) => <a key={p} href={`tel:${p}`} className="mr-2 text-brand hover:underline">{p}</a>)}</Row>
-            <Row label="Email">{learner.emails.length > 0 && learner.emails.map((e) => <a key={e} href={`mailto:${e}`} className="mr-2 text-brand hover:underline">{e}</a>)}</Row>
-            <Row label={learner.kind === "professional" ? "Company" : "College"}>{learner.college}</Row>
-            <Row label="Year">{learner.year ? yearLabel(learner.year) : null}</Row>
-            <Row label="Branch">{learner.branch}</Row>
-            <Row label="Degree / Course">{learner.qualification}</Row>
-            <Row label="City">{learner.city}</Row>
+            <LearnerRows l={learner} />
             <Row label="Counsellor">{learner.owner}</Row>
             <Row label="Added">{formatDate(learner.createdAt)}</Row>
           </dl>

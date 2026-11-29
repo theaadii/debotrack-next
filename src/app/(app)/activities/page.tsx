@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, leads, learners, users } from "@/db/schema";
+import { activities, activityTypes, leads, learners, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { Badge, Card } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/page";
@@ -26,7 +26,8 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
 
   const day = sql`(${activities.startsAt} at time zone ${TZ})::date`;
   const today = sql`(now() at time zone ${TZ})::date`;
-  const planned = sql`${activities.type} in ('call','meeting','task') and ${activities.startsAt} is not null`;
+  // Planned = logged by a person with a date (an activity kind "with a date" in Settings).
+  const planned = sql`${activities.type} = 'user' and ${activities.startsAt} is not null`;
   const where =
     tab === "today" ? sql`${planned} and not ${activities.done} and ${day} = ${today}`
     : tab === "overdue" ? sql`${planned} and not ${activities.done} and ${activities.startsAt} < now() and ${day} < ${today}`
@@ -36,11 +37,12 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   const own = session.user.viewScope === "own" ? sql`and (${leads.ownerId} = ${session.user.id} or ${activities.userId} = ${session.user.id})` : sql``;
 
   const rows = await db
-    .select({ id: activities.id, type: activities.type, title: activities.title, comment: activities.comment, startsAt: activities.startsAt, done: activities.done, leadId: leads.id, learner: learners.name, user: users.name })
+    .select({ id: activities.id, kind: activityTypes.name, title: activities.title, comment: activities.comment, startsAt: activities.startsAt, done: activities.done, leadId: leads.id, learner: learners.name, user: users.name })
     .from(activities)
     .leftJoin(leads, eq(leads.id, activities.leadId))
     .leftJoin(learners, eq(learners.id, sql`coalesce(${activities.learnerId}, ${leads.learnerId})`))
     .leftJoin(users, eq(users.id, activities.userId))
+    .leftJoin(activityTypes, eq(activityTypes.id, activities.typeId))
     .where(and(sql`${where} ${own}`))
     .orderBy(tab === "done" ? desc(activities.startsAt) : sql`${activities.startsAt} asc`)
     .limit(200);
@@ -71,7 +73,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                   {a.comment && <p className="text-xs text-muted-foreground">{a.comment}</p>}
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge tone="neutral" className="capitalize">{a.type}</Badge>
+                  {a.kind && <Badge tone="neutral">{a.kind}</Badge>}
                   <span className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.startsAt)}</span>
                 </div>
               </li>

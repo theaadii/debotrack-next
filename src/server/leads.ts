@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
-import { activities, batches, colleges, leadSources, leadTypes, leads, learners, pipelineStages, programs, users } from "@/db/schema";
+import { activities, activityTypes, batches, colleges, leadSources, leads, learners, pipelineStages, programs, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { istDay, leadScope } from "./scope";
 
@@ -92,7 +92,7 @@ export const leadRowSelect = {
   remarks: leads.remarks,
   lostReason: leads.lostReason,
   sourceId: leads.sourceId,
-  typeId: leads.typeId,
+  referredBy: leads.referredBy,
   programId: leads.programId,
   batchId: leads.batchId,
   closedAt: leads.closedAt,
@@ -106,13 +106,14 @@ export const leadRowSelect = {
   qualification: learners.qualification,
   collegeId: learners.collegeId,
   company: learners.company,
+  designation: learners.designation,
+  experienceYears: learners.experienceYears,
   kind: learners.kind,
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
   stageId: pipelineStages.id,
   stage: pipelineStages.name,
   stageKind: pipelineStages.kind,
   source: leadSources.name,
-  type: leadTypes.name,
   program: programs.name,
   batch: batches.name,
   ownerId: owner.id,
@@ -127,7 +128,6 @@ function joined() {
     .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
     .leftJoin(colleges, eq(colleges.id, learners.collegeId))
     .leftJoin(leadSources, eq(leadSources.id, leads.sourceId))
-    .leftJoin(leadTypes, eq(leadTypes.id, leads.typeId))
     .leftJoin(programs, eq(programs.id, leads.programId))
     .leftJoin(batches, eq(batches.id, leads.batchId))
     .leftJoin(owner, eq(owner.id, leads.ownerId));
@@ -166,6 +166,7 @@ export async function getLeadActivities(leadId: number) {
     .select({
       id: activities.id,
       type: activities.type,
+      kind: activityTypes.name,
       title: activities.title,
       comment: activities.comment,
       startsAt: activities.startsAt,
@@ -175,6 +176,7 @@ export async function getLeadActivities(leadId: number) {
     })
     .from(activities)
     .leftJoin(users, eq(users.id, activities.userId))
+    .leftJoin(activityTypes, eq(activityTypes.id, activities.typeId))
     .where(eq(activities.leadId, leadId))
     .orderBy(desc(activities.createdAt), desc(activities.id));
 }

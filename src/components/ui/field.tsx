@@ -1,7 +1,6 @@
 import { cn } from "@/lib/utils";
 
-const control =
-  "w-full min-h-10 rounded-lg border border-border aria-[invalid=true]:border-danger aria-[invalid=true]:ring-2 aria-[invalid=true]:ring-danger/20 bg-background px-3 text-sm text-foreground placeholder:text-muted-foreground focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand-tint disabled:cursor-not-allowed disabled:bg-muted disabled:opacity-80";
+import { controlClass as control } from "./control";
 
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn("mb-1.5 block text-sm font-semibold", className)} {...props} />;
@@ -11,13 +10,8 @@ export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInp
   return <input className={cn(control, className)} {...props} />;
 }
 
-export function Select({ className, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
-  return (
-    <select className={cn(control, "pr-8", className)} {...props}>
-      {children}
-    </select>
-  );
-}
+/** Every dropdown in the app is the custom one (a styled list instead of the browser's own). */
+export { Select } from "./select";
 
 export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return <textarea className={cn(control, "min-h-24 py-2", className)} {...props} />;
@@ -52,7 +46,7 @@ export function Field({
 }) {
   return (
     <div className={className}>
-      <Label htmlFor={htmlFor}>
+      <Label htmlFor={htmlFor} id={htmlFor ? `${htmlFor}-label` : undefined}>
         {label}
         {required && (
           <span className="ml-0.5 text-danger" aria-hidden>

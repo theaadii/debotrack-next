@@ -4,14 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, batches, leads, learners, pipelineStages, programs, leadSources, leadTypes, users } from "@/db/schema";
+import { activities, activityTypes, batches, leads, learners, pipelineStages, programs, leadSources, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
-import { optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
+import { isReferral, optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
-import { parseYear } from "@/lib/year";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { fillBlankDetails, findExistingLearner, readPlace } from "@/server/learner-service";
 import { getLead, logSystemActivity, stageChange, stageChangeNote } from "@/server/leads";
@@ -24,11 +23,15 @@ function readLearner(form: FormData) {
     name: tidy(str(form, "name")),
     phones: splitList(str(form, "phone")),
     emails: splitList(str(form, "email")),
-    branch: optional(form, "branch"),
-    year: parseYear(str(form, "year")),
     city: optional(form, "city"),
-    qualification: optional(form, "qualification"),
   };
+}
+
+/** A user's name for the timeline ("Unassigned" for none). */
+async function userName(id: number | null) {
+  if (!id) return "Unassigned";
+  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
+  return u?.name ?? "Unassigned";
 }
 
 /** The part of the form about the enquiry itself, checked against the database. */
@@ -69,9 +72,18 @@ async function readEnquiry(form: FormData, errors: Errors) {
   const remarksProblem = tooLong(remarks, LIMITS.long, "The remarks");
   if (remarksProblem) errors.remarks = remarksProblem;
 
+  // A referral says who referred them; any other source keeps nothing here.
+  const sourceId = optionalInt(form, "source_id");
+  const [source] = sourceId ? await db.select({ name: leadSources.name }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1) : [];
+  if (sourceId && !source) errors.source_id = "That source no longer exists. Choose another.";
+  const referredBy = isReferral(source?.name) ? optional(form, "referred_by") : null;
+  if (isReferral(source?.name) && !referredBy) errors.referred_by = "Enter who referred them.";
+  const refLong = tooLong(referredBy, LIMITS.short, "The name");
+  if (refLong) errors.referred_by = refLong;
+
   return {
-    sourceId: optionalInt(form, "source_id"),
-    typeId: optionalInt(form, "type_id"),
+    sourceId,
+    referredBy,
     programId: effectiveProgramId,
     batchId: batch?.id ?? null,
     batchName: batch?.name ?? null,
@@ -112,17 +124,16 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   learnerId ??= await findExistingLearner(learner.phones, learner.emails, scope);
 
   if (learnerId) {
-    await fillBlankDetails(learnerId, { collegeId: place.collegeId, company: place.company, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
+    await fillBlankDetails(learnerId, { ...place, city: learner.city, phones: learner.phones, emails: learner.emails });
   } else {
     const [created] = await db
       .insert(learners)
-      .values({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, ownerId })
+      .values({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, city: learner.city, ownerId })
       .returning({ id: learners.id });
     learnerId = created!.id;
   }
 
   const [firstStage] = await db.select({ id: pipelineStages.id }).from(pipelineStages).where(eq(pipelineStages.kind, "open")).orderBy(asc(pipelineStages.sortOrder)).limit(1);
-  const [firstType] = await db.select({ id: leadTypes.id }).from(leadTypes).orderBy(asc(leadTypes.id)).limit(1);
   if (!firstStage) return { error: "No pipeline stage is set up yet. Ask an administrator.", values: echo(form) };
 
   const [{ name: learnerName } = { name: learner.name }] = await db.select({ name: learners.name }).from(learners).where(eq(learners.id, learnerId)).limit(1);
@@ -131,7 +142,7 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   const [lead] = await db
     .insert(leads)
     .values({
-      learnerId, stageId: firstStage.id, sourceId: enquiry.sourceId, typeId: enquiry.typeId ?? firstType?.id ?? null,
+      learnerId, stageId: firstStage.id, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy,
       programId: enquiry.programId, batchId: enquiry.batchId, title,
       courseFee: money(enquiry.courseFee), discountType: enquiry.discountType, discountValue: money(enquiry.discountValue), finalFee: money(enquiry.finalFee),
       expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks,
@@ -139,6 +150,7 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
     .returning({ id: leads.id });
 
   await logSystemActivity(lead!.id, session.user.id, "Lead created");
+  await logSystemActivity(lead!.id, session.user.id, "Counsellor assigned", await userName(ownerId));
   if (learnerName.trim().toLowerCase() !== learner.name.trim().toLowerCase()) {
     await logSystemActivity(lead!.id, session.user.id, "Linked to an existing learner", `The phone or email matched ${learnerName}. The name entered was "${learner.name}".`);
   }
@@ -169,12 +181,12 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
     const [target] = await db.select({ id: learners.id }).from(learners).where(and(eq(learners.id, other), learnerScope(session))).limit(1);
     if (!target) return { fieldErrors: { phone: "Another learner already has this phone or email." }, error: "Please fix the highlighted fields.", values: echo(form) };
     learnerId = target.id;
-    await fillBlankDetails(learnerId, { collegeId: place.collegeId, company: place.company, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification });
+    await fillBlankDetails(learnerId, { ...place, city: learner.city });
     await db.update(activities).set({ learnerId }).where(eq(activities.leadId, id));
   } else {
     await db
       .update(learners)
-      .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, branch: learner.branch, year: learner.year, city: learner.city, qualification: learner.qualification, updatedAt: new Date() })
+      .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, city: learner.city, updatedAt: new Date() })
       .where(eq(learners.id, current.learnerId));
   }
 
@@ -184,7 +196,7 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   await db
     .update(leads)
     .set({
-      learnerId, sourceId: enquiry.sourceId, typeId: enquiry.typeId, programId: enquiry.programId, batchId: enquiry.batchId, title,
+      learnerId, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy, programId: enquiry.programId, batchId: enquiry.batchId, title,
       courseFee: money(enquiry.courseFee), discountType: enquiry.discountType, discountValue: money(enquiry.discountValue), finalFee: money(enquiry.finalFee),
       expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks, updatedAt: new Date(),
     })
@@ -194,6 +206,7 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   const after = Number(enquiry.finalFee ?? enquiry.courseFee ?? 0);
   if (learnerId !== current.learnerId) await logSystemActivity(id, session.user.id, "Linked to an existing learner", "The phone or email already belonged to another learner.");
   if (before !== after) await logSystemActivity(id, session.user.id, "Fee changed", `Final fee ${before} → ${after}`);
+  if (ownerId !== current.ownerId) await logSystemActivity(id, session.user.id, "Counsellor changed", `${current.owner ?? "Unassigned"} → ${await userName(ownerId)}`);
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
@@ -201,7 +214,7 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   redirect(`/leads/${id}?saved=updated`);
 }
 
-/** Moves an enquiry to another stage (used by the status dropdowns and the stage bar). */
+/** Moves a lead to another status (the status dropdowns on the list, board and lead page). */
 export async function changeStageAction(leadId: number, stageId: number, reason?: string): Promise<{ ok: boolean; error?: string }> {
   const session = await requireSession();
   if (!session.can("leads.edit")) return { ok: false, error: "You don't have permission to change the status." };
@@ -237,23 +250,25 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   const lead = await getLead(session, leadId);
   if (!lead) return { error: "This lead no longer exists." };
 
-  const type = str(form, "type");
-  if (!["note", "call", "meeting", "task"].includes(type)) return { error: "Choose the kind of activity.", values: echo(form) };
+  const typeId = optionalInt(form, "type_id");
+  const [kind] = typeId ? await db.select().from(activityTypes).where(eq(activityTypes.id, typeId)).limit(1) : [];
+  if (!kind) return { fieldErrors: { type_id: "Choose what this is." }, values: echo(form) };
   const comment = optional(form, "comment");
   const lenErr = tooLong(comment, LIMITS.long, "The note") ?? tooLong(str(form, "title"), LIMITS.short, "The title");
   if (lenErr) return { error: lenErr, values: echo(form) };
-  const title = str(form, "title") || (type === "note" ? "Note" : type[0]!.toUpperCase() + type.slice(1));
-  if (type === "note" && !comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
+  const title = str(form, "title") || kind.name;
+  // A kind without a date (a note) is only its text.
+  if (!kind.hasDate && !comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
 
   // The browser sends a local date-time (no zone); the team works in India Standard Time.
   const when = optional(form, "starts_at");
   const startsAt = when ? new Date(`${when}:00+05:30`) : null;
   if (startsAt && Number.isNaN(startsAt.getTime())) return { fieldErrors: { starts_at: "Enter a valid date and time." }, values: echo(form) };
-  if (type !== "note" && !startsAt) return { fieldErrors: { starts_at: "Choose when it is planned." }, values: echo(form) };
+  if (kind.hasDate && !startsAt) return { fieldErrors: { starts_at: "Choose when it is planned." }, values: echo(form) };
 
   await db.insert(activities).values({
-    leadId, learnerId: lead.learnerId, userId: session.user.id, type: type as "note" | "call" | "meeting" | "task",
-    title, comment, startsAt, endsAt: null, done: type === "note",
+    leadId, learnerId: lead.learnerId, userId: session.user.id, type: "user", typeId: kind.id,
+    title, comment, startsAt: kind.hasDate ? startsAt : null, endsAt: null, done: !kind.hasDate,
   });
   await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, leadId));
   revalidatePath(`/leads/${leadId}`);
@@ -266,7 +281,7 @@ export async function toggleActivityAction(activityId: number, leadId: number) {
   if (!session.can("activities.manage")) return;
   if (!(await getLead(session, leadId))) return;
   const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
-  if (!a || a.type === "system" || a.type === "note") return;
+  if (!a || a.type === "system" || !a.startsAt) return;
   await db.update(activities).set({ done: !a.done }).where(eq(activities.id, activityId));
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/dashboard");
@@ -285,15 +300,15 @@ export async function bulkDeleteLeadsAction(rawIds: unknown): Promise<BulkResult
   return { ok: true, count: gone.length };
 }
 
-/** Sets the same status / counsellor / source / type / batch on many leads, all or nothing. Only the fields sent change. */
+/** Sets the same status / counsellor / source / batch on many leads, all or nothing. Only the fields sent change. */
 export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promise<BulkResult> {
   const session = await requireSession();
   if (!session.can("leads.edit")) return { ok: false, error: "You don't have permission to edit leads." };
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   const p = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const stageId = patchId(p.stage_id), ownerId = patchId(p.owner_id), sourceId = patchId(p.source_id), typeId = patchId(p.type_id), batchId = patchId(p.batch_id);
-  if ([stageId, ownerId, sourceId, typeId, batchId].some((v) => Number.isNaN(v))) return { ok: false, error: "Some of the values aren't valid." };
+  const stageId = patchId(p.stage_id), ownerId = patchId(p.owner_id), sourceId = patchId(p.source_id), batchId = patchId(p.batch_id);
+  if ([stageId, ownerId, sourceId, batchId].some((v) => Number.isNaN(v))) return { ok: false, error: "Some of the values aren't valid." };
   const reason = typeof p.lost_reason === "string" ? p.lost_reason.trim().slice(0, 500) : "";
 
   if (stageId === null || batchId === null) return { ok: false, error: "Choose a status and a batch from the list." };
@@ -302,15 +317,16 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (stage?.kind === "lost" && !reason) return { ok: false, error: `Give a reason for “${stage.name}”.` };
   if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign leads." };
   if (ownerId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.active, true))).limit(1))[0]) return { ok: false, error: "That counsellor isn't active." };
-  if (sourceId && !(await db.select({ id: leadSources.id }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1))[0]) return { ok: false, error: "That source no longer exists." };
-  if (typeId && !(await db.select({ id: leadTypes.id }).from(leadTypes).where(eq(leadTypes.id, typeId)).limit(1))[0]) return { ok: false, error: "That lead type no longer exists." };
+  const [source] = sourceId ? await db.select({ name: leadSources.name }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1) : [];
+  if (sourceId && !source) return { ok: false, error: "That source no longer exists." };
+  if (isReferral(source?.name)) return { ok: false, error: "Referral needs the referrer's name on each lead. Set it one lead at a time." };
   const [batch] = batchId
     ? await db.select({ id: batches.id, name: batches.name, fee: batches.fee, programId: batches.programId, program: programs.name }).from(batches).innerJoin(programs, eq(programs.id, batches.programId)).where(eq(batches.id, batchId)).limit(1)
     : [];
   if (batchId && !batch) return { ok: false, error: "That batch no longer exists." };
 
   const rows = await db
-    .select({ id: leads.id, learner: learners.name, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee })
+    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee })
     .from(leads)
     .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
     .innerJoin(learners, eq(learners.id, leads.learnerId))
@@ -324,13 +340,14 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
     return { ok: false, error: `${names}: the fixed discount is more than the new batch fee. Change their discount first.` };
   }
 
+  const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
+  const nameOf = (id: number | null) => (id && names.get(id)) || "Unassigned";
   let changed = 0;
   await db.transaction(async (tx) => {
     for (const r of rows) {
       const set: Partial<typeof leads.$inferInsert> = {};
       if (ownerId !== undefined) set.ownerId = ownerId;
-      if (sourceId !== undefined) set.sourceId = sourceId;
-      if (typeId !== undefined) set.typeId = typeId;
+      if (sourceId !== undefined) Object.assign(set, { sourceId, referredBy: null });
       if (batch && fee !== null) {
         Object.assign(set, {
           programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}`,
@@ -346,6 +363,7 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
       const before = Number(r.finalFee ?? r.courseFee ?? 0);
       const after = Number(set.finalFee ?? set.courseFee ?? before);
       if (before !== after) await logSystemActivity(r.id, session.user.id, "Fee changed", `Final fee ${before} → ${after} (bulk edit)`, tx);
+      if (ownerId !== undefined && ownerId !== r.ownerId) await logSystemActivity(r.id, session.user.id, "Counsellor changed", `${nameOf(r.ownerId)} → ${nameOf(ownerId)} (bulk edit)`, tx);
     }
   });
   revalidatePath("/leads");

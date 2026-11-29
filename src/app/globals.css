@@ -104,6 +104,8 @@ body {
 @keyframes login-drift-b { 0%,100% { transform: translate3d(0,0,0) scale(1.1); } 50% { transform: translate3d(-5vw,-6vh,0) scale(0.95); } }
 @keyframes login-rise { from { opacity: 0; transform: translateY(18px) scale(0.98); } to { opacity: 1; transform: none; } }
 @keyframes login-fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@media (prefers-reduced-motion: reduce) { dialog, [popover] { animation: none !important; } }
 .login-blob-a { animation: login-drift-a 18s ease-in-out infinite; }
 .login-blob-b { animation: login-drift-b 22s ease-in-out infinite; }
 .login-rise { animation: login-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; }

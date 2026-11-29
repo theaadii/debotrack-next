@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
+import { Select } from "@/components/ui/select";
 import { confirmStage } from "./confirm-stage";
 import { changeStageAction } from "@/app/(app)/leads/actions";
 
@@ -25,20 +26,21 @@ export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: num
   const current = stages.find((s) => s.id === value);
 
   return (
-    <select
+    <Select
+      unstyled
       aria-label="Status"
       value={value}
       disabled={disabled || pending}
-      onChange={(e) => {
+      onChange={async (e) => {
         const next = Number(e.target.value);
         const target = stages.find((x) => x.id === next);
         const previous = value;
-        const ok = target ? confirmStage(target) : null;
+        setValue(next);
+        const ok = target ? await confirmStage(target) : null;
         if (!ok) {
           setValue(previous);
           return;
         }
-        setValue(next);
         start(async () => {
           const res = await changeStageAction(leadId, next, ok.reason);
           if (!res.ok) {
@@ -49,13 +51,13 @@ export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: num
           }
         });
       }}
-      className={cn("h-[26px] min-w-0 max-w-full cursor-pointer rounded-full border py-0 pl-2.5 pr-1.5 text-xs font-semibold [field-sizing:content] disabled:cursor-progress disabled:opacity-60", tone(current))}
+      className={cn("h-[26px] min-w-0 max-w-full cursor-pointer whitespace-nowrap rounded-full border py-0 pl-2.5 pr-2 text-xs font-semibold disabled:cursor-progress disabled:opacity-60", tone(current))}
     >
       {stages.map((s) => (
-        <option key={s.id} value={s.id} className="bg-card text-foreground">
+        <option key={s.id} value={s.id}>
           {s.name}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }

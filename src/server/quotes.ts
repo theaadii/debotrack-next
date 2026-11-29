@@ -100,13 +100,5 @@ export async function getQuote(session: Session, id: number) {
 
 export type QuoteDetail = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
 
-export async function quotesForLead(session: Session, leadId: number) {
-  return db
-    .select({ id: quotes.id, subject: quotes.subject, grandTotal: quotes.grandTotal, expiredAt: quotes.expiredAt, createdAt: quotes.createdAt })
-    .from(quotes)
-    .where(and(eq(quotes.leadId, leadId), quoteScope(session)))
-    .orderBy(desc(quotes.createdAt));
-}
-
 /** "Q-0042": the number shown on screen and in the PDF. */
 export const quoteNumber = (id: number) => `Q-${String(id).padStart(4, "0")}`;

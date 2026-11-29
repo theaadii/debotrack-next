@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leadSources, leadTypes, roles, sessions, users } from "@/db/schema";
+import { randomBytes } from "node:crypto";
+import { activityTypes, leadSources, roles, sessions, users } from "@/db/schema";
 import { passwordProblem, requireSession } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
@@ -12,6 +13,7 @@ import { ALL_PERMISSIONS } from "@/lib/permissions";
 import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
+import { emailConfigured, sendEmail } from "@/server/email";
 
 async function guard(permission: string) {
   const s = await requireSession();
@@ -99,6 +101,33 @@ export async function deleteUserAction(id: number) {
   redirect("/settings/users?saved=deleted");
 }
 
+/**
+ * Emails a user their login details. A saved password can't be read back (Supabase keeps only a hash), so this sets a
+ * new temporary password and sends it; the old one stops working and they are signed out everywhere.
+ * Nothing changes until email sending is set up, so nobody is locked out by an email that never leaves.
+ */
+export async function sendLoginDetailsAction(id: number) {
+  await guard("settings.users");
+  if (!emailConfigured()) back("/settings/users", { error: "Email sending isn't set up yet, so no login details were sent and the password is unchanged." });
+  const [u] = await db.select({ name: users.name, email: users.email, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
+  if (!u) back("/settings/users", { error: "This user no longer exists." });
+  if (!u!.active) back("/settings/users", { error: `${u!.name} is disabled. Enable them first.` });
+  if (!u!.authId) back("/settings/users", { error: `${u!.name} has no login yet. Set a password on their edit page.` });
+
+  const password = `Dt-${randomBytes(9).toString("base64url")}9a`;
+  const err = await updateLogin(u!.authId!, { password });
+  if (err) back("/settings/users", { error: `Could not set a new password: ${err}` });
+  await db.delete(sessions).where(eq(sessions.userId, id));
+  const sent = await sendEmail({
+    to: u!.email,
+    subject: "Your deboTrack login",
+    text: `Hi ${u!.name},\n\nHere are your deboTrack login details:\n\nEmail: ${u!.email}\nPassword: ${password}\n\nThis replaces your previous password. Keep it private.\n`,
+  });
+  // The password is already changed. It is never put in a URL or a log, so on a failed send the administrator sets one by hand.
+  if (!sent.ok) back("/settings/users", { error: `The password was changed but the email failed (${sent.error}). Set a new password for ${u!.name} on their edit page and tell them.` });
+  redirect("/settings/users?saved=sent");
+}
+
 // ------------------------------------------------------------------ roles
 export async function saveRoleAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
   await guard("settings.roles");
@@ -138,26 +167,39 @@ export async function deleteRoleAction(id: number) {
   redirect("/settings/roles?saved=deleted");
 }
 
-// ------------------------------------------------------------------ lead sources and lead types
+// ------------------------------------------------------------------ lead sources and activity types
 // Pipeline statuses are a fixed Postgres enum: they are changed only by a database migration.
 const PIPE = "/settings/pipeline";
 
-async function saveNamed(table: typeof leadSources | typeof leadTypes, id: number | null, form: FormData) {
+/** A checked, unique name for a source or an activity type (redirects back with the problem otherwise). */
+async function uniqueName(table: typeof leadSources | typeof activityTypes, id: number | null, form: FormData) {
   await guard("settings.pipeline");
-  const name = str(form, "name");
+  const name = tidy(str(form, "name"));
   if (!name) back(PIPE, { error: "Enter a name." });
+  if (name.length > 60) back(PIPE, { error: "Keep the name to 60 characters." });
   const [dup] = await db.select({ id: table.id }).from(table).where(and(sql`lower(${table.name}) = lower(${name})`, id ? ne(table.id, id) : undefined)).limit(1);
   if (dup) back(PIPE, { error: `"${name}" already exists.` });
-  if (id) await db.update(table).set({ name }).where(eq(table.id, id));
-  else await db.insert(table).values({ name });
+  return name;
+}
+const saved = () => {
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=saved`);
-}
+};
+
 export async function saveSourceAction(id: number | null, form: FormData) {
-  return saveNamed(leadSources, id, form);
+  const name = await uniqueName(leadSources, id, form);
+  if (id) await db.update(leadSources).set({ name }).where(eq(leadSources.id, id));
+  else await db.insert(leadSources).values({ name });
+  saved();
 }
-export async function saveTypeAction(id: number | null, form: FormData) {
-  return saveNamed(leadTypes, id, form);
+
+/** An activity kind (Note, Call…): "has a date" makes the Plan form ask when it is planned. */
+export async function saveActivityTypeAction(id: number | null, form: FormData) {
+  const name = await uniqueName(activityTypes, id, form);
+  const hasDate = form.get("has_date") === "on";
+  if (id) await db.update(activityTypes).set({ name, hasDate }).where(eq(activityTypes.id, id));
+  else await db.insert(activityTypes).values({ name, hasDate });
+  saved();
 }
 
 export async function deleteSourceAction(id: number) {
@@ -166,9 +208,10 @@ export async function deleteSourceAction(id: number) {
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
 }
-export async function deleteTypeAction(id: number) {
+/** Activities already logged keep their title and date; they just lose the kind's name. */
+export async function deleteActivityTypeAction(id: number) {
   await guard("settings.pipeline");
-  await db.delete(leadTypes).where(eq(leadTypes.id, id));
+  await db.delete(activityTypes).where(eq(activityTypes.id, id));
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
 }

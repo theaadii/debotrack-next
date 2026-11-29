@@ -1,36 +1,43 @@
 import { MatchHint } from "@/components/learners/match-hint";
 import { AreaField, FormGrid, SelectField, TextField } from "@/components/forms";
-import { KindPlace } from "@/components/learners/kind-place";
+import { KindPlace, type KindPlaceValues } from "@/components/learners/kind-place";
 
-const YEARS = [1, 2, 3, 4, 5, 6].map((y) => ({ value: y, label: `${y}${y === 1 ? "st" : y === 2 ? "nd" : y === 3 ? "rd" : "th"} Year` }));
+export type LearnerDefaults = KindPlaceValues & Partial<{ name: string; phone: string; email: string; city: string; owner_id: string }>;
 
-export type LearnerDefaults = Partial<{ name: string; phone: string; email: string; college_id: string; company: string; branch: string; year: string; city: string; qualification: string; kind: string; owner_id: string }>;
+/** Phone and email: either is enough, so both carry the star and say so. */
+export const CONTACT_HINT = "Phone or email: at least one is needed.";
 
 /** The learner's details, shared by "add learner" and "edit learner". */
 export function LearnerFields({
   d = {},
   colleges,
   counsellors,
+  meId,
+  currentOwner,
   editingId,
 }: {
   d?: LearnerDefaults;
   colleges: { id: number; name: string }[];
+  /** Given only to people who may assign learners; listed by name, with `meId` preselected for a new learner. */
   counsellors?: { id: number; name: string }[];
+  meId?: number;
+  /** The saved owner, kept as a choice even when no longer active. */
+  currentOwner?: { id: number; name: string } | null;
   editingId?: number;
 }) {
   return (
     <FormGrid>
       <TextField name="name" label="Name" required defaultValue={d.name} className="md:col-span-2" />
-      <TextField name="phone" label="Phone" type="tel" inputMode="tel" defaultValue={d.phone} hint="Several numbers: separate with commas" required />
-      <TextField name="email" label="Email" type="email" defaultValue={d.email} />
+      <TextField name="phone" label="Phone" type="tel" inputMode="tel" defaultValue={d.phone} hint={`${CONTACT_HINT} Several numbers: separate with commas.`} required />
+      <TextField name="email" label="Email" type="email" defaultValue={d.email} hint={CONTACT_HINT} required />
       <MatchHint mode="learner" except={editingId} />
-      <KindPlace kind={d.kind} collegeId={d.college_id} company={d.company} colleges={colleges} />
-      <TextField name="qualification" label="Degree / Course" defaultValue={d.qualification} />
-      <SelectField name="year" label="Year" options={YEARS} defaultValue={d.year} />
-      <TextField name="branch" label="Branch / Stream" defaultValue={d.branch} />
+      <KindPlace d={d} colleges={colleges} />
       <TextField name="city" label="City" defaultValue={d.city} />
       {counsellors && (
-        <SelectField name="owner_id" label="Counsellor" defaultValue={d.owner_id} emptyLabel="Me" options={counsellors.map((u) => ({ value: u.id, label: u.name }))} />
+        <SelectField name="owner_id" label="Counsellor" defaultValue={d.owner_id || (editingId ? "" : meId)} emptyLabel={editingId ? "Unassigned" : null} options={[
+            ...counsellors.map((u) => ({ value: u.id, label: u.name })),
+            ...(currentOwner && !counsellors.some((u) => u.id === currentOwner.id) ? [{ value: currentOwner.id, label: `${currentOwner.name} (disabled)` }] : []),
+          ]} />
       )}
     </FormGrid>
   );

@@ -15,9 +15,12 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { StageSelect } from "@/components/leads/stage-select";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, niceName, yearLabel } from "@/lib/utils";
+import { formatDate, formatMoney, isReferral, niceName, placeDetail } from "@/lib/utils";
 import { bulkDeleteLeadsAction, bulkEditLeadsAction } from "./actions";
 import { QuickLook } from "@/components/quick-look";
+import { Sheet } from "@/components/ui/sheet";
+import { ImportForm } from "@/components/import/import-form";
+import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 
@@ -42,7 +45,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const canEdit = session.can("leads.edit");
 
   const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && typeof v === "string" && v) query.set(k, v);
+  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && k !== "import" && typeof v === "string" && v) query.set(k, v);
   const withParams = (extra: Record<string, string>) => {
     const p = new URLSearchParams(query);
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
@@ -70,13 +73,13 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   // Select mode: what each ticked lead currently has, and what can be set on all of them at once.
   const bulkValues = board ? {} : Object.fromEntries(rows.map((r) => [r.id, {
     stage_id: String(r.stageId), owner_id: r.ownerId ? String(r.ownerId) : "", source_id: r.sourceId ? String(r.sourceId) : "",
-    type_id: r.typeId ? String(r.typeId) : "", batch_id: r.batchId ? String(r.batchId) : "",
+    batch_id: r.batchId ? String(r.batchId) : "",
   }]));
   const bulkFields: BulkField[] = [
     { name: "stage_id", label: "Status", kind: "select", options: stages.map((x) => ({ value: String(x.id), label: x.name })) },
     ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.counsellors.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
-    { name: "source_id", label: "Lead source", kind: "select", noneLabel: "None", options: options.sources.map((x) => ({ value: String(x.id), label: x.name })) },
-    { name: "type_id", label: "Lead type", kind: "select", noneLabel: "None", options: options.types.map((x) => ({ value: String(x.id), label: x.name })) },
+    // Referral needs each lead's referrer, so it is set one lead at a time.
+    { name: "source_id", label: "Lead source", kind: "select", noneLabel: "None", options: options.sources.filter((x) => !isReferral(x.name)).map((x) => ({ value: String(x.id), label: x.name })) },
     { name: "batch_id", label: "Program · Batch (sets the course fee)", kind: "select", options: options.programs.flatMap((pr) => pr.batches.map((b) => ({ value: String(b.id), label: `${pr.name} · ${b.name}` }))) },
     { name: "lost_reason", label: "Reason, if the new status is lost", kind: "text" },
   ];
@@ -106,9 +109,10 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             }
           >
             {session.can("leads.import") && (
-              <ButtonLink href="/leads/import" variant="secondary">
-                Import
-              </ButtonLink>
+              <Sheet label="Import" title="Import leads" openParam="import" initialOpen={text(sp.import) === "1"}>
+                <p className="mb-4 text-sm text-muted-foreground">Each row becomes a lead. A learner already saved is matched by phone or email; if they already have an open lead, the row is skipped.</p>
+                <ImportForm action={importAction} mode="leads" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} />
+              </Sheet>
             )}
             {session.can("leads.export") && (
               <MenuDetails className="relative">
@@ -192,16 +196,18 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               Showing the first {BOARD_LIMIT} of {total} leads (in the chosen sort order). Narrow the filters, or use the list view, to see the rest.
             </p>
           )}
+          {/* Only statuses that have leads; the columns share the width, and each scrolls inside after about four cards. */}
           <div className="thin-scroll flex gap-3 overflow-x-auto p-3 md:p-4">
             {options.stages.map((s) => {
               const col = rows.filter((r) => r.stageId === s.id);
+              if (col.length === 0) return null;
               return (
-                <section key={s.id} className="w-72 shrink-0 rounded-2xl bg-muted/60 p-2" aria-label={s.name}>
+                <section key={s.id} className="flex min-w-64 flex-1 flex-col rounded-2xl bg-muted/60 p-2" aria-label={s.name}>
                   <h2 className="mb-2 flex items-center justify-between px-1 text-sm font-bold">
                     {s.name}
                     <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold">{col.length}</span>
                   </h2>
-                  <ul className="space-y-2">
+                  <ul className="thin-scroll -mr-1 max-h-[29rem] space-y-2 overflow-y-auto pr-1">
                     {col.map((r) => (
                       <li key={r.id} className="rounded-xl border border-border bg-card p-3 shadow-[var(--shadow-card)]">
                         <Link href={`/leads/${r.id}`} className="block truncate text-sm font-semibold hover:underline">{niceName(r.learner)}</Link>
@@ -233,8 +239,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     <Td>
                       <QuickLook
                         data={{
-                          id: r.learnerId, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, branch: r.branch,
-                          year: r.year ? yearLabel(r.year) : null, city: r.city, owner: r.owner,
+                          id: r.learnerId, leadId: r.id, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner,
                           badge: <StageBadge name={r.stage} kind={r.stageKind} />,
                           stats: [{ label: "Fee", value: formatMoney(r.finalFee ?? r.courseFee) }],
                           canCreateEnquiry: false,

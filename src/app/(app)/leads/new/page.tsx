@@ -30,6 +30,7 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
       initial = {
         learner_id: String(l.l.id), name: l.l.name, phone: l.l.phones.join(", "), email: l.l.emails.join(", "),
         kind: l.l.kind, college_id: l.l.collegeId ? String(l.l.collegeId) : "", company: l.l.company ?? "",
+        designation: l.l.designation ?? "", experience_years: l.l.experienceYears === null ? "" : String(l.l.experienceYears),
         branch: l.l.branch ?? "", year: l.l.year ? String(l.l.year) : "", city: l.l.city ?? "", qualification: l.l.qualification ?? "",
       };
     }
@@ -37,8 +38,8 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
 
   return (
     <>
-      <PageHeader title="Create lead" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads", href: "/leads" }, { label: "Create" }]} />
-      <LeadForm action={createLeadAction} options={options} initial={initial} linkedLearner={linked} canPickOwner={session.user.viewScope === "all"} submitLabel="Save lead" cancelHref="/leads" />
+      <PageHeader title="Create lead" back="/leads" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Leads", href: "/leads" }, { label: "Create" }]} />
+      <LeadForm action={createLeadAction} options={options} initial={initial} linkedLearner={linked} canPickOwner={session.user.viewScope === "all"} meId={session.user.id} submitLabel="Save lead" cancelHref="/leads" />
     </>
   );
 }

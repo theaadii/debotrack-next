@@ -1,0 +1,80 @@
+"use client";
+
+import { createContext, useContext, useEffect, useId, useRef } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { X } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+
+const CloseCtx = createContext<(() => void) | null>(null);
+/** Inside a Sheet: closes it (null elsewhere, e.g. on a full page). */
+export const useCloseSheet = () => useContext(CloseCtx);
+
+/**
+ * A button that opens a popup card over the page, closed with ✕, Esc or a click outside.
+ * "bottom" slides up from the bottom edge (import); "center" pops in the middle (plan a follow-up).
+ * `openParam`: open on arrival when the URL has ?<openParam>=1, and drop it from the URL on close.
+ */
+export function Sheet({
+  label,
+  title,
+  position = "bottom",
+  openParam,
+  initialOpen = false,
+  children,
+}: {
+  label: React.ReactNode;
+  title: string;
+  position?: "bottom" | "center";
+  openParam?: string;
+  initialOpen?: boolean;
+  children: React.ReactNode;
+}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  const router = useRouter();
+  const pathname = usePathname();
+
+  useEffect(() => {
+    if (initialOpen) dialog.current?.showModal();
+  }, [initialOpen]);
+
+  const close = () => dialog.current?.close();
+  const onClose = () => {
+    if (!openParam) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has(openParam)) return;
+    params.delete(openParam);
+    // A real navigation (not just replaceState), so the page's `initialOpen` turns false and a later ?import=1 link opens it again.
+    router.replace(params.size ? `${pathname}?${params}` : pathname, { scroll: false });
+  };
+
+  return (
+    <>
+      <Button type="button" variant="secondary" onClick={() => dialog.current?.showModal()}>{label}</Button>
+      <dialog
+        ref={dialog}
+        onClose={onClose}
+        onClick={(e) => e.target === dialog.current && close()}
+        aria-labelledby={titleId}
+        className={cn(
+          "thin-scroll max-w-none overflow-y-auto border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50",
+          position === "bottom"
+            ? "mx-auto mb-0 mt-auto max-h-[88vh] w-[min(56rem,100vw)] rounded-t-3xl open:[animation:sheet-up_0.32s_cubic-bezier(0.22,1,0.36,1)_both]"
+            : "m-auto max-h-[90vh] w-[min(40rem,calc(100vw-2rem))] rounded-2xl open:[animation:login-fade_0.18s_ease-out_both]",
+        )}
+      >
+        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-3 backdrop-blur">
+          {position === "bottom" && <span aria-hidden className="absolute left-1/2 top-1.5 h-1 w-10 -translate-x-1/2 rounded-full bg-border" />}
+          <h2 id={titleId} className="text-lg font-bold">{title}</h2>
+          <button type="button" onClick={close} aria-label="Close" className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
+            <X size={18} />
+          </button>
+        </div>
+        <div className="p-4 md:p-5">
+          <CloseCtx.Provider value={close}>{children}</CloseCtx.Provider>
+        </div>
+      </dialog>
+    </>
+  );
+}

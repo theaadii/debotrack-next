@@ -9,6 +9,7 @@ import Form from "next/form";
 export function FilterForm({ action, children, onSubmit, ...props }: { action: string } & Omit<React.ComponentProps<typeof Form>, "action">) {
   return (
     <Form
+      noValidate
       action={action}
       scroll={false}
       {...props}

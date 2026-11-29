@@ -8,13 +8,13 @@ import { allLeads, type LeadFilters } from "./leads";
 import { allLearners, type LearnerFilters } from "./learners";
 import { toCsv, toXlsx } from "./spreadsheet";
 import { connectionSearch } from "./connections";
-import { IST, istDate, yearLabel } from "@/lib/utils";
+import { formatDate, formatDateTime, istDate, yearLabel } from "@/lib/utils";
 
 type Cell = string | number | null;
 /** What an export shows for a value that was never set (the importer reads it back as empty). */
 const NA = "N/A";
-const date = (d: Date | string | null) => (d ? new Date(d).toLocaleDateString("en-CA", { timeZone: IST }) : NA);
-const stamp = (d: Date | null) => (d ? new Date(d).toLocaleString("en-IN", { timeZone: IST, hour12: false }).replace(",", "") : NA);
+const date = (d: Date | string | null) => formatDate(d);
+const stamp = (d: Date | null) => formatDateTime(d);
 const label = (key: ColKey) => COLUMNS.find((c) => c.key === key)!.label;
 
 export type Built = { headers: string[]; rows: Cell[][] };
@@ -27,7 +27,7 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
     rows: rows.map((r) => {
       const by: Record<ColKey, Cell> = {
         lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? NA, branch: r.branch ?? NA,
-        year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, type: r.type ?? NA,
+        year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, referred_by: r.referredBy ?? NA,
         stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: date(r.expectedCloseDate),
         program: r.program ?? NA, batch: r.batch ?? NA, city: r.city ?? NA, qualification: r.qualification ?? NA,
         discount_type: r.discountType === "percent" ? "Percent" : r.discountType === "fixed" ? "Fixed" : NA,
@@ -42,8 +42,8 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
 export async function buildLearnersExport(session: Session, filters: LearnerFilters): Promise<Built> {
   const rows = await allLearners(session, filters);
   return {
-    headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Type", "Counsellor", "Leads", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
+    headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Designation", "Years of Experience", "Type", "Counsellor", "Leads", "Added On"],
+    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, r.experienceYears ?? NA, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
   };
 }
 

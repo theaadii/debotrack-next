@@ -1,14 +1,14 @@
 import "server-only";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { batches, leadSources, leadTypes, leads, learners, pipelineStages, programs, roles, users } from "@/db/schema";
+import { batches, leadSources, leads, learners, pipelineStages, programs, roles, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { mapHeaders, type ColKey } from "@/lib/csv-schema";
 import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { blankish } from "@/lib/utils";
+import { blankish, isReferral, parseDay } from "@/lib/utils";
 import { fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
 import { logSystemActivity } from "./leads";
 import { learnerScope } from "./scope";
@@ -47,9 +47,8 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   if (!map.includes("phone") && !map.includes("email")) throw new Error("No “Phone” or “Email” column found.");
 
   // Reference data, loaded once.
-  const [sources, types, stages, people, progs, bats] = await Promise.all([
+  const [sources, stages, people, progs, bats] = await Promise.all([
     db.select().from(leadSources),
-    db.select().from(leadTypes).orderBy(asc(leadTypes.id)),
     db.select().from(pipelineStages).orderBy(asc(pipelineStages.sortOrder)),
     db.select({ id: users.id, name: users.name, email: users.email, scope: roles.viewScope }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.active, true)),
     db.select().from(programs),
@@ -102,7 +101,12 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       // New learners are imported as students: their college must already be in the list, otherwise the row is skipped.
       // An already-saved working professional keeps their company, so the column is ignored for them (an export lists it there).
       const existingId = await findExistingLearner(phones, emails, scope);
-      const [existing] = existingId ? await db.select({ kind: learners.kind }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
+      const [existing] = existingId ? await db.select({ kind: learners.kind, name: learners.name }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
+      // One open lead per learner: a second import of the same person is skipped (the file's Lead ID column updates instead).
+      if (existingId && !opts.learnersOnly && !v.lead_id) {
+        const [open] = await db.select({ id: leads.id }).from(leads).innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId)).where(and(eq(leads.learnerId, existingId), eq(pipelineStages.kind, "open"))).limit(1);
+        if (open) throw new Error(`${existing?.name ?? "This learner"} already has an open lead (#${open.id}), matched by phone or email.`);
+      }
       const professional = existing?.kind === "professional";
       const collegeId = professional ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
       if (!professional && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
@@ -121,8 +125,14 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       if (wantsEnquiry && !stage) throw new Error(`Unknown stage “${v.stage}”.`);
       const source = wantsEnquiry && v.source ? byName(sources, v.source) : undefined;
       if (wantsEnquiry && v.source && !source) throw new Error(`Unknown source “${v.source}”.`);
-      const type = wantsEnquiry && v.type ? byName(types, v.type) : types[0];
-      if (wantsEnquiry && v.type && !type) throw new Error(`Unknown lead type “${v.type}”.`);
+      // Same rule as the lead form: a referral says who referred them; other sources keep nothing.
+      const sourceName = source?.name ?? sources.find((x) => x.id === opts.defaultSourceId)?.name;
+      const referredBy = wantsEnquiry && isReferral(sourceName) ? v.referred_by || null : null;
+      if (wantsEnquiry && isReferral(sourceName) && !referredBy) throw new Error("The source is Referral but the “Referred By” column is empty.");
+      const refLong = tooLong(referredBy, LIMITS.short, "Referred By");
+      if (refLong) throw new Error(refLong);
+      const closeDate = parseDay(v.expected_close_date);
+      if (wantsEnquiry && v.expected_close_date && !closeDate) throw new Error(`“${v.expected_close_date}” is not a date. Write it as dd-mm-yyyy.`);
 
       // Who looks after this row: taken once, so "share equally" moves on by exactly one person per row.
       const assigned = ownerFor();
@@ -136,10 +146,8 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       // ---------- the learner
       let learnerId = existingId;
       if (learnerId) {
-        const [before] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
-        await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: v.qualification || null });
-        const [after] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
-        if (JSON.stringify(before) !== JSON.stringify(after)) result.learnersUpdated++;
+        // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
+        if (await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: v.qualification || null, phones, emails })) result.learnersUpdated++;
       } else {
         const [created] = await db
           .insert(learners)
@@ -156,12 +164,11 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const discountValue = num(v.discount_value ?? "");
       const useDiscount = discountType && discountValue && discountValue > 0;
       const finalFee = computeFinalFee(courseFee, useDiscount ? discountType : null, useDiscount ? discountValue : null);
-      const closeDate = v.expected_close_date && !Number.isNaN(Date.parse(v.expected_close_date)) ? v.expected_close_date.slice(0, 10) : null;
       const programName = progs.find((p) => p.id === programId)?.name ?? null;
       const title = v.title || (batch ? `${programName} · ${batch.name}` : (programName ?? `${name} - Enquiry`));
 
       const values = {
-        stageId: stage!.id, sourceId: source?.id ?? opts.defaultSourceId, typeId: type?.id ?? null, programId, batchId: batch?.id ?? null, title,
+        stageId: stage!.id, sourceId: source?.id ?? opts.defaultSourceId, referredBy, programId, batchId: batch?.id ?? null, title,
         courseFee: courseFee === null ? null : courseFee.toFixed(2), discountType: useDiscount ? discountType : null,
         discountValue: useDiscount ? discountValue!.toFixed(2) : null, finalFee: finalFee === null ? null : finalFee.toFixed(2),
         expectedCloseDate: closeDate, remarks: v.remarks || null, ownerId,
@@ -170,13 +177,18 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
 
       const leadId = Number(v.lead_id);
       if (v.lead_id && Number.isInteger(leadId)) {
-        const [existing] = await db.select({ id: leads.id }).from(leads).where(and(eq(leads.id, leadId), session.user.viewScope === "own" ? eq(leads.ownerId, session.user.id) : undefined)).limit(1);
+        const [existing] = await db.select({ id: leads.id, ownerId: leads.ownerId }).from(leads).where(and(eq(leads.id, leadId), session.user.viewScope === "own" ? eq(leads.ownerId, session.user.id) : undefined)).limit(1);
         if (!existing) throw new Error(`Lead #${leadId} was not found.`);
         await db.update(leads).set({ ...values, updatedAt: new Date() }).where(eq(leads.id, leadId));
+        if (existing.ownerId !== ownerId) {
+          const name = (id: number | null) => people.find((p) => p.id === id)?.name ?? "Unassigned";
+          await logSystemActivity(leadId, session.user.id, "Counsellor changed", `${name(existing.ownerId)} → ${name(ownerId)} (import)`);
+        }
         result.leadsUpdated++;
       } else {
         const [created] = await db.insert(leads).values({ ...values, learnerId }).returning({ id: leads.id });
         await logSystemActivity(created!.id, session.user.id, "Lead imported");
+        await logSystemActivity(created!.id, session.user.id, "Counsellor assigned", people.find((p) => p.id === ownerId)?.name ?? "Unassigned");
         result.leadsCreated++;
       }
     } catch (e) {

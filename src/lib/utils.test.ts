@@ -1,0 +1,19 @@
+import { describe, expect, it } from "vitest";
+import { formatDate, formatDateTime, parseDay } from "./utils";
+
+describe("dates", () => {
+  it("shows dd-mm-yyyy in IST", () => {
+    expect(formatDate("2026-11-29")).toBe("29-11-2026");
+    expect(formatDate(new Date("2026-11-29T20:00:00Z"))).toBe("30-11-2026"); // 1:30 am IST next day
+    expect(formatDate(null)).toBe("N/A");
+    expect(formatDateTime(new Date("2026-11-29T14:13:00Z"))).toMatch(/^29-11-2026, 7:43 pm$/i);
+  });
+  it("reads dd-mm-yyyy and yyyy-mm-dd", () => {
+    expect(parseDay("29-11-2026")).toBe("2026-11-29");
+    expect(parseDay("1/2/2026")).toBe("2026-02-01");
+    expect(parseDay("2026-11-29")).toBe("2026-11-29");
+    expect(parseDay("31-02-2026")).toBeNull();
+    expect(parseDay("tomorrow")).toBeNull();
+    expect(parseDay("")).toBeNull();
+  });
+});

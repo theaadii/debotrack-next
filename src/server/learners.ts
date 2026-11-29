@@ -6,7 +6,8 @@ import type { Session } from "@/lib/auth";
 import { istDay, learnerScope } from "./scope";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 
-export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
+/** `stageId`: learners with at least one lead in that status. */
+export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; stageId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
 export const LEARNER_SORTS = ["newest", "oldest", "name_asc", "name_desc"] as const;
 export type LearnerSort = (typeof LEARNER_SORTS)[number];
 const stageCount = (kind: "open" | "won" | "lost") =>
@@ -23,6 +24,7 @@ export function learnerFiltersFrom(sp: Record<string, string | string[] | undefi
     collegeId: num(sp.college),
     year: num(sp.year),
     ownerId: num(sp.owner),
+    stageId: num(sp.stage),
     enrolment: oneOf(sp.status, ["enrolled", "not"] as const),
     from: isoDate(sp.from),
     to: isoDate(sp.to),
@@ -35,6 +37,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.year) c.push(eq(learners.year, f.year));
   if (f.ownerId) c.push(eq(learners.ownerId, f.ownerId));
+  if (f.stageId) c.push(sql`exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${leads.stageId} = ${f.stageId})`);
   if (f.from) c.push(sql`${istDay(learners.createdAt)} >= ${f.from}::date`);
   if (f.to) c.push(sql`${istDay(learners.createdAt)} <= ${f.to}::date`);
   if (f.enrolment === "enrolled") c.push(hasEnrolment);
@@ -48,6 +51,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
         ilike(learners.name, like),
         ilike(colleges.name, like),
         ilike(learners.company, like),
+        ilike(learners.designation, like),
         ilike(learners.branch, like),
         ilike(learners.city, like),
         sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`,
@@ -70,6 +74,8 @@ const select = {
   kind: learners.kind,
   collegeId: learners.collegeId,
   company: learners.company,
+  designation: learners.designation,
+  experienceYears: learners.experienceYears,
   /** Where they study or work: the college for a student, the company for a working professional. */
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
   ownerId: learners.ownerId,

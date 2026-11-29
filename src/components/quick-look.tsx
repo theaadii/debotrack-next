@@ -12,9 +12,11 @@ export type QuickLookData = {
   name: string;
   phone?: string | null;
   email?: string | null;
+  /** The learner's lead, when the list is of leads: adds an "Open lead" button. */
+  leadId?: number;
   college?: string | null;
-  branch?: string | null;
-  year?: string | null;
+  /** Branch · year for a student, designation · experience for a professional. */
+  detail?: string | null;
   city?: string | null;
   owner?: string | null;
   added?: string | null;
@@ -32,6 +34,7 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const root = useRef<HTMLSpanElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
   function show() {
@@ -55,8 +58,9 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-    const onScroll = () => setOpen(false);
+    // The card is portalled to <body>, so it isn't inside `root`: a press on its buttons must not close it before the click lands.
+    const onDown = (e: PointerEvent) => !root.current?.contains(e.target as Node) && !card.current?.contains(e.target as Node) && setOpen(false);
+    const onScroll = (e: Event) => !card.current?.contains(e.target as Node) && setOpen(false);
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     window.addEventListener("scroll", onScroll, true);
@@ -67,7 +71,7 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
     };
   }, [open]);
 
-  const place = [data.college, [data.branch, data.year].filter(Boolean).join(" · ")].filter(Boolean);
+  const place = [data.college, data.detail].filter(Boolean);
 
   return (
     <span
@@ -83,6 +87,7 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
 
       {open && createPortal(
         <div
+          ref={card}
           role="dialog"
           aria-label={`${data.name}, quick look`}
           style={{ top: pos.top, left: pos.left, width: "min(21rem, calc(100vw - 1rem))" }}
@@ -115,8 +120,9 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
           )}
 
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
-            <Link href={`/learners/${data.id}`} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90">Open profile</Link>
-            {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create lead</Link>}
+            {data.leadId && <Link href={`/leads/${data.leadId}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90">Open lead</Link>}
+            <Link href={`/learners/${data.id}`} onClick={() => setOpen(false)} className={data.leadId ? "inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint" : "inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90"}>Open profile</Link>
+            {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create lead</Link>}
             {data.added && <span className="w-full text-[11px] text-muted-foreground">Added {data.added}</span>}
           </div>
         </div>,

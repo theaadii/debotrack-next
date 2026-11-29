@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { FilterForm } from "./filter-form";
+import { formatDate } from "@/lib/utils";
 
 export type Chip = { label: string; href: string };
 
@@ -110,11 +111,13 @@ export function buildChips(basePath: string, sp: Record<string, string | string[
     if (!d.value) continue;
     const params = new URLSearchParams();
     for (const [k, v] of Object.entries(sp)) {
-      if (k === d.key || k === "page" || k === "saved" || k === "select") continue;
+      if (k === d.key || k === "page" || k === "saved" || k === "select" || k === "import") continue;
       if (typeof v === "string" && v) params.set(k, v);
     }
     const qs = params.toString();
-    chips.push({ label: `${d.label}: ${d.value}`, href: qs ? `${basePath}?${qs}` : basePath });
+    // A date filter is kept as yyyy-mm-dd in the URL but shown dd-mm-yyyy like every other date.
+    const shown = /^\d{4}-\d{2}-\d{2}$/.test(d.value) ? formatDate(d.value) : d.value;
+    chips.push({ label: `${d.label}: ${shown}`, href: qs ? `${basePath}?${qs}` : basePath });
   }
   return chips;
 }

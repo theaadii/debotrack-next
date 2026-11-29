@@ -10,25 +10,25 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { computeFinalFee } from "@/lib/fees";
 import type { FormState } from "@/lib/form-state";
-import { formatMoney } from "@/lib/utils";
+import { formatMoney, isReferral } from "@/lib/utils";
+import { CONTACT_HINT } from "@/components/learners/learner-fields";
 import type { Options } from "@/server/options";
 import { Blank } from "@/components/ui/blank";
 
 export type LeadFormValues = Partial<Record<
-  | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "branch" | "year" | "city" | "qualification"
-  | "source_id" | "type_id" | "owner_id" | "expected_close_date" | "program_id" | "batch_id"
+  | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "designation" | "experience_years" | "branch" | "year" | "city" | "qualification"
+  | "source_id" | "referred_by" | "owner_id" | "expected_close_date" | "program_id" | "batch_id"
   | "discount_type" | "discount_value" | "remarks",
   string
 >>;
-
-const YEARS = [1, 2, 3, 4, 5, 6];
-const ord = (n: number) => `${n}${n === 1 ? "st" : n === 2 ? "nd" : n === 3 ? "rd" : "th"} Year`;
 
 export function LeadForm({
   action,
   options,
   initial,
   canPickOwner,
+  meId,
+  currentOwner,
   submitLabel,
   cancelHref,
   linkedLearner,
@@ -38,6 +38,9 @@ export function LeadForm({
   options: Options;
   initial: LeadFormValues;
   canPickOwner: boolean;
+  meId: number;
+  /** The saved owner: kept as a choice even when they are no longer active, so saving never reassigns silently. */
+  currentOwner?: { id: number; name: string } | null;
   submitLabel: string;
   cancelHref: string;
   linkedLearner?: boolean;
@@ -53,6 +56,9 @@ export function LeadForm({
   const [batchId, setBatchId] = useState(v("batch_id"));
   const [discountType, setDiscountType] = useState(v("discount_type"));
   const [discountValue, setDiscountValue] = useState(v("discount_value"));
+  const [sourceId, setSourceId] = useState(v("source_id"));
+  const editing = learnerId !== undefined;
+  const referral = isReferral(options.sources.find((s) => String(s.id) === sourceId)?.name);
 
   const program = options.programs.find((p) => String(p.id) === programId);
   const batch = program?.batches.find((b) => String(b.id) === batchId);
@@ -79,30 +85,14 @@ export function LeadForm({
           <Field label="Student name" htmlFor="name" required error={err("name")} className="md:col-span-2">
             <Input id="name" name="name" defaultValue={v("name")} autoComplete="off" maxLength={120} aria-required aria-invalid={err("name") ? true : undefined} aria-describedby={err("name") ? "name-error" : undefined} />
           </Field>
-          <Field label="Phone" htmlFor="phone" required error={err("phone")} hint="Several numbers: separate with commas">
+          <Field label="Phone" htmlFor="phone" required error={err("phone")} hint={`${CONTACT_HINT} Several numbers: separate with commas.`}>
             <Input id="phone" name="phone" type="tel" inputMode="tel" defaultValue={v("phone")} autoComplete="off" maxLength={80} placeholder="98765 43210" aria-invalid={err("phone") ? true : undefined} aria-describedby={err("phone") ? "phone-error" : "phone-hint"} />
           </Field>
-          <Field label="Email" htmlFor="email" error={err("email")}>
-            <Input id="email" name="email" type="email" defaultValue={v("email")} autoComplete="off" maxLength={254} placeholder="name@example.com" aria-invalid={err("email") ? true : undefined} aria-describedby={err("email") ? "email-error" : undefined} />
+          <Field label="Email" htmlFor="email" required error={err("email")} hint={CONTACT_HINT}>
+            <Input id="email" name="email" type="email" defaultValue={v("email")} autoComplete="off" maxLength={254} placeholder="name@example.com" aria-invalid={err("email") ? true : undefined} aria-describedby={err("email") ? "email-error" : "email-hint"} />
           </Field>
           <MatchHint mode="enquiry" except={learnerId ?? (Number(initial.learner_id) || undefined)} />
-          <KindPlace kind={v("kind")} collegeId={v("college_id")} company={v("company")} colleges={options.colleges} />
-          <Field label="Degree / Course" htmlFor="qualification">
-            <Input id="qualification" name="qualification" defaultValue={v("qualification")} autoComplete="off" />
-          </Field>
-          <Field label="Year" htmlFor="year">
-            <Select key={echoKey(state, "year")} id="year" name="year" defaultValue={v("year")}>
-              <option value="">None</option>
-              {YEARS.map((y) => (
-                <option key={y} value={y}>
-                  {ord(y)}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Branch / Stream" htmlFor="branch">
-            <Input id="branch" name="branch" defaultValue={v("branch")} autoComplete="off" />
-          </Field>
+          <KindPlace d={initial} colleges={options.colleges} />
           <Field label="City" htmlFor="city">
             <Input id="city" name="city" defaultValue={v("city")} autoComplete="off" />
           </Field>
@@ -112,25 +102,25 @@ export function LeadForm({
       <Card>
         <CardTitle className="mb-3">Lead details</CardTitle>
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Lead source" htmlFor="source_id">
-            <Select key={echoKey(state, "source_id")} id="source_id" name="source_id" defaultValue={v("source_id")}>
+          <Field label="Lead source" htmlFor="source_id" error={err("source_id")}>
+            <Select id="source_id" name="source_id" value={sourceId} onChange={(e) => setSourceId(e.target.value)} aria-invalid={err("source_id") ? true : undefined}>
               <option value="">None</option>
               {options.sources.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
             </Select>
           </Field>
-          <Field label="Lead type" htmlFor="type_id">
-            <Select key={echoKey(state, "type_id")} id="type_id" name="type_id" defaultValue={v("type_id") || String(options.types[0]?.id ?? "")}>
-              {options.types.map((t) => (
-                <option key={t.id} value={t.id}>{t.name}</option>
-              ))}
-            </Select>
-          </Field>
+          {referral && (
+            <Field label="Referred by" htmlFor="referred_by" required error={err("referred_by")} hint="Who sent this learner to us.">
+              <Input id="referred_by" name="referred_by" defaultValue={v("referred_by")} autoComplete="off" maxLength={200} aria-required aria-invalid={err("referred_by") ? true : undefined} aria-describedby={err("referred_by") ? "referred_by-error" : "referred_by-hint"} />
+            </Field>
+          )}
           {canPickOwner && (
             <Field label="Counsellor" htmlFor="owner_id">
-              <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
-                <option value="">Me</option>
+              <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id") || (editing ? "" : String(meId))}>
+                {/* Editing a lead nobody looks after keeps it that way unless someone is chosen. */}
+                {editing && !initial.owner_id && <option value="">Unassigned</option>}
+                {currentOwner && !options.counsellors.some((u) => u.id === currentOwner.id) && <option value={currentOwner.id}>{currentOwner.name} (disabled)</option>}
                 {options.counsellors.map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>
                 ))}

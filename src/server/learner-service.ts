@@ -2,21 +2,38 @@ import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { colleges, learners } from "@/db/schema";
-import { keysFor } from "@/lib/phone";
+import { emailKey, keysFor, phoneKey } from "@/lib/phone";
 import { optional, parseId, str, tidy } from "@/lib/utils";
-import { LIMITS, tooLong } from "@/lib/validate";
+import { lengthErrors, LIMITS } from "@/lib/validate";
+import { parseYear } from "@/lib/year";
 
-type Place = { kind: "student" | "professional"; collegeId: number | null; company: string | null };
+/** The fields that depend on the learner's type. The other type's fields are always null (a database check enforces it). */
+export type Place = {
+  kind: "student" | "professional";
+  collegeId: number | null; branch: string | null; year: number | null; qualification: string | null;
+  company: string | null; designation: string | null; experienceYears: number | null;
+};
 
-/** Type, then where they study or work: students pick a college from the list, working professionals type a company. */
+const MAX_EXPERIENCE = 60;
+const NO_STUDY = { collegeId: null, branch: null, year: null, qualification: null } as const;
+const NO_WORK = { company: null, designation: null, experienceYears: null } as const;
+
+/**
+ * Type first, then its own fields: a student has a college (from the list), branch, year and degree / course;
+ * a working professional has a company, designation and years of experience.
+ */
 export async function readPlace(form: FormData, errors: Record<string, string>): Promise<Place> {
   if (str(form, "kind") === "professional") {
-    const company = optional(form, "company");
-    const long = tooLong(company, LIMITS.short, "The company");
-    if (long) errors.company = long;
-    return { kind: "professional", collegeId: null, company };
+    const company = optional(form, "company"), designation = optional(form, "designation");
+    const exp = optional(form, "experience_years");
+    const experienceYears = exp === null ? null : Number(exp);
+    if (experienceYears !== null && !(Number.isInteger(experienceYears) && experienceYears >= 0 && experienceYears <= MAX_EXPERIENCE)) errors.experience_years = `Enter whole years, from 0 to ${MAX_EXPERIENCE}.`;
+    Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], designation: [designation, LIMITS.short, "The designation"] }));
+    return { kind: "professional", ...NO_STUDY, company, designation, experienceYears: errors.experience_years ? null : experienceYears };
   }
-  return { kind: "student", collegeId: await readCollegeId(form, "college_id", errors), company: null };
+  const branch = optional(form, "branch"), qualification = optional(form, "qualification");
+  Object.assign(errors, lengthErrors({ branch: [branch, LIMITS.short, "The branch"], qualification: [qualification, LIMITS.short, "The degree / course"] }));
+  return { kind: "student", ...NO_WORK, collegeId: await readCollegeId(form, "college_id", errors), branch, year: parseYear(str(form, "year")), qualification };
 }
 
 /** A posted college id that is in the list; empty = null. Anything else adds a field error (no 500 on a bad id). */
@@ -37,12 +54,14 @@ export async function findCollegeByName(name: string | null | undefined): Promis
   return hit?.id ?? null;
 }
 
+/** A text[] literal for `&&` (overlap) checks; an empty list matches nothing. */
+const textArray = (keys: string[]) => (keys.length ? sql`ARRAY[${sql.join(keys.map((k) => sql`${k}`), sql`, `)}]::text[]` : sql`'{}'::text[]`);
+
 /** An existing learner with the same phone (last 10 digits) or email; undefined scope = everyone. */
 export async function findExistingLearner(phones: string[], emails: string[], scope?: SQL, exceptId?: number): Promise<number | null> {
   const { phoneKeys, emailKeys } = keysFor(phones, emails);
   if (phoneKeys.length === 0 && emailKeys.length === 0) return null;
 
-  const textArray = (keys: string[]) => sql`ARRAY[${sql.join(keys.map((k) => sql`${k}`), sql`, `)}]::text[]`;
   const parts: SQL[] = [];
   if (phoneKeys.length) parts.push(sql`${learners.phoneKeys} && ${textArray(phoneKeys)}`);
   if (emailKeys.length) parts.push(sql`${learners.emailKeys} && ${textArray(emailKeys)}`);
@@ -56,19 +75,32 @@ export async function findExistingLearner(phones: string[], emails: string[], sc
   return row?.id ?? null;
 }
 
-/** Fills College / Company / Year / Branch… on an existing learner only where they are still blank. College only for a student, company only for a professional. */
-export async function fillBlankDetails(
-  learnerId: number,
-  details: { collegeId?: number | null; company?: string | null; branch?: string | null; year?: number | null; city?: string | null; qualification?: string | null },
-) {
+/**
+ * Fills details on an existing learner only where they are still blank, and only the fields of the type they already
+ * are (a saved student never gets a company, a saved professional never gets a college). New phones / emails are added.
+ * Returns true when anything changed.
+ */
+export async function fillBlankDetails(learnerId: number, details: Partial<Omit<Place, "kind">> & { city?: string | null; phones?: string[]; emails?: string[] }): Promise<boolean> {
   const [cur] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
-  if (!cur) return;
+  if (!cur) return false;
   const patch: Partial<typeof learners.$inferInsert> = {};
-  if (cur.kind === "student" && !cur.collegeId && details.collegeId) patch.collegeId = details.collegeId;
-  if (cur.kind === "professional" && !cur.company && details.company) patch.company = details.company;
-  if (!cur.branch && details.branch) patch.branch = details.branch;
-  if (!cur.year && details.year) patch.year = details.year;
+  const fields = cur.kind === "student" ? (["collegeId", "branch", "year", "qualification"] as const) : (["company", "designation", "experienceYears"] as const);
+  for (const f of fields) if ((cur[f] === null || cur[f] === "") && details[f] != null && details[f] !== "") Object.assign(patch, { [f]: details[f] });
   if (!cur.city && details.city) patch.city = details.city;
-  if (!cur.qualification && details.qualification) patch.qualification = details.qualification;
-  if (Object.keys(patch).length) await db.update(learners).set({ ...patch, updatedAt: new Date() }).where(eq(learners.id, learnerId));
+  // Contacts are merged, never replaced: a row with the same phone but a new email adds the email. A phone or email
+  // another learner already has is left out, so one contact never belongs to two learners.
+  const { phoneKeys: wantP, emailKeys: wantE } = keysFor(details.phones ?? [], details.emails ?? []);
+  const others = wantP.length || wantE.length
+    ? await db.select({ p: learners.phoneKeys, e: learners.emailKeys }).from(learners).where(and(ne(learners.id, learnerId), sql`(${learners.phoneKeys} && ${textArray(wantP)} or ${learners.emailKeys} && ${textArray(wantE)})`))
+    : [];
+  const pk = new Set([...cur.phoneKeys, ...others.flatMap((o) => o.p)]), ek = new Set([...cur.emailKeys, ...others.flatMap((o) => o.e)]);
+  const newPhones = (details.phones ?? []).filter((p) => { const k = phoneKey(p); return !!k && !pk.has(k) && !!pk.add(k); });
+  const newEmails = (details.emails ?? []).filter((e) => { const k = emailKey(e); return !!k && !ek.has(k) && !!ek.add(k); });
+  if (newPhones.length || newEmails.length) {
+    const phones = [...cur.phones, ...newPhones].slice(0, 5), emails = [...cur.emails, ...newEmails].slice(0, 5);
+    Object.assign(patch, { phones, emails, ...keysFor(phones, emails) });
+  }
+  if (Object.keys(patch).length === 0) return false;
+  await db.update(learners).set({ ...patch, updatedAt: new Date() }).where(eq(learners.id, learnerId));
+  return true;
 }

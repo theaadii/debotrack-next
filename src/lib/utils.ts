@@ -21,18 +21,36 @@ export function istDate(days = 0): string {
   return new Date(Date.now() + days * 864e5).toLocaleDateString("en-CA", { timeZone: IST });
 }
 
-export function formatDate(value: Date | string | null | undefined): string {
-  if (!value) return "N/A";
+const dmy = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: IST });
+const hm = new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST });
+
+function toDate(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
   const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "N/A";
-  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: IST });
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
+/** Every date on screen and in exports reads dd-mm-yyyy (in IST), e.g. 29-11-2026. */
+export function formatDate(value: Date | string | null | undefined): string {
+  const d = toDate(value);
+  return d ? dmy.format(d).replaceAll("/", "-") : "N/A";
+}
+
+/** dd-mm-yyyy and the time, e.g. 29-11-2026, 7:43 pm. */
 export function formatDateTime(value: Date | string | null | undefined): string {
-  if (!value) return "N/A";
-  const d = typeof value === "string" ? new Date(value) : value;
-  if (Number.isNaN(d.getTime())) return "N/A";
-  return d.toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: IST });
+  const d = toDate(value);
+  return d ? `${formatDate(d)}, ${hm.format(d)}` : "N/A";
+}
+
+/** A typed or spreadsheet date, dd-mm-yyyy (also with / or .) or yyyy-mm-dd, as yyyy-mm-dd; null when it isn't a real date. */
+export function parseDay(s: string | null | undefined): string | null {
+  const t = (s ?? "").trim();
+  const dmyHit = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/.exec(t);
+  const iso = dmyHit ? null : /^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(t);
+  if (!dmyHit && !iso) return null;
+  const [dd, mm, yyyy] = dmyHit ? [+dmyHit[1]!, +dmyHit[2]!, +dmyHit[3]!] : [+iso![3]!, +iso![2]!, +iso![1]!];
+  const d = new Date(Date.UTC(yyyy, mm - 1, dd));
+  return d.getUTCDate() === dd && d.getUTCMonth() === mm - 1 ? d.toISOString().slice(0, 10) : null;
 }
 
 export function initials(name: string): string {
@@ -108,4 +126,15 @@ export function niceTitle(title: string | null | undefined): string {
   if (!title) return "";
   const m = /^(.+) - Enquiry$/.exec(title);
   return m ? `Lead for ${niceName(m[1])}` : title;
+}
+
+/** "Referral" (any case) is the lead source that asks who referred the learner. */
+export const isReferral = (sourceName: string | null | undefined) => sourceName?.trim().toLowerCase() === "referral";
+
+export const experienceLabel = (n: number | null | undefined) => (n === null || n === undefined ? null : `${n} year${n === 1 ? "" : "s"} of experience`);
+
+/** The line under a learner's college / company: branch and year for a student, designation and experience for a professional. */
+export function placeDetail(l: { kind: string; branch: string | null; year: number | null; designation: string | null; experienceYears: number | null }): string {
+  const parts = l.kind === "professional" ? [l.designation, experienceLabel(l.experienceYears)] : [l.branch, l.year ? yearLabel(l.year) : null];
+  return parts.filter(Boolean).join(" · ");
 }

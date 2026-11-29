@@ -28,17 +28,18 @@ export async function getDashboard(session: Session, days: number) {
 
   const ownAct = own ? sql`and (le.owner_id = ${uid} or a.user_id = ${uid})` : sql``;
   const followUps = await run(sql`
-    select a.id, a.type, a.title, a.starts_at, le.id as lead_id, p.name as learner
+    select a.id, coalesce(t.name, 'Follow-up') as type, a.title, a.starts_at, le.id as lead_id, p.name as learner
     from app.activities a
+    left join app.activity_types t on t.id = a.type_id
     left join app.leads le on le.id = a.lead_id
     left join app.learners p on p.id = coalesce(a.learner_id, le.learner_id)
-    where a.type in ('call','meeting','task') and a.done = false and a.starts_at is not null
+    where a.type = 'user' and a.done = false and a.starts_at is not null
       and (a.starts_at at time zone ${TZ})::date = ${today} ${ownAct}
     order by a.starts_at limit 8`);
 
   const [overdue] = await run(sql`
     select count(*) as c from app.activities a left join app.leads le on le.id = a.lead_id
-    where a.type in ('call','meeting','task') and a.done = false and a.starts_at is not null
+    where a.type = 'user' and a.done = false and a.starts_at is not null
       and a.starts_at < now() and (a.starts_at at time zone ${TZ})::date < ${today} ${ownAct}`);
 
   const stages = await run(sql`

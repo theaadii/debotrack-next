@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { formatDate } from "@/lib/utils";
 
 function subscribeToMinutes(onChange: () => void) {
   const id = setInterval(onChange, 60_000);
@@ -23,11 +24,11 @@ export function Clock() {
   }, []);
 
   // Same width before and after the time appears, so the greeting in the middle doesn't jump.
-  if (!now) return <span className="w-24 shrink-0 md:w-40" aria-hidden />;
+  if (!now) return <span className="w-24 shrink-0 md:w-48" aria-hidden />;
   return (
-    <time dateTime={now.toISOString()} className="flex w-24 shrink-0 items-center justify-end gap-2.5 whitespace-nowrap text-[13px] font-semibold tabular-nums md:w-40">
+    <time dateTime={now.toISOString()} className="flex w-24 shrink-0 items-center justify-end gap-2.5 whitespace-nowrap text-[13px] font-semibold tabular-nums md:w-48">
       <span className="hidden font-medium text-muted-foreground md:inline">
-        {now.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}
+        {now.toLocaleDateString("en-GB", { weekday: "short" })}, {formatDate(now)}
       </span>
       <span>{now.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}</span>
     </time>

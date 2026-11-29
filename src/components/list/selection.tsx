@@ -6,6 +6,7 @@ import { CheckSquare, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { confirmDialog } from "@/components/ui/confirm";
 import type { BulkResult } from "@/lib/list-params";
 
 type Selection = {
@@ -180,8 +181,8 @@ export function BulkBar({
           type="button"
           variant="danger"
           disabled={n === 0 || pending}
-          onClick={() => {
-            if (!window.confirm(`Delete ${label}? ${deleteWarning ? `${deleteWarning} ` : ""}This cannot be undone.`)) return;
+          onClick={async () => {
+            if (!(await confirmDialog({ title: `Delete ${label}?`, message: `${deleteWarning ? `${deleteWarning} ` : ""}This cannot be undone.`, confirmLabel: "Delete", danger: true }))) return;
             start(async () => {
               done(await onDelete(ids), "delete");
             });

@@ -33,7 +33,7 @@ export default async function NoticePage() {
             <form action={clearNoticeAction}><Button type="submit" variant="secondary">Cancel the notice</Button></form>
           </div>
         ) : (
-          <form action={announceNoticeAction} className="space-y-4">
+          <form action={announceNoticeAction} className="space-y-4" noValidate>
             <CardTitle>Send a notice</CardTitle>
             <Field label="Server goes off in (minutes)" htmlFor="minutes"><Input id="minutes" name="minutes" type="number" min={1} max={240} defaultValue={10} className="max-w-36" required /></Field>
             <Field label="Note for counsellors (optional)" htmlFor="message"><Input id="message" name="message" maxLength={300} placeholder="e.g. Back at 9 am tomorrow" /></Field>

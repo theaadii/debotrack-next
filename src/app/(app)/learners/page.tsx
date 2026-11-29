@@ -14,9 +14,12 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { LearnersTabs } from "@/components/learners-tabs";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
 import { Flash } from "@/components/flash";
-import { formatDate, yearLabel, niceName } from "@/lib/utils";
+import { formatDate, yearLabel, niceName, placeDetail } from "@/lib/utils";
 import { bulkDeleteLearnersAction, bulkEditLearnersAction } from "./actions";
 import { QuickLook } from "@/components/quick-look";
+import { Sheet } from "@/components/ui/sheet";
+import { ImportForm } from "@/components/import/import-form";
+import { importAction } from "@/app/import-actions";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
 
@@ -33,14 +36,15 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
   const manage = session.can("learners.manage");
 
   const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
+  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && k !== "import" && typeof v === "string" && v) query.set(k, v);
 
   const chips = buildChips("/learners", sp, [
     { key: "q", label: "Search", value: filters.q },
     { key: "college", label: "College", value: options.colleges.find((c) => c.id === filters.collegeId)?.name },
     { key: "year", label: "Year", value: filters.year ? yearLabel(filters.year) : undefined },
     { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
-    { key: "status", label: "Status", value: filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
+    { key: "stage", label: "Lead status", value: options.stages.find((x) => x.id === filters.stageId)?.name },
+    { key: "status", label: "Enrolment", value: filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
     { key: "from", label: "Added from", value: filters.from },
     { key: "to", label: "Added to", value: filters.to },
   ]);
@@ -55,7 +59,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     // Only students have a college (working professionals have a company), so it is off when any ticked learner is a professional.
     { name: "college_id", label: "School / College", kind: "select", noneLabel: "None", options: options.colleges.map((c) => ({ value: String(c.id), label: c.name })),
       onlyWhen: { field: "kind", equals: "student", reason: "Some ticked learners are working professionals, who have a company instead of a college." } },
-    { name: "year", label: "Year", kind: "select", noneLabel: "None", options: [1, 2, 3, 4, 5, 6].map((y) => ({ value: String(y), label: yearLabel(y) })) },
+    { name: "year", label: "Year (students)", kind: "select", noneLabel: "None", onlyWhen: { field: "kind", equals: "student", reason: "Only students have a year of study; untick the working professionals to set it." }, options: [1, 2, 3, 4, 5, 6].map((y) => ({ value: String(y), label: yearLabel(y) })) },
     { name: "city", label: "City", kind: "text" },
   ];
 
@@ -80,7 +84,12 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               />
             }
           >
-            {session.can("leads.import") && <ButtonLink href="/learners/import" variant="secondary">Import</ButtonLink>}
+            {session.can("leads.import") && (
+              <Sheet label="Import" title="Import learners" openParam="import" initialOpen={sp.import === "1"}>
+                <p className="mb-4 text-sm text-muted-foreground">Adds learners only, with no lead yet. A learner already saved is matched by phone or email: blank details are filled in and new phones or emails added.</p>
+                <ImportForm action={importAction} mode="learners" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} />
+              </Sheet>
+            )}
             <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
             {manage && <ButtonLink href="/learners/new"><Plus size={16} aria-hidden /> Add learner</ButtonLink>}
           </WhenSelecting>
@@ -108,6 +117,12 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               {[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
             </Select>
           </FilterField>
+          <FilterField label="Lead status">
+            <Select name="stage" defaultValue={sp.stage as string} className="w-full">
+              <option value="">Any status</option>
+              {options.stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+            </Select>
+          </FilterField>
           <FilterField label="Enrolment">
             <Select name="status" defaultValue={sp.status as string} className="w-full">
               <option value="">Enrolled or not</option>
@@ -131,13 +146,13 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <EmptyState
             title={chips.length ? "No learners match these filters" : "No learners yet"}
             hint={chips.length ? "Try removing a filter." : "Import your collected students from a spreadsheet, or add one by hand."}
-            action={!chips.length && session.can("leads.import") ? <ButtonLink href="/learners/import">Import learners</ButtonLink> : undefined}
+            action={!chips.length && session.can("leads.import") ? <ButtonLink href="/learners?import=1">Import learners</ButtonLink> : undefined}
           />
         ) : (
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
-                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College · Branch</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
+                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -146,8 +161,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                     <Td>
                       <QuickLook
                         data={{
-                          id: r.id, name: r.name, phone: r.phones[0], email: r.emails[0], college: r.college, branch: r.branch,
-                          year: r.year ? yearLabel(r.year) : null, city: r.city, owner: r.owner, added: formatDate(r.createdAt),
+                          id: r.id, name: r.name, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner, added: formatDate(r.createdAt),
                           badge: <EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} />,
                           stats: [{ label: "Leads", value: String(r.enquiries) }, { label: "Enrolled", value: String(r.enrolled) }, { label: "Open", value: String(r.openEnquiries) }],
                           canCreateEnquiry: session.can("leads.create"),
@@ -160,10 +174,10 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                       </QuickLook>
                     </Td>
                     <Td>
-                      {r.college || r.branch ? (
+                      {r.college || placeDetail(r) ? (
                         <>
                           <p className="max-w-60 truncate">{r.college ?? <Blank />}</p>
-                          <p className="max-w-60 truncate text-xs text-muted-foreground">{[r.branch, r.year ? yearLabel(r.year) : null].filter(Boolean).join(" · ")}</p>
+                          <p className="max-w-60 truncate text-xs text-muted-foreground">{placeDetail(r)}</p>
                         </>
                       ) : <Blank />}
                     </Td>

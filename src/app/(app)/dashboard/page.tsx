@@ -154,7 +154,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{f.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {f.learner ? niceName(f.learner) : "Unknown"} · <span className="capitalize">{f.type}</span>
+                        {f.learner ? niceName(f.learner) : "Unknown"} · <span>{f.type}</span>
                       </p>
                     </div>
                     <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

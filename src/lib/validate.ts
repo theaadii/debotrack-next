@@ -57,7 +57,7 @@ export function dateProblem(raw: string, { allowPast = true }: { allowPast?: boo
 }
 
 /** The checks every learner form shares (enquiry form, learner form). */
-export function learnerErrors(l: { name: string; phones: string[]; emails: string[]; branch: string | null; city: string | null; qualification: string | null }): Record<string, string> {
+export function learnerErrors(l: { name: string; phones: string[]; emails: string[]; city: string | null }): Record<string, string> {
   const errors: Record<string, string> = {};
   if (!l.name) errors.name = "Enter the learner's name.";
   else if (l.name.length > LIMITS.name) errors.name = `The name can be at most ${LIMITS.name} characters.`;
@@ -69,9 +69,7 @@ export function learnerErrors(l: { name: string; phones: string[]; emails: strin
   Object.assign(
     errors,
     lengthErrors({
-      branch: [l.branch, LIMITS.short, "The branch"],
       city: [l.city, LIMITS.short, "The city"],
-      qualification: [l.qualification, LIMITS.short, "The degree / course"],
     }),
   );
   return errors;

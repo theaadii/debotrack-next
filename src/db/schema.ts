@@ -88,7 +88,12 @@ export const pipelineStages = app.table("pipeline_stages", {
 });
 
 export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique() });
-export const leadTypes = app.table("lead_types", { id: id(), name: text("name").notNull().unique() });
+/** What a counsellor can log on a lead (Note, Call…); editable in Settings. `hasDate`: it is planned for a date and time. */
+export const activityTypes = app.table("activity_types", {
+  id: id(),
+  name: text("name").notNull().unique(),
+  hasDate: boolean("has_date").notNull().default(false),
+});
 
 export const programs = app.table("programs", {
   id: id(),
@@ -140,8 +145,11 @@ export const learners = app.table(
     emailKeys: text("email_keys").array().notNull().default(sql`'{}'::text[]`),
     /** Students only: a college from the list. */
     collegeId: integer("college_id").references(() => colleges.id, { onDelete: "set null" }),
-    /** Working professionals only: where they work, as typed. */
+    /** Working professionals only: where they work, as typed, their job title and years of experience. */
     company: text("company"),
+    designation: text("designation"),
+    experienceYears: smallint("experience_years"),
+    /** Students only: branch / stream, year of study and degree / course. */
     branch: text("branch"),
     year: smallint("year"),
     qualification: text("qualification"),
@@ -155,8 +163,11 @@ export const learners = app.table(
     index("learners_college_idx").on(t.collegeId),
     index("learners_owner_idx").on(t.ownerId),
     index("learners_name_idx").on(sql`lower(${t.name})`),
-    // A student has (at most) a college, a working professional (at most) a company — never both.
-    check("learners_place_by_kind", sql`(${t.kind} = 'student' and ${t.company} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null)`),
+    // A student's fields and a working professional's fields never mix.
+    check(
+      "learners_place_by_kind",
+      sql`(${t.kind} = 'student' and ${t.company} is null and ${t.designation} is null and ${t.experienceYears} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null and ${t.branch} is null and ${t.year} is null and ${t.qualification} is null)`,
+    ),
   ],
 );
 
@@ -185,7 +196,6 @@ export const leads = app.table(
     learnerId: integer("learner_id").notNull().references(() => learners.id, { onDelete: "cascade" }),
     stageId: integer("stage_id").notNull().references(() => pipelineStages.id),
     sourceId: integer("source_id").references(() => leadSources.id, { onDelete: "set null" }),
-    typeId: integer("type_id").references(() => leadTypes.id, { onDelete: "set null" }),
     programId: integer("program_id").references(() => programs.id, { onDelete: "set null" }),
     batchId: integer("batch_id").references(() => batches.id, { onDelete: "set null" }),
     title: text("title").notNull(),
@@ -198,6 +208,8 @@ export const leads = app.table(
     expectedCloseDate: date("expected_close_date"),
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     remarks: text("remarks"),
+    /** Who referred the learner, when the source is "Referral". */
+    referredBy: text("referred_by"),
     lostReason: text("lost_reason"),
     closedAt: timestamp("closed_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -218,7 +230,9 @@ export const activities = app.table(
     leadId: integer("lead_id").references(() => leads.id, { onDelete: "cascade" }),
     learnerId: integer("learner_id").references(() => learners.id, { onDelete: "cascade" }),
     userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
-    type: text("type", { enum: ["note", "call", "meeting", "task", "email", "system"] }).notNull(),
+    /** "system": written by the app (status changed, imported…); "user": logged by a person, of kind `typeId`. */
+    type: text("type", { enum: ["user", "system"] }).notNull(),
+    typeId: integer("type_id").references(() => activityTypes.id, { onDelete: "set null" }),
     title: text("title").notNull(),
     comment: text("comment"),
     startsAt: timestamp("starts_at", { withTimezone: true }),

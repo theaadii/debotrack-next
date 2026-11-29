@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, type RefObject } from "react";
+import { useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { confirmLeave } from "@/components/ui/confirm";
 import type { FormState } from "@/lib/form-state";
 
 /**
@@ -19,10 +21,11 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
     const form = ref.current;
     if (!form) return;
     if (!window.matchMedia("(pointer: coarse)").matches && !state.values) {
-      form.querySelector<HTMLElement>("input:not([type=hidden]):not([readonly]):not([disabled]), select:not([disabled]), textarea")?.focus({ preventScroll: true });
+      form.querySelector<HTMLElement>("input:not([type=hidden]):not([readonly]):not([disabled]), button[aria-haspopup=listbox]:not([disabled]), textarea")?.focus({ preventScroll: true });
     }
     const markDirty = () => {
       dirty.current = true;
+      form.dataset.dirty = "";
     };
     const warn = (e: BeforeUnloadEvent) => {
       if (dirty.current && !submitted.current) e.preventDefault();
@@ -47,14 +50,17 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
   }, []);
 
   useEffect(() => {
-    if (pending) submitted.current = true;
-  }, [pending]);
+    if (!pending) return;
+    submitted.current = true;
+    delete ref.current?.dataset.dirty;
+  }, [pending, ref]);
 
   // A save that came back with errors: the person is still editing.
   useEffect(() => {
     if (!state.error && !state.fieldErrors) return;
     submitted.current = false;
     const form = ref.current;
+    if (form && dirty.current) form.dataset.dirty = "";
     const first = form?.querySelector<HTMLElement>("[aria-invalid=true]");
     if (first) {
       first.scrollIntoView({ block: "center", behavior: "smooth" });
@@ -100,6 +106,7 @@ export function ErrorSummary({ state }: { state: FormState }) {
 /** Save / Cancel kept in view at the bottom, above the footer, so a long form never needs a scroll to submit. */
 export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty, inCard }: { pending: boolean; submitLabel: string; cancelHref?: string; danger?: boolean; dirty?: RefObject<boolean>; inCard?: boolean }) {
   // Inside a card it spans the card edge to edge (matching its padding and background); on a page, the page's.
+  const router = useRouter();
   const edge = inCard ? "-mx-4 -mb-4 rounded-b-2xl bg-card px-4 md:-mx-5 md:-mb-5 md:px-5" : "-mx-3 bg-background px-3 md:-mx-5 md:px-5";
   return (
     <div className={`sticky bottom-[var(--footer-h)] z-10 mt-2 flex flex-wrap items-center gap-3 border-t border-border py-3 ${edge}`}>
@@ -110,8 +117,10 @@ export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty, inC
         <ButtonLink
           href={cancelHref}
           variant="secondary"
-          onClick={(e: React.MouseEvent) => {
-            if (dirty?.current && !window.confirm("Leave without saving? What you typed will be lost.")) e.preventDefault();
+          onClick={async (e: React.MouseEvent) => {
+            if (!dirty?.current) return;
+            e.preventDefault();
+            if (await confirmLeave()) router.push(cancelHref);
           }}
         >
           Cancel
