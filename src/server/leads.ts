@@ -106,7 +106,7 @@ export const leadRowSelect = {
   qualification: learners.qualification,
   collegeId: learners.collegeId,
   company: learners.company,
-  designation: learners.designation,
+  workDesignation: learners.workDesignation,
   experienceYears: learners.experienceYears,
   kind: learners.kind,
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,

@@ -6,7 +6,7 @@ import { activities, activityTypes, leads, learners, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { Badge, Card } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/page";
-import { formatDateTime, niceName } from "@/lib/utils";
+import { formatDate, niceName } from "@/lib/utils";
 import { TZ } from "@/server/scope";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
@@ -80,7 +80,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                 </div>
                 <div className="flex items-center gap-2">
                   {a.kind && <Badge tone="neutral">{a.kind}</Badge>}
-                  <span className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.startsAt)}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{formatDate(a.startsAt)}</span>
                   {canMark && a.leadId && (
                     <form action={toggleActivityAction.bind(null, a.id, a.leadId)}>
                       <Button type="submit" size="sm" variant={a.done ? "ghost" : "secondary"} title={a.done ? "Move it back to open" : undefined}>

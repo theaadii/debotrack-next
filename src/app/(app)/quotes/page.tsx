@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/auth";
 import { listQuotes, QUOTE_SORTS, quoteNumber } from "@/server/quotes";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { Blank } from "@/components/ui/blank";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
@@ -17,6 +17,7 @@ import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 export const metadata: Metadata = { title: "Quotes" };
 const PAGE_SIZE = 25;
@@ -89,8 +90,8 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
               </Select>
             </FilterField>
           )}
-          <FilterField label="Created from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
-          <FilterField label="Created to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
+          <FilterField label="Created from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
+          <FilterField label="Created to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
         </FilterBar>
         {rows.length === 0 ? (
           <EmptyState

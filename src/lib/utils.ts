@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { GRADUATE } from "./year";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -64,6 +65,7 @@ export function initials(name: string): string {
 
 export function yearLabel(year: number | null | undefined): string {
   if (!year) return "N/A";
+  if (year === GRADUATE) return "Graduate";
   const suffix = year === 1 ? "st" : year === 2 ? "nd" : year === 3 ? "rd" : "th";
   return `${year}${suffix} Year`;
 }
@@ -158,9 +160,9 @@ export const experienceRange = (years: number) => [...EXPERIENCE_RANGES].reverse
 export const experienceLabel = (n: number | null | undefined) =>
   n === null || n === undefined ? null : `${[...EXPERIENCE_RANGES].reverse().find((r) => n >= r.value)!.label} of experience`;
 
-/** The line under a learner's college / company: branch and year for a student, designation and experience for a professional. */
-export function placeDetail(l: { kind: string; branch: string | null; year: number | null; designation: string | null; experienceYears: number | null }): string {
-  const parts = l.kind === "professional" ? [l.designation, experienceLabel(l.experienceYears)] : [l.branch, l.year ? yearLabel(l.year) : null];
+/** The line under a learner's college / company: branch and year for a student, work designation and experience for a professional. */
+export function placeDetail(l: { kind: string; branch: string | null; year: number | null; workDesignation: string | null; experienceYears: number | null }): string {
+  const parts = l.kind === "professional" ? [l.workDesignation, experienceLabel(l.experienceYears)] : [l.branch, l.year ? yearLabel(l.year) : null];
   return parts.filter(Boolean).join(" · ");
 }
 

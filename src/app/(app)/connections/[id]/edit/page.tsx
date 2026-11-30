@@ -28,7 +28,7 @@ export default async function EditConnectionPage({ params }: PageProps<"/connect
       <PageHeader title={`Edit · ${row.c.name}`} crumbs={[{ label: "Connections", href: "/connections" }, { label: row.c.name }]} />
       <Card className="max-w-3xl">
         <ActionForm action={saveConnectionAction.bind(null, id)} submitLabel="Save changes" cancelHref="/connections">
-          <ConnectionFields colleges={options.colleges} d={row.c} />
+          <ConnectionFields colleges={options.colleges} designations={options.designations} branches={options.branches} d={row.c} />
         </ActionForm>
       </Card>
     </>

@@ -12,27 +12,27 @@ import { fromList } from "@/lib/education";
 export type Place = {
   kind: "student" | "professional";
   collegeId: number | null; branch: string | null; year: number | null; qualification: string | null;
-  company: string | null; designation: string | null; experienceYears: number | null;
+  company: string | null; workDesignation: string | null; experienceYears: number | null;
 };
 
 const NO_STUDY = { collegeId: null, branch: null, year: null, qualification: null } as const;
-const NO_WORK = { company: null, designation: null, experienceYears: null } as const;
+const NO_WORK = { company: null, workDesignation: null, experienceYears: null } as const;
 
 /** A full Place for `kind`: the other type's fields are always null (the learners_place_by_kind CHECK). */
 export function placeFor(kind: "student", f: Partial<Pick<Place, "collegeId" | "branch" | "year" | "qualification">>): Place;
-export function placeFor(kind: "professional", f: Partial<Pick<Place, "company" | "designation" | "experienceYears">>): Place;
+export function placeFor(kind: "professional", f: Partial<Pick<Place, "company" | "workDesignation" | "experienceYears">>): Place;
 export function placeFor(kind: Place["kind"], f: Record<string, never>): Place;
 export function placeFor(kind: Place["kind"], f: Partial<Place>): Place {
   return kind === "professional"
-    ? { kind, ...NO_STUDY, company: f.company ?? null, designation: f.designation ?? null, experienceYears: f.experienceYears ?? null }
+    ? { kind, ...NO_STUDY, company: f.company ?? null, workDesignation: f.workDesignation ?? null, experienceYears: f.experienceYears ?? null }
     : { kind, ...NO_WORK, collegeId: f.collegeId ?? null, branch: f.branch ?? null, year: f.year ?? null, qualification: f.qualification ?? null };
 }
 
 /** The Degree / Course and Branch / Stream lists (Settings → Degrees & branches), in their saved order. */
 export async function educationLists() {
   const [d, b] = await Promise.all([
-    db.select({ name: degrees.name }).from(degrees).orderBy(asc(degrees.id)),
-    db.select({ name: branches.name }).from(branches).orderBy(asc(branches.id)),
+    db.select({ name: degrees.name }).from(degrees).orderBy(asc(degrees.sortOrder), asc(degrees.id)),
+    db.select({ name: branches.name }).from(branches).orderBy(asc(branches.sortOrder), asc(branches.id)),
   ]);
   return { degrees: d.map((x) => x.name), branches: b.map((x) => x.name) };
 }
@@ -45,16 +45,16 @@ export async function ownerAllowed(id: number | null, current?: number | null): 
 
 /**
  * Type first, then its own fields: a student has a college (from the list), branch, year and degree / course;
- * a working professional has a company, designation and years of experience.
+ * a working professional has a company, work designation (job title) and years of experience.
  */
 export async function readPlace(form: FormData, errors: Record<string, string>): Promise<Place> {
   if (str(form, "kind") === "professional") {
-    const company = optional(form, "company"), designation = optional(form, "designation");
+    const company = optional(form, "company"), workDesignation = optional(form, "work_designation");
     const exp = optional(form, "experience_years");
     const experienceYears = exp === null ? null : Number(exp);
     if (experienceYears !== null && !EXPERIENCE_RANGES.some((r) => r.value === experienceYears)) errors.experience_years = "Choose a range from the list.";
-    Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], designation: [designation, LIMITS.short, "The designation"] }));
-    return placeFor("professional", { company, designation, experienceYears: errors.experience_years ? null : experienceYears });
+    Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], work_designation: [workDesignation, LIMITS.short, "The work designation"] }));
+    return placeFor("professional", { company, workDesignation, experienceYears: errors.experience_years ? null : experienceYears });
   }
   const lists = await educationLists();
   const branch = fromList(lists.branches, optional(form, "branch")), qualification = fromList(lists.degrees, optional(form, "qualification"));
@@ -110,7 +110,7 @@ export async function fillBlankDetails(learnerId: number, details: Partial<Omit<
   const [cur] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
   if (!cur) return false;
   const patch: Partial<typeof learners.$inferInsert> = {};
-  const fields = cur.kind === "student" ? (["collegeId", "branch", "year", "qualification"] as const) : (["company", "designation", "experienceYears"] as const);
+  const fields = cur.kind === "student" ? (["collegeId", "branch", "year", "qualification"] as const) : (["company", "workDesignation", "experienceYears"] as const);
   for (const f of fields) if ((cur[f] === null || cur[f] === "") && details[f] != null && details[f] !== "") Object.assign(patch, { [f]: details[f] });
   if (!cur.city && details.city) patch.city = details.city;
   // Contacts are merged, never replaced: a row with the same phone but a new email adds the email. A phone or email

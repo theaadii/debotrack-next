@@ -133,8 +133,15 @@ export const colleges = app.table(
 );
 
 /** The Degree / Course and Branch / Stream choices for students, edited under Settings. Learners keep the text itself. */
-export const degrees = app.table("degrees", { id: id(), name: text("name").notNull() }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]);
-export const branches = app.table("branches", { id: id(), name: text("name").notNull() }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]);
+export const degrees = app.table("degrees", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]);
+export const branches = app.table("branches", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]);
+
+/** A connection's role at an institution (HOD, Principal, TPO…), edited under Settings. `hasBranch`: the role belongs to one branch (HOD, Faculty). */
+export const designations = app.table(
+  "designations",
+  { id: id(), name: text("name").notNull(), hasBranch: boolean("has_branch").notNull().default(false), sortOrder: integer("sort_order").notNull().default(0) },
+  (t) => [uniqueIndex("designations_name_key").on(sql`lower(${t.name})`)],
+);
 
 /** Students and working professionals (what the old CRM called "persons"). */
 export const learners = app.table(
@@ -151,6 +158,8 @@ export const learners = app.table(
     collegeId: integer("college_id").references(() => colleges.id, { onDelete: "set null" }),
     /** Working professionals only: where they work, as typed, their job title and years of experience. */
     company: text("company"),
+    workDesignation: text("work_designation"),
+    /** Legacy: the job title before work_designation; no longer written. Dropped by a later migration. */
     designation: text("designation"),
     experienceYears: smallint("experience_years"),
     /** Students only: branch / stream, year of study and degree / course. */
@@ -170,7 +179,7 @@ export const learners = app.table(
     // A student's fields and a working professional's fields never mix.
     check(
       "learners_place_by_kind",
-      sql`(${t.kind} = 'student' and ${t.company} is null and ${t.designation} is null and ${t.experienceYears} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null and ${t.branch} is null and ${t.year} is null and ${t.qualification} is null)`,
+      sql`(${t.kind} = 'student' and ${t.company} is null and ${t.designation} is null and ${t.workDesignation} is null and ${t.experienceYears} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null and ${t.branch} is null and ${t.year} is null and ${t.qualification} is null)`,
     ),
   ],
 );
@@ -182,6 +191,8 @@ export const connections = app.table(
     id: id(),
     name: text("name").notNull(),
     designation: text("designation"),
+    /** Set only when the designation has a branch (HOD, Faculty…). */
+    branch: text("branch"),
     phone: text("phone"),
     email: text("email"),
     collegeId: integer("college_id").references(() => colleges.id, { onDelete: "set null" }),

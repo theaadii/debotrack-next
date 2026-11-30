@@ -30,7 +30,7 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
       initial = {
         learner_id: String(l.l.id), name: l.l.name, phone: l.l.phones.join(", "), email: l.l.emails.join(", "),
         kind: l.l.kind, college_id: l.l.collegeId ? String(l.l.collegeId) : "", company: l.l.company ?? "",
-        designation: l.l.designation ?? "", experience_years: l.l.experienceYears === null ? "" : String(l.l.experienceYears),
+        work_designation: l.l.workDesignation ?? "", experience_years: l.l.experienceYears === null ? "" : String(l.l.experienceYears),
         branch: l.l.branch ?? "", year: l.l.year ? String(l.l.year) : "", city: l.l.city ?? "", qualification: l.l.qualification ?? "",
       };
     }

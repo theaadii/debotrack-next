@@ -9,11 +9,11 @@ import { listOptions } from "@/lib/education";
 const KINDS = [{ value: "student", label: "Student" }, { value: "professional", label: "Working professional" }];
 const YEARS = STUDY_YEARS.map((y) => ({ value: y, label: yearLabel(y) }));
 
-export type KindPlaceValues = Partial<Record<"kind" | "college_id" | "branch" | "year" | "qualification" | "company" | "designation" | "experience_years", string | number | null>>;
+export type KindPlaceValues = Partial<Record<"kind" | "college_id" | "branch" | "year" | "qualification" | "company" | "work_designation" | "experience_years", string | number | null>>;
 
 /**
  * Type first, then that type's own fields: a student picks a college from the list and gives degree / course,
- * year and branch; a working professional types a company, designation and years of experience.
+ * year and branch; a working professional types a company, work designation (job title) and years of experience.
  * The other type's fields aren't sent, and the server saves them as empty.
  */
 export function KindPlace({ d, colleges, degrees, branches }: { d: KindPlaceValues; colleges: { id: number; name: string }[]; degrees: string[]; branches: string[] }) {
@@ -38,7 +38,7 @@ export function KindPlace({ d, colleges, degrees, branches }: { d: KindPlaceValu
       ) : (
         <>
           <TextField name="company" label="Company" defaultValue={d.company} />
-          <TextField name="designation" label="Designation" defaultValue={d.designation} />
+          <TextField name="work_designation" label="Work designation" defaultValue={d.work_designation} hint="Their job title, e.g. QA Engineer" />
           <SelectField name="experience_years" label="Years of experience" searchable={false} options={EXPERIENCE_RANGES.map((r) => ({ value: r.value, label: r.label }))} defaultValue={d.experience_years} />
         </>
       )}

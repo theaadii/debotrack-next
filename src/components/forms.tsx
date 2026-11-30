@@ -3,6 +3,7 @@
 import { createContext, useActionState, useContext, useRef } from "react";
 import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { DateInput } from "@/components/ui/date-input";
 import type { FormState } from "@/lib/form-state";
 
 const Ctx = createContext<FormState>({});
@@ -91,6 +92,16 @@ export function SelectField({
           </option>
         ))}
       </Select>
+    </Field>
+  );
+}
+
+/** A date picked from the calendar; posts yyyy-mm-dd, shows dd-mm-yyyy. */
+export function DateField({ name, label, required, hint, className, defaultValue }: Common) {
+  const { value, error, key } = useField(name, defaultValue);
+  return (
+    <Field label={label} htmlFor={name} required={required} hint={hint} error={error} className={className}>
+      <DateInput key={key} id={name} name={name} defaultValue={value} aria-invalid={error ? true : undefined} aria-describedby={describedBy(name, error, hint)} />
     </Field>
   );
 }

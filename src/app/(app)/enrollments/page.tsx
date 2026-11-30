@@ -5,7 +5,7 @@ import { getOptions } from "@/server/options";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { Eye } from "lucide-react";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
@@ -13,6 +13,7 @@ import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { formatDate, formatMoney, niceName, placeDetail } from "@/lib/utils";
+import { DateInput } from "@/components/ui/date-input";
 
 export const metadata: Metadata = { title: "Enrolments" };
 const PAGE_SIZE = 25;
@@ -78,8 +79,8 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
               </Select>
             </FilterField>
           )}
-          <FilterField label="Enrolled from"><Input name="from" type="date" defaultValue={filters.enrolledFrom} className="w-full" /></FilterField>
-          <FilterField label="Enrolled to"><Input name="to" type="date" defaultValue={filters.enrolledTo} className="w-full" /></FilterField>
+          <FilterField label="Enrolled from"><DateInput name="from" defaultValue={filters.enrolledFrom ?? ""} /></FilterField>
+          <FilterField label="Enrolled to"><DateInput name="to" defaultValue={filters.enrolledTo ?? ""} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

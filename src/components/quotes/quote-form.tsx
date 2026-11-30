@@ -12,6 +12,7 @@ import type { FormState } from "@/lib/form-state";
 import { calcLine, calcQuote, quoteItem, type DiscountKind, type QuoteItemValues } from "@/lib/quote-calc";
 import { formatMoney, istDate } from "@/lib/utils";
 import type { Options } from "@/server/options";
+import { DateInput } from "@/components/ui/date-input";
 
 export type { QuoteItemValues };
 
@@ -111,7 +112,7 @@ export function QuoteForm({
                 <Input id="subject" name="subject" defaultValue={v("subject")} maxLength={200} aria-required aria-invalid={err("subject") ? true : undefined} aria-describedby={err("subject") ? "subject-error" : undefined} placeholder="e.g. Full stack program, January batch" />
               </Field>
               <Field label="Valid until" htmlFor="expired_at" error={err("expired_at")}>
-                <Input id="expired_at" name="expired_at" type="date" defaultValue={v("expired_at") || (defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
+                <DateInput key={echoKey(state, "expired_at")} id="expired_at" name="expired_at" defaultValue={v("expired_at") || (defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
               </Field>
               {canPickOwner && (
                 <Field label="Counsellor" htmlFor="owner_id">

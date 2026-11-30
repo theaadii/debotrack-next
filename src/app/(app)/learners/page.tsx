@@ -7,7 +7,7 @@ import { getOptions } from "@/server/options";
 import { learnerFiltersFrom, listLearners } from "@/server/learners";
 import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Select, Input } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { num } from "@/lib/list-params";
 import { STUDY_YEARS } from "@/lib/year";
@@ -23,6 +23,7 @@ import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
+import { DateInput } from "@/components/ui/date-input";
 
 export const metadata: Metadata = { title: "Learners" };
 const PAGE_SIZE = 25;
@@ -139,8 +140,8 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               </Select>
             </FilterField>
           )}
-          <FilterField label="Added from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
-          <FilterField label="Added to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
+          <FilterField label="Added from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
+          <FilterField label="Added to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

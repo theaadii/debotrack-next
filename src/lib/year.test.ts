@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseYear } from "./year";
+import { GRADUATE, parseYear, STUDY_YEARS } from "./year";
+import { yearLabel } from "./utils";
 
 describe("parseYear", () => {
   it("reads every common way of writing the same year", () => {
@@ -10,5 +11,20 @@ describe("parseYear", () => {
   });
   it("gives null for anything else", () => {
     for (const v of ["", "  ", "abc", "7", "0", null, undefined]) expect(parseYear(v as string), String(v)).toBeNull();
+  });
+});
+
+describe("Graduate", () => {
+  it("reads the ways a sheet says someone finished", () => {
+    for (const s of ["Graduate", "graduated", "Pass out", "Passed out", "Alumni"]) expect(parseYear(s)).toBe(GRADUATE);
+  });
+  it("doesn't mistake an undergraduate or a 6th year for a graduate", () => {
+    expect(parseYear("Undergraduate")).toBeNull();
+    expect(parseYear("6th year")).toBeNull();
+  });
+  it("is offered after 5th Year and shown as Graduate", () => {
+    expect(STUDY_YEARS.at(-1)).toBe(GRADUATE);
+    expect(yearLabel(GRADUATE)).toBe("Graduate");
+    expect(yearLabel(5)).toBe("5th Year");
   });
 });

@@ -14,9 +14,10 @@ import { formatMoney, isReferral } from "@/lib/utils";
 import { CONTACT_HINT } from "@/components/learners/learner-fields";
 import type { Options } from "@/server/options";
 import { Blank } from "@/components/ui/blank";
+import { DateInput } from "@/components/ui/date-input";
 
 export type LeadFormValues = Partial<Record<
-  | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "designation" | "experience_years" | "branch" | "year" | "city" | "qualification"
+  | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "work_designation" | "experience_years" | "branch" | "year" | "city" | "qualification"
   | "source_id" | "referred_by" | "owner_id" | "expected_close_date" | "program_id" | "batch_id"
   | "discount_type" | "discount_value" | "remarks",
   string
@@ -128,7 +129,7 @@ export function LeadForm({
             </Field>
           )}
           <Field label="Expected enrolment date" htmlFor="expected_close_date" error={err("expected_close_date")}>
-            <Input id="expected_close_date" name="expected_close_date" type="date" defaultValue={v("expected_close_date")} />
+            <DateInput key={echoKey(state, "expected_close_date")} id="expected_close_date" name="expected_close_date" defaultValue={v("expected_close_date")} aria-invalid={err("expected_close_date") ? true : undefined} />
           </Field>
 
           <Field label="Program" htmlFor="program_id" error={err("program_id")}>

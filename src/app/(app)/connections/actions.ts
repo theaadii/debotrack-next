@@ -4,8 +4,9 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { connections } from "@/db/schema";
-import { readCollegeId } from "@/server/learner-service";
+import { connections, designations } from "@/db/schema";
+import { educationLists, readCollegeId } from "@/server/learner-service";
+import { fromList } from "@/lib/education";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { optional, str } from "@/lib/utils";
@@ -31,7 +32,12 @@ export async function saveConnectionAction(id: number | null, _prev: FormState, 
   const collegeId = await readCollegeId(form, "college_id", errors);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  const values = { name, designation: optional(form, "designation"), phone, email, collegeId, notes: optional(form, "notes") };
+  // A role from the list is written the list's way; the branch is kept only for a role that has one (HOD, Faculty…).
+  const roles = await db.select({ name: designations.name, hasBranch: designations.hasBranch }).from(designations);
+  const designation = fromList(roles.map((r) => r.name), optional(form, "designation"));
+  const hasBranch = roles.some((r) => r.hasBranch && r.name === designation);
+  const branch = hasBranch ? fromList((await educationLists()).branches, optional(form, "branch")) : null;
+  const values = { name, designation, branch, phone, email, collegeId, notes: optional(form, "notes") };
   if (id) await db.update(connections).set(values).where(eq(connections.id, id));
   else await db.insert(connections).values({ ...values, ownerId: session.user.id });
 

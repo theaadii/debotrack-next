@@ -12,7 +12,7 @@ const ITEMS = [
   { href: "/settings/users", label: "Users", note: "Counsellors and administrators, their logins and roles.", icon: Users, permission: "settings.users" },
   { href: "/settings/roles", label: "Roles & permissions", note: "What each kind of user can see and do.", icon: ShieldCheck, permission: "settings.roles" },
   { href: "/settings/pipeline", label: "Lead sources & activity types", note: "Where leads come from, and what can be logged on a lead.", icon: GitBranch, permission: "settings.pipeline" },
-  { href: "/settings/education", label: "Degrees & branches", note: "The Degree / Course and Branch / Stream lists students pick from.", icon: GraduationCap, permission: "settings.pipeline" },
+  { href: "/settings/education", label: "Degrees, branches & designations", note: "The lists students and connections pick from, and their order.", icon: GraduationCap, permission: "settings.pipeline" },
   { href: "/settings/notice", label: "Server shutdown notice", note: "Warn counsellors before the server PC is switched off.", icon: BellRing, permission: "notice.manage" },
 ] as const;
 

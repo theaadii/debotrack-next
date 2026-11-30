@@ -3,11 +3,11 @@ import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { educationLists } from "./learner-service";
-import { activityTypes, batches, colleges, leadSources, pipelineStages, programs, roles, users } from "@/db/schema";
+import { activityTypes, batches, colleges, designations, leadSources, pipelineStages, programs, roles, users } from "@/db/schema";
 
 /** Everything the enquiry forms and filters need to offer as choices. Cached for the request. */
 export const getOptions = cache(async () => {
-  const [stages, sources, activityKinds, programRows, batchRows, collegeRows, people, lists] = await Promise.all([
+  const [stages, sources, activityKinds, programRows, batchRows, collegeRows, people, lists, roles_] = await Promise.all([
     db.select().from(pipelineStages).orderBy(asc(pipelineStages.sortOrder)),
     db.select().from(leadSources).orderBy(asc(leadSources.name)),
     db.select().from(activityTypes).orderBy(asc(activityTypes.id)),
@@ -21,6 +21,7 @@ export const getOptions = cache(async () => {
       .where(eq(users.active, true))
       .orderBy(asc(users.name)),
     educationLists(),
+    db.select({ name: designations.name, hasBranch: designations.hasBranch }).from(designations).orderBy(asc(designations.sortOrder), asc(designations.id)),
   ]);
 
   return {
@@ -36,6 +37,8 @@ export const getOptions = cache(async () => {
     })),
     colleges: collegeRows,
     ...lists,
+    /** Connection roles (HOD, Principal…) and whether each one belongs to a branch. */
+    designations: roles_,
     counsellors: people,
   };
 });

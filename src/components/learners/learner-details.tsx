@@ -13,7 +13,7 @@ export function DetailRow({ label, children }: { label: string; children: React.
 
 type L = {
   phones: string[]; emails: string[]; kind: "student" | "professional"; college: string | null; city: string | null;
-  branch: string | null; year: number | null; qualification: string | null; designation: string | null; experienceYears: number | null;
+  branch: string | null; year: number | null; qualification: string | null; workDesignation: string | null; experienceYears: number | null;
 };
 
 /** A learner's contact and study / work details: a student's college, degree, year and branch, or a professional's company, designation and experience. */
@@ -27,7 +27,7 @@ export function LearnerRows({ l }: { l: L }) {
       {pro ? (
         <>
           <DetailRow label="Company">{l.college}</DetailRow>
-          <DetailRow label="Designation">{l.designation}</DetailRow>
+          <DetailRow label="Work designation">{l.workDesignation}</DetailRow>
           <DetailRow label="Experience">{experienceLabel(l.experienceYears)}</DetailRow>
         </>
       ) : (
