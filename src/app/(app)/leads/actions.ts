@@ -286,6 +286,7 @@ export async function toggleActivityAction(activityId: number, leadId: number) {
   if (!a || a.type === "system" || !a.startsAt) return;
   await db.update(activities).set({ done: !a.done }).where(eq(activities.id, activityId));
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/activities");
   revalidatePath("/dashboard");
 }
 
