@@ -140,13 +140,20 @@ export function niceTitle(title: string | null | undefined): string {
 /** "Referral" (any case) is the lead source that asks who referred the learner. */
 export const isReferral = (sourceName: string | null | undefined) => sourceName?.trim().toLowerCase() === "referral";
 
-/** Years of experience is picked as a range; the database keeps the range's lower bound. */
+/**
+ * Years of experience is picked as a range; the database keeps the range's lower bound (0, 1, 3, 5 or 10).
+ * A boundary value belongs to the higher range: exactly 3 years is "3-5 years".
+ */
 export const EXPERIENCE_RANGES = [
   { value: 0, label: "0-1 years" },
-  { value: 2, label: "2-3 years" },
-  { value: 4, label: "4-5 years" },
-  { value: 6, label: "5+ years" },
+  { value: 1, label: "1-3 years" },
+  { value: 3, label: "3-5 years" },
+  { value: 5, label: "5-10 years" },
+  { value: 10, label: "10+ years" },
 ] as const;
+
+/** The range (its stored value) that `years` of experience falls in. */
+export const experienceRange = (years: number) => [...EXPERIENCE_RANGES].reverse().find((r) => years >= r.value)!.value;
 
 export const experienceLabel = (n: number | null | undefined) =>
   n === null || n === undefined ? null : `${[...EXPERIENCE_RANGES].reverse().find((r) => n >= r.value)!.label} of experience`;
@@ -174,10 +181,17 @@ export function parseExperience(raw: string | null | undefined): number | null {
   if (/fresher/.test(s)) return 0;
   // An Excel cell like "2-3" that became a date ("2026-03-02") is not an experience.
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
-  const m = /(\d+(?:\.\d+)?)/.exec(s);
-  if (!m) return null;
-  const n = Number(m[1]) / (/month|mon\b|mos?\b/.test(s) ? 12 : 1);
-  if (n > 60) return null;
-  if (/\+/.test(s) && n >= 5) return 6;
-  return n < 2 ? 0 : n < 4 ? 2 : n < 6 ? 4 : 6;
+  // A range ("2-3 years", "5 to 7") counts as its first number; "2 years 6 months" = 2.5; "6 months" = 0.5;
+  // a bare number ("3", "3+") is years.
+  const range = /(\d+(?:\.\d+)?)\s*(?:-|–|to)\s*\d/.exec(s);
+  if (range) {
+    const first = Number(range[1]);
+    return first > 60 ? null : experienceRange(first);
+  }
+  const years = /(\d+(?:\.\d+)?)\s*(?:y|yr|yrs|year|years)\b/.exec(s);
+  const months = /(\d+(?:\.\d+)?)\s*(?:m|mo|mos|mon|month|months)\b/.exec(s);
+  const bare = /(\d+(?:\.\d+)?)/.exec(s);
+  const n = years || months ? Number(years?.[1] ?? 0) + Number(months?.[1] ?? 0) / 12 : bare ? Number(bare[1]) : NaN;
+  if (Number.isNaN(n) || n > 60) return null;
+  return experienceRange(n);
 }

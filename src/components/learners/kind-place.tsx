@@ -3,10 +3,11 @@
 import { useState } from "react";
 import { SelectField, TextField } from "@/components/forms";
 import { EXPERIENCE_RANGES, yearLabel } from "@/lib/utils";
+import { STUDY_YEARS } from "@/lib/year";
 import { listOptions } from "@/lib/education";
 
 const KINDS = [{ value: "student", label: "Student" }, { value: "professional", label: "Working professional" }];
-const YEARS = [1, 2, 3, 4, 5, 6].map((y) => ({ value: y, label: yearLabel(y) }));
+const YEARS = STUDY_YEARS.map((y) => ({ value: y, label: yearLabel(y) }));
 
 export type KindPlaceValues = Partial<Record<"kind" | "college_id" | "branch" | "year" | "qualification" | "company" | "designation" | "experience_years", string | number | null>>;
 

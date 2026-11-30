@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Select, Input } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { num } from "@/lib/list-params";
+import { STUDY_YEARS } from "@/lib/year";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { LearnersTabs } from "@/components/learners-tabs";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
@@ -59,7 +60,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     // Only students have a college (working professionals have a company), so it is off when any ticked learner is a professional.
     { name: "college_id", label: "School / College", kind: "select", noneLabel: "None", options: options.colleges.map((c) => ({ value: String(c.id), label: c.name })),
       onlyWhen: { field: "kind", equals: "student", reason: "Some ticked learners are working professionals, who have a company instead of a college." } },
-    { name: "year", label: "Year (students)", kind: "select", noneLabel: "None", onlyWhen: { field: "kind", equals: "student", reason: "Only students have a year of study; untick the working professionals to set it." }, options: [1, 2, 3, 4, 5, 6].map((y) => ({ value: String(y), label: yearLabel(y) })) },
+    { name: "year", label: "Year (students)", kind: "select", noneLabel: "None", onlyWhen: { field: "kind", equals: "student", reason: "Only students have a year of study; untick the working professionals to set it." }, options: STUDY_YEARS.map((y) => ({ value: String(y), label: yearLabel(y) })) },
     { name: "city", label: "City", kind: "text" },
   ];
 
@@ -114,7 +115,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <FilterField label="Year">
             <Select name="year" defaultValue={sp.year as string} className="w-full">
               <option value="">Any year</option>
-              {[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
+              {STUDY_YEARS.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
             </Select>
           </FilterField>
           <FilterField label="Lead status">

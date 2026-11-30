@@ -7,6 +7,8 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
+import { STUDY_YEARS } from "@/lib/year";
+import { yearLabel } from "@/lib/utils";
 
 type Opt = { id: number; name: string };
 
@@ -175,7 +177,7 @@ export function ImportForm({
               <Field label="Year" htmlFor="all_year">
                 <Select id="all_year" name="all_year" defaultValue="">
                   <option value="">Use the file&apos;s column</option>
-                  {[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}{y === 1 ? "st" : y === 2 ? "nd" : y === 3 ? "rd" : "th"} Year</option>)}
+                  {STUDY_YEARS.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
                 </Select>
               </Field>
             </div>

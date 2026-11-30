@@ -21,8 +21,8 @@ describe("dates", () => {
 describe("experienceLabel", () => {
   it("names the range a stored lower bound belongs to", () => {
     expect(experienceLabel(0)).toBe("0-1 years of experience");
-    expect(experienceLabel(2)).toBe("2-3 years of experience");
-    expect(experienceLabel(6)).toBe("5+ years of experience");
+    expect(experienceLabel(1)).toBe("1-3 years of experience");
+    expect(experienceLabel(10)).toBe("10+ years of experience");
     expect(experienceLabel(null)).toBeNull();
   });
 });
@@ -39,20 +39,14 @@ describe("import cells", () => {
   it("never makes a student or a job seeker a professional", () => {
     for (const s of ["Unemployed", "Not working", "Job seeker", "Student (part-time job)", "Looking for a job"]) expect(parseKind(s)).toBe("student");
   });
-  it("puts Years of Experience in its range", () => {
-    expect(parseExperience("0-1 years")).toBe(0);
-    expect(parseExperience("1.5")).toBe(0);
-    expect(parseExperience("2-3 years")).toBe(2);
-    expect(parseExperience("3 yrs")).toBe(2);
-    expect(parseExperience("5")).toBe(4);
-    expect(parseExperience("5+ years")).toBe(6);
-    expect(parseExperience("10")).toBe(6);
-    expect(parseExperience("fresher")).toBe(0);
-    expect(parseExperience("6 months")).toBe(0);
-    expect(parseExperience("30 months")).toBe(2);
-    expect(parseExperience("2026-03-02")).toBeNull();
-    expect(parseExperience("lots")).toBeNull();
-    expect(parseExperience("")).toBeNull();
+  it("puts Years of Experience in its range (a boundary value goes up)", () => {
+    const label = (raw: string) => experienceLabel(parseExperience(raw));
+    for (const raw of ["0", "fresher", "6 months"]) expect(label(raw)).toBe("0-1 years of experience");
+    for (const raw of ["1", "2.5 yrs", "2-3 years", "2 years 6 months"]) expect(label(raw)).toBe("1-3 years of experience");
+    for (const raw of ["3", "3+", "4 years"]) expect(label(raw)).toBe("3-5 years of experience");
+    for (const raw of ["5", "7", "5-7"]) expect(label(raw)).toBe("5-10 years of experience");
+    for (const raw of ["10", "10+ years", "15 yrs"]) expect(label(raw)).toBe("10+ years of experience");
+    for (const raw of ["2026-03-02", "about two years", "lots", ""]) expect(parseExperience(raw)).toBeNull();
   });
   it("treats placeholder cells as empty", () => {
     for (const s of ["null", "NULL", "None", "nil", "n.a.", "Not available", "—", "–", "#N/A", "?", ".", "NaN", "undefined", "None.", "not mentioned", "​"]) expect(blankish(s)).toBe("");
