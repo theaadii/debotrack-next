@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { asc, eq } from "drizzle-orm";
 import { KeyRound, Pencil, Plus, Trash2 } from "lucide-react";
 import { ConfirmButton } from "@/components/confirm-button";
+import { emailConfigured } from "@/server/email";
 import { deleteUserAction, sendLoginDetailsAction } from "../actions";
 import { db } from "@/db";
 import { roles, users } from "@/db/schema";
@@ -23,6 +24,7 @@ export default async function UsersPage() {
     .from(users)
     .innerJoin(roles, eq(roles.id, users.roleId))
     .orderBy(asc(users.name));
+  const emailReady = emailConfigured();
   return (
     <>
       <Suspense><Flash /></Suspense>
@@ -50,8 +52,8 @@ export default async function UsersPage() {
                           variant="ghost"
                           size="icon"
                           aria-label={`Email ${u.name} their login details`}
-                          title="Email login details"
-                          disabled={!u.active}
+                          title={emailReady ? "Email login details" : "Email sending isn't set up yet"}
+                          disabled={!u.active || !emailReady}
                         >
                           <KeyRound size={16} />
                         </ConfirmButton>

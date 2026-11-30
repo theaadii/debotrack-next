@@ -188,7 +188,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                 {d.latest.map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
                     <div className="min-w-0">
-                      <Link href={`/leads/${l.id}`} className="truncate font-semibold hover:underline">
+                      <Link href={`/leads/${l.id}`} className="block truncate font-semibold hover:underline">
                         {niceName(l.learner)}
                       </Link>
                       <p className="truncate text-xs text-muted-foreground">

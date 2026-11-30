@@ -1,11 +1,12 @@
 import "server-only";
-import { and, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners } from "@/db/schema";
+import { branches, colleges, degrees, learners, users } from "@/db/schema";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
 import { EXPERIENCE_RANGES, optional, parseId, str, tidy } from "@/lib/utils";
 import { lengthErrors, LIMITS } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
+import { fromList } from "@/lib/education";
 
 /** The fields that depend on the learner's type. The other type's fields are always null (a database check enforces it). */
 export type Place = {
@@ -16,6 +17,31 @@ export type Place = {
 
 const NO_STUDY = { collegeId: null, branch: null, year: null, qualification: null } as const;
 const NO_WORK = { company: null, designation: null, experienceYears: null } as const;
+
+/** A full Place for `kind`: the other type's fields are always null (the learners_place_by_kind CHECK). */
+export function placeFor(kind: "student", f: Partial<Pick<Place, "collegeId" | "branch" | "year" | "qualification">>): Place;
+export function placeFor(kind: "professional", f: Partial<Pick<Place, "company" | "designation" | "experienceYears">>): Place;
+export function placeFor(kind: Place["kind"], f: Record<string, never>): Place;
+export function placeFor(kind: Place["kind"], f: Partial<Place>): Place {
+  return kind === "professional"
+    ? { kind, ...NO_STUDY, company: f.company ?? null, designation: f.designation ?? null, experienceYears: f.experienceYears ?? null }
+    : { kind, ...NO_WORK, collegeId: f.collegeId ?? null, branch: f.branch ?? null, year: f.year ?? null, qualification: f.qualification ?? null };
+}
+
+/** The Degree / Course and Branch / Stream lists (Settings → Degrees & branches), in their saved order. */
+export async function educationLists() {
+  const [d, b] = await Promise.all([
+    db.select({ name: degrees.name }).from(degrees).orderBy(asc(degrees.id)),
+    db.select({ name: branches.name }).from(branches).orderBy(asc(branches.id)),
+  ]);
+  return { degrees: d.map((x) => x.name), branches: b.map((x) => x.name) };
+}
+
+/** The owner a form may set: unchanged, or an active user. Anything else (a stale or crafted id) is refused. */
+export async function ownerAllowed(id: number | null, current?: number | null): Promise<boolean> {
+  if (id === null || id === current) return true;
+  return !!(await db.select({ id: users.id }).from(users).where(and(eq(users.id, id), eq(users.active, true))).limit(1))[0];
+}
 
 /**
  * Type first, then its own fields: a student has a college (from the list), branch, year and degree / course;
@@ -28,11 +54,12 @@ export async function readPlace(form: FormData, errors: Record<string, string>):
     const experienceYears = exp === null ? null : Number(exp);
     if (experienceYears !== null && !EXPERIENCE_RANGES.some((r) => r.value === experienceYears)) errors.experience_years = "Choose a range from the list.";
     Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], designation: [designation, LIMITS.short, "The designation"] }));
-    return { kind: "professional", ...NO_STUDY, company, designation, experienceYears: errors.experience_years ? null : experienceYears };
+    return placeFor("professional", { company, designation, experienceYears: errors.experience_years ? null : experienceYears });
   }
-  const branch = optional(form, "branch"), qualification = optional(form, "qualification");
+  const lists = await educationLists();
+  const branch = fromList(lists.branches, optional(form, "branch")), qualification = fromList(lists.degrees, optional(form, "qualification"));
   Object.assign(errors, lengthErrors({ branch: [branch, LIMITS.short, "The branch"], qualification: [qualification, LIMITS.short, "The degree / course"] }));
-  return { kind: "student", ...NO_WORK, collegeId: await readCollegeId(form, "college_id", errors), branch, year: parseYear(str(form, "year")), qualification };
+  return placeFor("student", { collegeId: await readCollegeId(form, "college_id", errors), branch, year: parseYear(str(form, "year")), qualification });
 }
 
 /** A posted college id that is in the list; empty = null. Anything else adds a field error (no 500 on a bad id). */

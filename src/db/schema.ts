@@ -132,6 +132,10 @@ export const colleges = app.table(
   (t) => [uniqueIndex("colleges_name_key").on(sql`lower(${t.name})`)],
 );
 
+/** The Degree / Course and Branch / Stream choices for students, edited under Settings. Learners keep the text itself. */
+export const degrees = app.table("degrees", { id: id(), name: text("name").notNull() }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]);
+export const branches = app.table("branches", { id: id(), name: text("name").notNull() }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]);
+
 /** Students and working professionals (what the old CRM called "persons"). */
 export const learners = app.table(
   "learners",

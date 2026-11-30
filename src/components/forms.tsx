@@ -79,7 +79,7 @@ export function TextField({
 
 export function SelectField({
   name, label, required, hint, className, defaultValue, options, emptyLabel = "None", ...rest
-}: Common & { options: { value: string | number; label: string }[]; emptyLabel?: string | null } & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "name" | "defaultValue">) {
+}: Common & { options: { value: string | number; label: string }[]; emptyLabel?: string | null } & Omit<React.ComponentProps<typeof Select>, "name" | "defaultValue">) {
   const { value, error, key } = useField(name, defaultValue);
   return (
     <Field label={label} htmlFor={name} required={required} hint={hint} error={error} className={className}>

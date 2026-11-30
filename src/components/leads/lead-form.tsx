@@ -92,7 +92,7 @@ export function LeadForm({
             <Input id="email" name="email" type="email" defaultValue={v("email")} autoComplete="off" maxLength={254} placeholder="name@example.com" aria-invalid={err("email") ? true : undefined} aria-describedby={err("email") ? "email-error" : "email-hint"} />
           </Field>
           <MatchHint mode="enquiry" except={learnerId ?? (Number(initial.learner_id) || undefined)} />
-          <KindPlace d={initial} colleges={options.colleges} />
+          <KindPlace d={initial} colleges={options.colleges} degrees={options.degrees} branches={options.branches} />
           <Field label="City" htmlFor="city">
             <Input id="city" name="city" defaultValue={v("city")} autoComplete="off" />
           </Field>
@@ -158,7 +158,7 @@ export function LeadForm({
 
           <div className="grid grid-cols-[1fr_1fr] gap-3 md:col-span-2">
             <Field label="Discount" htmlFor="discount_type" error={err("discount_type")}>
-              <Select id="discount_type" name="discount_type" value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
+              <Select id="discount_type" name="discount_type" searchable={false} value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
                 <option value="">None</option>
                 <option value="percent">Percent (%)</option>
                 <option value="fixed">Fixed (₹)</option>

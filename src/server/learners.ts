@@ -3,7 +3,7 @@ import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { colleges, leads, learners, pipelineStages, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
-import { istDay, learnerScope } from "./scope";
+import { istDay, leadScope, learnerScope } from "./scope";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 
 /** `stageId`: learners with at least one lead in that status. */
@@ -37,7 +37,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.year) c.push(eq(learners.year, f.year));
   if (f.ownerId) c.push(eq(learners.ownerId, f.ownerId));
-  if (f.stageId) c.push(sql`exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${leads.stageId} = ${f.stageId})`);
+  if (f.stageId) c.push(sql`exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${leads.stageId} = ${f.stageId} and ${leadScope(session) ?? sql`true`})`);
   if (f.from) c.push(sql`${istDay(learners.createdAt)} >= ${f.from}::date`);
   if (f.to) c.push(sql`${istDay(learners.createdAt)} <= ${f.to}::date`);
   if (f.enrolment === "enrolled") c.push(hasEnrolment);

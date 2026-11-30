@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { cacheLife, cacheTag } from "next/cache";
+import { cacheLife } from "next/cache";
 import Image from "next/image";
 import Form from "next/form";
 import Link from "next/link";
@@ -151,13 +151,11 @@ async function FooterGreeting() {
 
 /**
  * Cached so it can be prerendered into the static shell: nothing request-specific runs before this read, and an
- * uncached DB call during prerender fails the build (the pg pool's Vercel hook calls Date.now()).
- * Whatever saves footer_message must call updateTag("footer_message").
+ * uncached DB call during prerender fails the build (the pg pool's Vercel hook calls Date.now()). Refreshes hourly.
  */
 async function footerMessage() {
   "use cache";
   cacheLife("hours");
-  cacheTag("footer_message");
   const [footer] = await db.select().from(settings).where(eq(settings.key, "footer_message")).limit(1);
   return footer?.value ?? DEFAULT_FOOTER;
 }

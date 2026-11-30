@@ -2,11 +2,12 @@ import "server-only";
 import { cache } from "react";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
+import { educationLists } from "./learner-service";
 import { activityTypes, batches, colleges, leadSources, pipelineStages, programs, roles, users } from "@/db/schema";
 
 /** Everything the enquiry forms and filters need to offer as choices. Cached for the request. */
 export const getOptions = cache(async () => {
-  const [stages, sources, activityKinds, programRows, batchRows, collegeRows, people] = await Promise.all([
+  const [stages, sources, activityKinds, programRows, batchRows, collegeRows, people, lists] = await Promise.all([
     db.select().from(pipelineStages).orderBy(asc(pipelineStages.sortOrder)),
     db.select().from(leadSources).orderBy(asc(leadSources.name)),
     db.select().from(activityTypes).orderBy(asc(activityTypes.id)),
@@ -19,6 +20,7 @@ export const getOptions = cache(async () => {
       .innerJoin(roles, eq(roles.id, users.roleId))
       .where(eq(users.active, true))
       .orderBy(asc(users.name)),
+    educationLists(),
   ]);
 
   return {
@@ -33,6 +35,7 @@ export const getOptions = cache(async () => {
         .map((b) => ({ id: b.id, name: b.name, fee: Number(b.fee), startDate: b.startDate })),
     })),
     colleges: collegeRows,
+    ...lists,
     counsellors: people,
   };
 });

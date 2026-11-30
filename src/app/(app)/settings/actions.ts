@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { randomBytes } from "node:crypto";
-import { activityTypes, leadSources, roles, sessions, users } from "@/db/schema";
+import { activityTypes, branches, degrees, leadSources, learners, roles, sessions, users } from "@/db/schema";
 import { passwordProblem, requireSession } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
@@ -14,13 +14,16 @@ import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
 import { emailConfigured, sendEmail } from "@/server/email";
+import { redirectWithError } from "@/server/flash";
+import { listKey } from "@/lib/education";
 
 async function guard(permission: string) {
   const s = await requireSession();
   if (!s.can(permission)) redirect("/forbidden");
   return s;
 }
-const back = (path: string, params: Record<string, string>) => redirect(`${path}?${new URLSearchParams(params)}`);
+/** Back to `path` with an error toast (the text goes in a cookie, not the URL). */
+const back = (path: string, { error }: { error: string }) => redirectWithError(path, error);
 
 // ------------------------------------------------------------------ users
 export async function saveUserAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
@@ -88,12 +91,12 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
 /** Removes a user. Their enquiries, learners and quotes stay (they just lose the owner); they are signed out and can never sign in again. */
 export async function deleteUserAction(id: number) {
   const me = await guard("settings.users");
-  if (id === me.user.id) back("/settings/users", { error: "You can't delete your own account." });
+  if (id === me.user.id) await back("/settings/users", { error: "You can't delete your own account." });
   const [target] = await db.select({ id: users.id, authId: users.authId, active: users.active, type: roles.permissionType }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1);
-  if (!target) back("/settings/users", { error: "This user no longer exists." });
+  if (!target) await back("/settings/users", { error: "This user no longer exists." });
   if (target!.type === "all" && target!.active) {
     const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.permissionType, "all"), eq(users.active, true), ne(users.id, id)));
-    if (n === 0) back("/settings/users", { error: "This is the only active administrator, so it can't be deleted." });
+    if (n === 0) await back("/settings/users", { error: "This is the only active administrator, so it can't be deleted." });
   }
   await db.delete(users).where(eq(users.id, id));
   if (target!.authId) await deleteLogin(target!.authId);
@@ -108,15 +111,15 @@ export async function deleteUserAction(id: number) {
  */
 export async function sendLoginDetailsAction(id: number) {
   await guard("settings.users");
-  if (!emailConfigured()) back("/settings/users", { error: "Email sending isn't set up yet, so no login details were sent and the password is unchanged." });
+  if (!emailConfigured()) await back("/settings/users", { error: "Email sending isn't set up yet, so no login details were sent and the password is unchanged." });
   const [u] = await db.select({ name: users.name, email: users.email, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
-  if (!u) back("/settings/users", { error: "This user no longer exists." });
-  if (!u!.active) back("/settings/users", { error: `${u!.name} is disabled. Enable them first.` });
-  if (!u!.authId) back("/settings/users", { error: `${u!.name} has no login yet. Set a password on their edit page.` });
+  if (!u) await back("/settings/users", { error: "This user no longer exists." });
+  if (!u!.active) await back("/settings/users", { error: `${u!.name} is disabled. Enable them first.` });
+  if (!u!.authId) await back("/settings/users", { error: `${u!.name} has no login yet. Set a password on their edit page.` });
 
   const password = `Dt-${randomBytes(9).toString("base64url")}9a`;
   const err = await updateLogin(u!.authId!, { password });
-  if (err) back("/settings/users", { error: `Could not set a new password: ${err}` });
+  if (err) await back("/settings/users", { error: `Could not set a new password: ${err}` });
   await db.delete(sessions).where(eq(sessions.userId, id));
   const sent = await sendEmail({
     to: u!.email,
@@ -124,7 +127,7 @@ export async function sendLoginDetailsAction(id: number) {
     text: `Hi ${u!.name},\n\nHere are your deboTrack login details:\n\nEmail: ${u!.email}\nPassword: ${password}\n\nThis replaces your previous password. Keep it private.\n`,
   });
   // The password is already changed. It is never put in a URL or a log, so on a failed send the administrator sets one by hand.
-  if (!sent.ok) back("/settings/users", { error: `The password was changed but the email failed (${sent.error}). Set a new password for ${u!.name} on their edit page and tell them.` });
+  if (!sent.ok) await back("/settings/users", { error: `The password was changed but the email failed (${sent.error}). Set a new password for ${u!.name} on their edit page and tell them.` });
   redirect("/settings/users?saved=sent");
 }
 
@@ -161,7 +164,7 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
 export async function deleteRoleAction(id: number) {
   await guard("settings.roles");
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).where(eq(users.roleId, id));
-  if (n > 0) back("/settings/roles", { error: `${n} user(s) still have this role. Move them to another role first.` });
+  if (n > 0) await back("/settings/roles", { error: `${n} user(s) still have this role. Move them to another role first.` });
   await db.delete(roles).where(eq(roles.id, id));
   revalidatePath("/settings/roles");
   redirect("/settings/roles?saved=deleted");
@@ -175,10 +178,10 @@ const PIPE = "/settings/pipeline";
 async function uniqueName(table: typeof leadSources | typeof activityTypes, id: number | null, form: FormData) {
   await guard("settings.pipeline");
   const name = tidy(str(form, "name"));
-  if (!name) back(PIPE, { error: "Enter a name." });
-  if (name.length > 60) back(PIPE, { error: "Keep the name to 60 characters." });
+  if (!name) await back(PIPE, { error: "Enter a name." });
+  if (name.length > 60) await back(PIPE, { error: "Keep the name to 60 characters." });
   const [dup] = await db.select({ id: table.id }).from(table).where(and(sql`lower(${table.name}) = lower(${name})`, id ? ne(table.id, id) : undefined)).limit(1);
-  if (dup) back(PIPE, { error: `"${name}" already exists.` });
+  if (dup) await back(PIPE, { error: `"${name}" already exists.` });
   return name;
 }
 const saved = () => {
@@ -208,6 +211,50 @@ export async function deleteSourceAction(id: number) {
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
 }
+// ------------------------------------------------------------------ degrees and branches
+const EDU = "/settings/education";
+const LISTS = {
+  degree: { table: degrees, column: learners.qualification, field: "qualification" },
+  branch: { table: branches, column: learners.branch, field: "branch" },
+} as const;
+const listOf = (kind: unknown) => (kind === "degree" || kind === "branch" ? LISTS[kind] : null);
+
+/** Adds or renames a degree / branch. A rename also renames it on every learner that has it, so nobody is left on the old name. */
+export async function saveListItemAction(kind: "degree" | "branch", id: number | null, form: FormData) {
+  await guard("settings.pipeline");
+  const l = listOf(kind);
+  if (!l) await back(EDU, { error: "Unknown list." });
+  const name = tidy(str(form, "name"));
+  if (!name) await back(EDU, { error: "Enter a name." });
+  if (name.length > LIMITS.short) await back(EDU, { error: `Keep the name to ${LIMITS.short} characters.` });
+  // Same matching as imports use ("B.E." = "BE"), so the list never holds two spellings of one entry.
+  const others = await db.select({ id: l!.table.id, name: l!.table.name }).from(l!.table);
+  const dup = others.find((o) => o.id !== id && listKey(o.name) === listKey(name));
+  if (dup) await back(EDU, { error: `"${name}" is already in the list as "${dup.name}".` });
+  if (id) {
+    const [old] = await db.select({ name: l!.table.name }).from(l!.table).where(eq(l!.table.id, id)).limit(1);
+    if (!old) await back(EDU, { error: "That entry no longer exists." });
+    await db.transaction(async (tx) => {
+      await tx.update(l!.table).set({ name }).where(eq(l!.table.id, id));
+      if (old!.name !== name) await tx.update(learners).set({ [l!.field]: name }).where(eq(l!.column, old!.name));
+    });
+  } else {
+    await db.insert(l!.table).values({ name });
+  }
+  revalidatePath(EDU);
+  redirect(`${EDU}?saved=saved`);
+}
+
+/** Removes it from the list. Learners who have it keep it (it still shows on their dropdown). */
+export async function deleteListItemAction(kind: "degree" | "branch", id: number) {
+  await guard("settings.pipeline");
+  const l = listOf(kind);
+  if (!l) await back(EDU, { error: "Unknown list." });
+  await db.delete(l!.table).where(eq(l!.table.id, id));
+  revalidatePath(EDU);
+  redirect(`${EDU}?saved=deleted`);
+}
+
 /** Activities already logged keep their title and date; they just lose the kind's name. */
 export async function deleteActivityTypeAction(id: number) {
   await guard("settings.pipeline");

@@ -28,6 +28,7 @@ export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: num
   return (
     <Select
       unstyled
+      searchable={false}
       aria-label="Status"
       value={value}
       disabled={disabled || pending}

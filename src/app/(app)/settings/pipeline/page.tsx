@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
+import { NameListCard } from "@/components/settings/name-list";
 import { deleteActivityTypeAction, deleteSourceAction, saveActivityTypeAction, saveSourceAction } from "../actions";
 
 export const metadata: Metadata = { title: "Lead sources & activity types" };
@@ -37,27 +38,7 @@ export default async function PipelinePage() {
       <Suspense><Flash /></Suspense>
       <PageHeader title="Lead sources & activity types" subtitle="Changes apply everywhere straight away." back="/settings" crumbs={[{ label: "Settings", href: "/settings" }, { label: "Lead sources & activity types" }]} />
       <div className="grid max-w-5xl gap-4 md:grid-cols-2">
-        <Card>
-          <CardTitle className="mb-1">Lead sources</CardTitle>
-          <p className="mb-3 text-xs text-muted-foreground">Where a lead came from. “Referral” asks who referred them.</p>
-          <ul className="space-y-2">
-            {sources.map((r) => (
-              <li key={r.id} className="flex items-center gap-2">
-                <form action={saveSourceAction.bind(null, r.id)} className="flex flex-1 items-center gap-2">
-                  <Input name="name" defaultValue={r.name} aria-label={`Lead source: ${r.name}`} maxLength={60} />
-                  <Button type="submit" variant="secondary" size="sm">Save</Button>
-                </form>
-                <form action={deleteSourceAction.bind(null, r.id)}>
-                  <ConfirmButton message={`Delete ${r.name}? Leads that used it will show it as not set.`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`}><Trash2 size={16} /></ConfirmButton>
-                </form>
-              </li>
-            ))}
-          </ul>
-          <form action={saveSourceAction.bind(null, null)} className="mt-3 flex items-center gap-2 border-t border-border pt-3">
-            <Input name="name" placeholder="Add a source…" aria-label="Add a lead source" maxLength={60} />
-            <Button type="submit" size="sm">Add</Button>
-          </form>
-        </Card>
+        <NameListCard title="Lead sources" hint="Where a lead came from. “Referral” asks who referred them." noun="source" rows={sources} save={saveSourceAction} del={deleteSourceAction} deleteNote="Leads that used it will show it as not set." />
 
         <Card>
           <CardTitle className="mb-1">Activity types</CardTitle>

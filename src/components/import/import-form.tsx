@@ -4,9 +4,11 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
+import { STUDY_YEARS } from "@/lib/year";
+import { yearLabel } from "@/lib/utils";
 
 type Opt = { id: number; name: string };
 
@@ -101,6 +103,7 @@ export function ImportForm({
   colleges,
   canAssign,
   meId,
+  branches,
 }: {
   action: (state: ImportState, form: FormData) => Promise<ImportState>;
   mode: "leads" | "learners" | "connections" | "colleges";
@@ -109,6 +112,8 @@ export function ImportForm({
   colleges: Opt[];
   canAssign: boolean;
   meId?: number;
+  /** Branch / Stream list for "same for every row" (leads and learners). */
+  branches?: string[];
 }) {
   // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
   const closeSheet = useCloseSheet();
@@ -134,7 +139,7 @@ export function ImportForm({
             ? "Columns: Name, Designation, Phone, Email, School / College, Notes. The School / College must already be in the college list."
             : mode === "colleges"
             ? "Columns: Name, City, Website. Names already in the list are skipped."
-            : "The School / College column must match a name in the college list; rows that don't are skipped. Your own file works too: columns are matched by their titles (Name, Phone, Email, College, Branch, Year…), in any order."}
+            : "Required: Learner Name, and a Phone or an Email (at least one). Everything else is optional and saved as empty when missing. Type is Student unless it says Working professional; a student's School / College must be in the college list, a professional's company is any text. Your own file works too: columns are matched by their titles, in any order."}
         </p>
         <div className="flex gap-2">
           <a href={`/api/template?for=${mode}&format=csv`} className="rounded-full border border-foreground px-4 py-2 text-sm font-semibold hover:bg-brand-tint">Download CSV template</a>
@@ -164,12 +169,15 @@ export function ImportForm({
                 </Select>
               </Field>
               <Field label="Branch / Stream" htmlFor="all_branch">
-                <Input id="all_branch" name="all_branch" placeholder="Use the file's column" autoComplete="off" />
+                <Select id="all_branch" name="all_branch" defaultValue="">
+                  <option value="">Use the file&apos;s column</option>
+                  {(branches ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
+                </Select>
               </Field>
               <Field label="Year" htmlFor="all_year">
                 <Select id="all_year" name="all_year" defaultValue="">
                   <option value="">Use the file&apos;s column</option>
-                  {[1, 2, 3, 4, 5, 6].map((y) => <option key={y} value={y}>{y}{y === 1 ? "st" : y === 2 ? "nd" : y === 3 ? "rd" : "th"} Year</option>)}
+                  {STUDY_YEARS.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
                 </Select>
               </Field>
             </div>

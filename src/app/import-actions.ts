@@ -29,7 +29,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
 
   const learnersOnly = form.get("learners_only") === "1";
   const yearRaw = str(form, "all_year");
-  if (yearRaw && parseYear(yearRaw) === null) return { error: "That year isn't valid. Choose 1st to 6th year." };
+  if (yearRaw && parseYear(yearRaw) === null) return { error: "That year isn't valid. Choose 1st to 5th year." };
   const bad: Record<string, string> = {};
   const allCollegeId = await readCollegeId(form, "all_college_id", bad);
   if (bad.all_college_id) return { error: bad.all_college_id };
