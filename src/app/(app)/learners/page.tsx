@@ -87,7 +87,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
             {session.can("leads.import") && (
               <Sheet label="Import" title="Import learners" openParam="import" initialOpen={sp.import === "1"}>
                 <p className="mb-4 text-sm text-muted-foreground">Adds learners only, with no lead yet. A learner already saved is matched by phone or email: blank details are filled in and new phones or emails added.</p>
-                <ImportForm action={importAction} mode="learners" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} />
+                <ImportForm action={importAction} mode="learners" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} branches={options.branches} />
               </Sheet>
             )}
             <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>

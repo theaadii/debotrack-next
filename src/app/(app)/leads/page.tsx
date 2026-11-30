@@ -111,7 +111,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             {session.can("leads.import") && (
               <Sheet label="Import" title="Import leads" openParam="import" initialOpen={text(sp.import) === "1"}>
                 <p className="mb-4 text-sm text-muted-foreground">Each row becomes a lead. A learner already saved is matched by phone or email; if they already have an open lead, the row is skipped.</p>
-                <ImportForm action={importAction} mode="leads" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} />
+                <ImportForm action={importAction} mode="leads" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} branches={options.branches} />
               </Sheet>
             )}
             {session.can("leads.export") && (

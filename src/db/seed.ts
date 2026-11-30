@@ -4,6 +4,7 @@
  * Reads .env.local / .env when present, so it also works with DATABASE_URL exported in the shell.
  */
 import { randomBytes } from "node:crypto";
+import { DEFAULT_BRANCHES, DEFAULT_DEGREES } from "../lib/education";
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { drizzle } from "drizzle-orm/postgres-js";
@@ -43,6 +44,8 @@ async function main() {
   await db.insert(s.leadSources).values(
     ["Email", "Web", "Web Form", "Phone", "Direct", "Walk-in", "Referral", "College visit"].map((name) => ({ name })),
   ).onConflictDoNothing();
+  await db.insert(s.degrees).values(DEFAULT_DEGREES.map((name) => ({ name }))).onConflictDoNothing();
+  await db.insert(s.branches).values(DEFAULT_BRANCHES.map((name) => ({ name }))).onConflictDoNothing();
   await db.insert(s.activityTypes).values([{ name: "Note" }, { name: "Call", hasDate: true }, { name: "Meeting", hasDate: true }, { name: "Task", hasDate: true }]).onConflictDoNothing();
 
   await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's leads into admissions?" }).onConflictDoNothing();

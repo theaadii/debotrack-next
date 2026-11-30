@@ -29,7 +29,11 @@ function markDefault(el: HTMLSelectElement, value: string) {
 type Props = React.SelectHTMLAttributes<HTMLSelectElement> & {
   /** Only `className` styles the button (e.g. the status pill); otherwise it looks like the other form controls. */
   unstyled?: boolean;
+  /** The search box at the top of the list. On by default; pass `searchable={false}` for short fixed lists. */
+  searchable?: boolean;
 };
+
+const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
  * The app's dropdown. Same props as <select> and used the same way (children are <option>s, `name` posts with the form,
@@ -37,11 +41,16 @@ type Props = React.SelectHTMLAttributes<HTMLSelectElement> & {
  * onChange work unchanged; what people see and use is a button and a list in the browser's top layer (above dialogs,
  * never clipped by a scrolling card).
  */
-export function Select({ className, children, unstyled, id, value, defaultValue, onChange, disabled, name, required, form, ...aria }: Props) {
+export function Select({ className, children, unstyled, searchable = true, id, value, defaultValue, onChange, disabled, name, required, form, ...aria }: Props) {
   const options = readOptions(children);
   const native = useRef<HTMLSelectElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const list = useRef<HTMLUListElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLInputElement>(null);
+  const withSearch = searchable;
+  const [query, setQuery] = useState("");
+  // Matching ignores case, spaces and dots ("b e" finds "B.E."); indexes stay those of `options`.
+  const shown = (i: number) => !query || norm(options[i]!.label).includes(norm(query));
   const listId = useId();
   const controlled = value !== undefined;
   const [own, setOwn] = useState(String(defaultValue ?? options[0]?.value ?? ""));
@@ -82,23 +91,31 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
   const place = () => {
     const r = button.current!.getBoundingClientRect();
     const below = window.innerHeight - r.bottom;
-    const h = Math.min(288, options.length * 36 + 8);
+    const h = Math.min(288, options.length * 36 + 8) + (withSearch ? 48 : 0);
     const up = below < h + 8 && r.top > below;
-    setPos({ left: Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 176) - 8)), minWidth: Math.max(r.width, 176), maxWidth: "calc(100vw - 16px)", ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+    // As wide as the button at least, wider when the options need it; as tall as its options, up to a limit.
+    setPos({
+      left: Math.max(8, Math.min(r.left, window.innerWidth - Math.max(r.width, 176) - 8)),
+      minWidth: Math.max(r.width, 176),
+      maxWidth: "calc(100vw - 16px)",
+      top: up ? "auto" : r.bottom + 4,
+      bottom: up ? window.innerHeight - r.top + 4 : "auto",
+    });
   };
 
   const show = () => {
     if (disabled) return;
     place();
-    list.current?.showPopover();
+    pop.current?.showPopover();
   };
-  const hide = () => list.current?.hidePopover();
+  const hide = () => pop.current?.hidePopover();
+  const reveal = (i: number) => document.getElementById(`${listId}-${i}`)?.scrollIntoView({ block: "nearest" });
 
   // While open: the chosen option is in view, and any scroll or resize outside the list closes it.
   useLayoutEffect(() => {
     if (!open) return;
-    list.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
-    const close = (e: Event) => !list.current?.contains(e.target as Node) && hide();
+    pop.current?.querySelector("[aria-selected=true]")?.scrollIntoView({ block: "nearest" });
+    const close = (e: Event) => !pop.current?.contains(e.target as Node) && hide();
     window.addEventListener("scroll", close, true);
     window.addEventListener("resize", hide);
     return () => {
@@ -119,7 +136,7 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
   };
 
   const move = (from: number, step: number) => {
-    for (let i = from + step; i >= 0 && i < options.length; i += step) if (!options[i]!.disabled) return i;
+    for (let i = from + step; i >= 0 && i < options.length; i += step) if (!options[i]!.disabled && shown(i)) return i;
     return from;
   };
 
@@ -137,11 +154,11 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
       e.preventDefault();
       const next = k === "Home" ? move(-1, 1) : k === "End" ? move(options.length, -1) : move(active, k === "ArrowDown" ? 1 : -1);
       setActive(next);
-      list.current?.children[next]?.scrollIntoView({ block: "nearest" });
-    } else if (k === "Enter" || k === " ") {
+      reveal(next);
+    } else if (k === "Enter" || (k === " " && !withSearch)) {
       e.preventDefault();
-      pick(options[active]);
-    } else if (k.length === 1) {
+      pick(active >= 0 && shown(active) ? options[active] : undefined);
+    } else if (k.length === 1 && !withSearch) {
       // Type to jump, like a native select.
       const t = typed.current;
       t.text = Date.now() - t.at < 700 ? t.text + k.toLowerCase() : k.toLowerCase();
@@ -149,7 +166,7 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
       const i = options.findIndex((o) => !o.disabled && o.label.toLowerCase().startsWith(t.text));
       if (i >= 0) {
         setActive(i);
-        list.current?.children[i]?.scrollIntoView({ block: "nearest" });
+        reveal(i);
       }
     }
   };
@@ -189,26 +206,53 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
         <span className="truncate">{selected?.label ?? ""}</span>
         <ChevronDown size={unstyled ? 13 : 16} aria-hidden className={cn("shrink-0 opacity-70 transition-transform", open && "rotate-180")} />
       </button>
-      <ul
-        ref={list}
+      <div
+        ref={pop}
         id={listId}
         popover="auto"
-        role="listbox"
-        aria-label={typeof aria["aria-label"] === "string" ? aria["aria-label"] : undefined}
-        aria-labelledby={aria["aria-label"] ? undefined : id ? `${id}-label` : undefined}
         onToggle={(e) => {
-          // Opening (by click, key or the browser) starts on the chosen option.
+          // Opening (by click, key or the browser) starts on the chosen option, with an empty search box in focus.
           const isOpen = e.newState === "open";
           setOpen(isOpen);
           if (isOpen) {
             place();
+            setQuery("");
             setActive(options.findIndex((o) => o.value === current));
+            search.current?.focus();
           }
         }}
-        style={{ position: "fixed", inset: "auto", margin: 0, ...pos }}
-        className="thin-scroll max-h-72 overflow-y-auto rounded-xl border border-border bg-card p-1 text-sm text-foreground shadow-xl"
+        style={{ position: "fixed", right: "auto", margin: 0, ...pos }}
+        className="max-h-80 flex-col rounded-xl open:flex border border-border bg-card p-1 text-sm text-foreground shadow-xl"
       >
-        {options.map((o, i) => (
+        {withSearch && (
+          <input
+            ref={search}
+            type="search"
+            value={query}
+            placeholder="Search…"
+            aria-label="Search the list"
+            aria-controls={`${listId}-list`}
+            aria-activedescendant={active >= 0 && shown(active) ? `${listId}-${active}` : undefined}
+            onChange={(e) => {
+              const q = e.target.value;
+              setQuery(q);
+              const first = options.findIndex((o) => !o.disabled && (!q || norm(o.label).includes(norm(q))));
+              setActive(first);
+              if (first >= 0) reveal(first);
+            }}
+            onKeyDown={onKey}
+            className="mb-1 h-9 w-full shrink-0 rounded-lg border border-border bg-background px-2.5 text-sm outline-none focus:border-brand"
+          />
+        )}
+        <ul
+          id={`${listId}-list`}
+          role="listbox"
+          aria-label={typeof aria["aria-label"] === "string" ? aria["aria-label"] : undefined}
+          aria-labelledby={aria["aria-label"] ? undefined : id ? `${id}-label` : undefined}
+          className="thin-scroll min-h-0 overflow-y-auto"
+        >
+        {options.every((_, i) => !shown(i)) && <li className="px-2.5 py-2 text-muted-foreground">No matches</li>}
+        {options.map((o, i) => !shown(i) ? null : (
           <li
             key={`${o.value}-${i}`}
             id={`${listId}-${i}`}
@@ -229,7 +273,8 @@ export function Select({ className, children, unstyled, id, value, defaultValue,
             {o.value === current && <Check size={14} aria-hidden className="shrink-0" />}
           </li>
         ))}
-      </ul>
+        </ul>
+      </div>
     </div>
   );
 }

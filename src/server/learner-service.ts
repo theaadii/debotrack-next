@@ -1,11 +1,12 @@
 import "server-only";
 import { and, eq, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners } from "@/db/schema";
+import { branches, colleges, degrees, learners } from "@/db/schema";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
 import { EXPERIENCE_RANGES, optional, parseId, str, tidy } from "@/lib/utils";
 import { lengthErrors, LIMITS } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
+import { fromList } from "@/lib/education";
 
 /** The fields that depend on the learner's type. The other type's fields are always null (a database check enforces it). */
 export type Place = {
@@ -21,6 +22,12 @@ const NO_WORK = { company: null, designation: null, experienceYears: null } as c
  * Type first, then its own fields: a student has a college (from the list), branch, year and degree / course;
  * a working professional has a company, designation and years of experience.
  */
+/** The Degree / Course and Branch / Stream lists (Settings → Degrees & branches). */
+export async function educationLists() {
+  const [d, b] = await Promise.all([db.select({ name: degrees.name }).from(degrees), db.select({ name: branches.name }).from(branches)]);
+  return { degrees: d.map((x) => x.name), branches: b.map((x) => x.name) };
+}
+
 export async function readPlace(form: FormData, errors: Record<string, string>): Promise<Place> {
   if (str(form, "kind") === "professional") {
     const company = optional(form, "company"), designation = optional(form, "designation");
@@ -30,7 +37,8 @@ export async function readPlace(form: FormData, errors: Record<string, string>):
     Object.assign(errors, lengthErrors({ company: [company, LIMITS.short, "The company"], designation: [designation, LIMITS.short, "The designation"] }));
     return { kind: "professional", ...NO_STUDY, company, designation, experienceYears: errors.experience_years ? null : experienceYears };
   }
-  const branch = optional(form, "branch"), qualification = optional(form, "qualification");
+  const lists = await educationLists();
+  const branch = fromList(lists.branches, optional(form, "branch")), qualification = fromList(lists.degrees, optional(form, "qualification"));
   Object.assign(errors, lengthErrors({ branch: [branch, LIMITS.short, "The branch"], qualification: [qualification, LIMITS.short, "The degree / course"] }));
   return { kind: "student", ...NO_WORK, collegeId: await readCollegeId(form, "college_id", errors), branch, year: parseYear(str(form, "year")), qualification };
 }

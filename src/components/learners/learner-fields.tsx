@@ -11,6 +11,8 @@ export const CONTACT_HINT = "Phone or email: at least one is needed.";
 export function LearnerFields({
   d = {},
   colleges,
+  degrees,
+  branches,
   counsellors,
   meId,
   currentOwner,
@@ -18,6 +20,8 @@ export function LearnerFields({
 }: {
   d?: LearnerDefaults;
   colleges: { id: number; name: string }[];
+  degrees: string[];
+  branches: string[];
   /** Given only to people who may assign learners; listed by name, with `meId` preselected for a new learner. */
   counsellors?: { id: number; name: string }[];
   meId?: number;
@@ -31,7 +35,7 @@ export function LearnerFields({
       <TextField name="phone" label="Phone" type="tel" inputMode="tel" defaultValue={d.phone} hint={`${CONTACT_HINT} Several numbers: separate with commas.`} required />
       <TextField name="email" label="Email" type="email" defaultValue={d.email} hint={CONTACT_HINT} required />
       <MatchHint mode="learner" except={editingId} />
-      <KindPlace d={d} colleges={colleges} />
+      <KindPlace d={d} colleges={colleges} degrees={degrees} branches={branches} />
       <TextField name="city" label="City" defaultValue={d.city} />
       {counsellors && (
         <SelectField name="owner_id" label="Counsellor" defaultValue={d.owner_id || (editingId ? "" : meId)} emptyLabel={editingId ? "Unassigned" : null} options={[

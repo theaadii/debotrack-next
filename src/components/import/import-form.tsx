@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Select } from "@/components/ui/field";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
 
@@ -101,6 +101,7 @@ export function ImportForm({
   colleges,
   canAssign,
   meId,
+  branches,
 }: {
   action: (state: ImportState, form: FormData) => Promise<ImportState>;
   mode: "leads" | "learners" | "connections" | "colleges";
@@ -109,6 +110,8 @@ export function ImportForm({
   colleges: Opt[];
   canAssign: boolean;
   meId?: number;
+  /** Branch / Stream list for "same for every row" (leads and learners). */
+  branches?: string[];
 }) {
   // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
   const closeSheet = useCloseSheet();
@@ -164,7 +167,10 @@ export function ImportForm({
                 </Select>
               </Field>
               <Field label="Branch / Stream" htmlFor="all_branch">
-                <Input id="all_branch" name="all_branch" placeholder="Use the file's column" autoComplete="off" />
+                <Select id="all_branch" name="all_branch" defaultValue="">
+                  <option value="">Use the file&apos;s column</option>
+                  {(branches ?? []).map((b) => <option key={b} value={b}>{b}</option>)}
+                </Select>
               </Field>
               <Field label="Year" htmlFor="all_year">
                 <Select id="all_year" name="all_year" defaultValue="">

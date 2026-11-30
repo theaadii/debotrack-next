@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, count, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { randomBytes } from "node:crypto";
-import { activityTypes, leadSources, roles, sessions, users } from "@/db/schema";
+import { activityTypes, branches, degrees, leadSources, learners, roles, sessions, users } from "@/db/schema";
 import { passwordProblem, requireSession } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
@@ -208,6 +208,48 @@ export async function deleteSourceAction(id: number) {
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
 }
+// ------------------------------------------------------------------ degrees and branches
+const EDU = "/settings/education";
+const LISTS = {
+  degree: { table: degrees, column: learners.qualification, field: "qualification" },
+  branch: { table: branches, column: learners.branch, field: "branch" },
+} as const;
+const listOf = (kind: unknown) => (kind === "degree" || kind === "branch" ? LISTS[kind] : null);
+
+/** Adds or renames a degree / branch. A rename also renames it on every learner that has it, so nobody is left on the old name. */
+export async function saveListItemAction(kind: "degree" | "branch", id: number | null, form: FormData) {
+  await guard("settings.pipeline");
+  const l = listOf(kind);
+  if (!l) back(EDU, { error: "Unknown list." });
+  const name = tidy(str(form, "name"));
+  if (!name) back(EDU, { error: "Enter a name." });
+  if (name.length > LIMITS.short) back(EDU, { error: `Keep the name to ${LIMITS.short} characters.` });
+  const [dup] = await db.select({ id: l!.table.id }).from(l!.table).where(and(sql`lower(${l!.table.name}) = lower(${name})`, id ? ne(l!.table.id, id) : undefined)).limit(1);
+  if (dup) back(EDU, { error: `"${name}" is already in the list.` });
+  if (id) {
+    const [old] = await db.select({ name: l!.table.name }).from(l!.table).where(eq(l!.table.id, id)).limit(1);
+    if (!old) back(EDU, { error: "That entry no longer exists." });
+    await db.transaction(async (tx) => {
+      await tx.update(l!.table).set({ name }).where(eq(l!.table.id, id));
+      if (old!.name !== name) await tx.update(learners).set({ [l!.field]: name }).where(eq(l!.column, old!.name));
+    });
+  } else {
+    await db.insert(l!.table).values({ name });
+  }
+  revalidatePath(EDU);
+  redirect(`${EDU}?saved=saved`);
+}
+
+/** Removes it from the list. Learners who have it keep it (it still shows on their dropdown). */
+export async function deleteListItemAction(kind: "degree" | "branch", id: number) {
+  await guard("settings.pipeline");
+  const l = listOf(kind);
+  if (!l) back(EDU, { error: "Unknown list." });
+  await db.delete(l!.table).where(eq(l!.table.id, id));
+  revalidatePath(EDU);
+  redirect(`${EDU}?saved=deleted`);
+}
+
 /** Activities already logged keep their title and date; they just lose the kind's name. */
 export async function deleteActivityTypeAction(id: number) {
   await guard("settings.pipeline");

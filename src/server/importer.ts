@@ -9,7 +9,8 @@ import { keysFor, splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { blankish, isReferral, parseDay } from "@/lib/utils";
-import { fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
+import { fromList } from "@/lib/education";
+import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
 import { logSystemActivity } from "./leads";
 import { learnerScope } from "./scope";
 
@@ -67,6 +68,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
     return people.some((p) => p.id === id) ? id : session.user.id;
   };
 
+  const lists = await educationLists();
   const collegeCache = new Map<string, number | null>();
   const college = async (name: string) => {
     const k = lc(name);
@@ -110,7 +112,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const professional = existing?.kind === "professional";
       const collegeId = professional ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
       if (!professional && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
-      const branch = opts.all.branch || v.branch || null;
+      const branch = fromList(lists.branches, opts.all.branch || v.branch);
       const year = opts.all.year ?? parseYear(v.year);
 
       // ---------- check the enquiry's details first, so a bad row creates nothing
@@ -147,11 +149,11 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       let learnerId = existingId;
       if (learnerId) {
         // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
-        if (await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: v.qualification || null, phones, emails })) result.learnersUpdated++;
+        if (await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: fromList(lists.degrees, v.qualification), phones, emails })) result.learnersUpdated++;
       } else {
         const [created] = await db
           .insert(learners)
-          .values({ name, phones, emails, ...keysFor(phones, emails), collegeId, branch, year, city: v.city || null, qualification: v.qualification || null, ownerId: assigned })
+          .values({ name, phones, emails, ...keysFor(phones, emails), collegeId, branch, year, city: v.city || null, qualification: fromList(lists.degrees, v.qualification), ownerId: assigned })
           .returning({ id: learners.id });
         learnerId = created!.id;
         result.learnersCreated++;
