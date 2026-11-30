@@ -14,7 +14,20 @@ const MESSAGES: Record<string, string> = {
   sent: "Login details emailed.",
 };
 
-/** Shows a toast for `?saved=…` (set by an action's redirect), then removes it from the address. */
+/** Set by redirectWithError (server/flash.ts): the error text, so it never has to be in the URL. */
+const FLASH_COOKIE = "flash_error";
+
+function takeFlashError(): string | null {
+  const hit = document.cookie.split("; ").find((c) => c.startsWith(`${FLASH_COOKIE}=`));
+  if (!hit) return null;
+  document.cookie = `${FLASH_COOKIE}=; Max-Age=0; path=/`;
+  return decodeURIComponent(hit.slice(FLASH_COOKIE.length + 1)) || null;
+}
+
+/**
+ * Shows a toast for `?saved=…` (a fixed message per code) or `?error=1` (the text the action left in a cookie), then
+ * removes them from the address. An `?error=` without that cookie (a crafted link) shows nothing.
+ */
 export function Flash() {
   const params = useSearchParams();
   const pathname = usePathname();
@@ -25,8 +38,9 @@ export function Flash() {
   useEffect(() => {
     if (!saved && !problem) return;
     // One fixed id: when dev StrictMode runs this effect twice, the second toast replaces the first.
-    if (problem) toast.error(problem.slice(0, 200), { id: "flash" });
-    else if (saved) toast.success(MESSAGES[saved] ?? "Done.", { id: "flash" });
+    const message = problem ? takeFlashError() : null;
+    if (message) toast.error(message, { id: "flash" });
+    else if (saved && !problem) toast.success(MESSAGES[saved] ?? "Done.", { id: "flash" });
     const next = new URLSearchParams(params.toString());
     next.delete("saved");
     next.delete("error");

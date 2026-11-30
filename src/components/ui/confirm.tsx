@@ -41,6 +41,7 @@ function ask2(ask: Ask): Promise<string | null> {
 /** Mounted once in the root layout; shows whichever dialog was asked for last. */
 export function ConfirmHost() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const downOnBackdrop = useRef(false);
   const [p, setP] = useState<Pending | null>(null);
   const [text, setText] = useState("");
   const [error, setError] = useState(false);
@@ -76,7 +77,8 @@ export function ConfirmHost() {
         e.preventDefault();
         finish(null);
       }}
-      onClick={(e) => e.target === dialog.current && finish(null)}
+      onMouseDown={(e) => (downOnBackdrop.current = e.target === dialog.current)}
+      onClick={(e) => e.target === dialog.current && downOnBackdrop.current && finish(null)}
       aria-labelledby="confirm-title"
       className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50 open:[animation:login-fade_0.15s_ease-out_both]"
     >

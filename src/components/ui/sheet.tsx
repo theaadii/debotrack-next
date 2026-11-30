@@ -31,6 +31,7 @@ export function Sheet({
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const downOnBackdrop = useRef(false);
   const titleId = useId();
   const router = useRouter();
   const pathname = usePathname();
@@ -55,7 +56,8 @@ export function Sheet({
       <dialog
         ref={dialog}
         onClose={onClose}
-        onClick={(e) => e.target === dialog.current && close()}
+        onMouseDown={(e) => (downOnBackdrop.current = e.target === dialog.current)}
+      onClick={(e) => e.target === dialog.current && downOnBackdrop.current && close()}
         aria-labelledby={titleId}
         className={cn(
           "thin-scroll max-w-none overflow-y-auto border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50",

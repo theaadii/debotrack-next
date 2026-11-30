@@ -216,7 +216,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                           <span>{r.owner ?? "Unassigned"}</span>
                           <span className="font-semibold text-foreground">{formatMoney(r.finalFee ?? r.courseFee)}</span>
                         </p>
-                        {canEdit && <div className="mt-2"><StageSelect leadId={r.id} stageId={r.stageId} stages={stages} /></div>}
+                        {canEdit && <div className="mt-2"><StageSelect key={`${r.id}:${r.stageId}`} leadId={r.id} stageId={r.stageId} stages={stages} /></div>}
                       </li>
                     ))}
                   </ul>
@@ -252,7 +252,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       </QuickLook>
                     </Td>
                     <Td>
-                      {canEdit ? <StageSelect leadId={r.id} stageId={r.stageId} stages={stages} /> : <span className="text-xs font-semibold">{r.stage}</span>}
+                      {canEdit ? <StageSelect key={`${r.id}:${r.stageId}`} leadId={r.id} stageId={r.stageId} stages={stages} /> : <span className="text-xs font-semibold">{r.stage}</span>}
                     </Td>
                     <Td>
                       {r.program ? (

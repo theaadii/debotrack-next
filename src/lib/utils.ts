@@ -77,7 +77,13 @@ export function tidy(value: string): string {
  * A spreadsheet cell that means "nothing" reads back as empty, so it is saved as NULL: "N/A", "NA", "n.a.", "-", "null",
  * "none", "nil", "not available" (exports write N/A for "never set"; other people's sheets use the rest). Not for names.
  */
-export const blankish = (s: string) => (/^(n\.?\/?a\.?|-+|null|none|nil|not available|not applicable)$/i.test(s.trim()) ? "" : s);
+export const blankish = (s: string) => {
+  const t = s.replace(/[\u200B-\u200D\uFEFF]/g, "").trim();
+  return !t || /^(#?n\.?\/?a\.?|[-–—_.?]+|null|none|nil|nan|undefined|not (available|applicable|mentioned|known))\.?$/i.test(t) ? "" : s;
+};
+
+/** A name cell that is only a placeholder ("N/A", "-", "null"); real names like "Nil" are kept. */
+export const placeholderName = (s: string) => /^(#?n\/?a|[-–—_.?]+|null|undefined)$/i.test(s.trim());
 
 /** Reads a form value as a trimmed string ("" when missing). */
 export function str(form: FormData, key: string): string {
@@ -155,8 +161,9 @@ export function placeDetail(l: { kind: string; branch: string | null; year: numb
 export function parseKind(raw: string | null | undefined): "student" | "professional" | null | undefined {
   const s = (raw ?? "").trim().toLowerCase();
   if (!s) return null;
-  if (/prof|work|employ|job|corporate|industry|^wp$/.test(s)) return "professional";
-  if (/student|fresher|college|school|graduate|undergrad|^ug$|^pg$/.test(s)) return "student";
+  // Students (and people not working yet) first, so "Student (part-time job)" or "Unemployed" never become professionals.
+  if (/student|fresher|college|school|graduate|undergrad|^ug$|^pg$|unemploy|not working|job ?seeker|looking for/.test(s)) return "student";
+  if (/prof|working|employ|job|corporate|industry|^wp$/.test(s)) return "professional";
   return undefined;
 }
 
@@ -164,10 +171,13 @@ export function parseKind(raw: string | null | undefined): "student" | "professi
 export function parseExperience(raw: string | null | undefined): number | null {
   const s = (raw ?? "").trim().toLowerCase();
   if (!s) return null;
-  if (/fresher|^none$|^nil$/.test(s)) return 0;
+  if (/fresher/.test(s)) return 0;
+  // An Excel cell like "2-3" that became a date ("2026-03-02") is not an experience.
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return null;
   const m = /(\d+(?:\.\d+)?)/.exec(s);
   if (!m) return null;
-  const n = Number(m[1]);
+  const n = Number(m[1]) / (/month|mon\b|mos?\b/.test(s) ? 12 : 1);
+  if (n > 60) return null;
   if (/\+/.test(s) && n >= 5) return 6;
   return n < 2 ? 0 : n < 4 ? 2 : n < 6 ? 4 : 6;
 }

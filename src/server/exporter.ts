@@ -13,8 +13,6 @@ import { EXPERIENCE_RANGES, formatDate, formatDateTime, istDate, yearLabel } fro
 type Cell = string | number | null;
 /** What an export shows for a value that was never set (the importer reads it back as empty). */
 const NA = "N/A";
-const date = (d: Date | string | null) => formatDate(d);
-const stamp = (d: Date | null) => formatDateTime(d);
 const experienceRange = (n: number | null) => (n === null ? NA : (EXPERIENCE_RANGES.find((x) => x.value === n)?.label ?? String(n)));
 const label = (key: ColKey) => COLUMNS.find((c) => c.key === key)!.label;
 
@@ -30,11 +28,11 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
         lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? NA, branch: r.branch ?? NA,
         year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, referred_by: r.referredBy ?? NA,
         kind: r.kind === "professional" ? "Working professional" : "Student", designation: r.designation ?? NA, experience: experienceRange(r.experienceYears),
-        stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: date(r.expectedCloseDate),
+        stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: formatDate(r.expectedCloseDate),
         program: r.program ?? NA, batch: r.batch ?? NA, city: r.city ?? NA, qualification: r.qualification ?? NA,
         discount_type: r.discountType === "percent" ? "Percent" : r.discountType === "fixed" ? "Fixed" : NA,
         discount_value: r.discountValue === null ? NA : Number(r.discountValue), final_fee: r.finalFee === null ? NA : Number(r.finalFee),
-        remarks: r.remarks ?? NA, lost_reason: r.lostReason ?? NA, created_at: stamp(r.createdAt), closed_at: stamp(r.closedAt),
+        remarks: r.remarks ?? NA, lost_reason: r.lostReason ?? NA, created_at: formatDateTime(r.createdAt), closed_at: formatDateTime(r.closedAt),
       };
       return keys.map((k) => by[k]);
     }),
@@ -45,7 +43,7 @@ export async function buildLearnersExport(session: Session, filters: LearnerFilt
   const rows = await allLearners(session, filters);
   return {
     headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Designation", "Years of Experience", "Type", "Counsellor", "Leads", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, experienceRange(r.experienceYears), r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
+    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, experienceRange(r.experienceYears), r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, formatDate(r.createdAt)]),
   };
 }
 

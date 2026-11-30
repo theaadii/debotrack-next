@@ -4,16 +4,17 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, learners, users } from "@/db/schema";
-import { requireSession } from "@/lib/auth";
+import { colleges, leads, learners, users } from "@/db/schema";
+import { requireSession, type Session } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { keysFor, splitList } from "@/lib/phone";
 import { optional, optionalInt, tidy, str } from "@/lib/utils";
 import { collegeErrors, learnerErrors } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { findCollegeByName, findExistingLearner, readPlace } from "@/server/learner-service";
+import { findCollegeByName, findExistingLearner, ownerAllowed, readPlace } from "@/server/learner-service";
 import { learnerScope } from "@/server/scope";
+import { redirectWithError } from "@/server/flash";
 
 function read(form: FormData) {
   return {
@@ -40,6 +41,7 @@ export async function createLearnerAction(_prev: FormState, form: FormData): Pro
   if (dup) return { error: "A learner with this phone or email already exists.", fieldErrors: { phone: "Already saved — open that learner instead." }, values: echo(form) };
 
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
   const [row] = await db
     .insert(learners)
     .values({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ownerId })
@@ -62,6 +64,8 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
   if (dup && dup !== id) return { error: "Another learner already has this phone or email.", fieldErrors: { phone: "Already used by another learner." }, values: echo(form) };
 
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? null) : undefined;
+  const [saved] = await db.select({ ownerId: learners.ownerId }).from(learners).where(eq(learners.id, id)).limit(1);
+  if (ownerId !== undefined && !(await ownerAllowed(ownerId, saved?.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
   await db
     .update(learners)
     .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
@@ -71,9 +75,23 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
   redirect(`/learners/${id}?saved=updated`);
 }
 
+/**
+ * A learner's leads (and their activities) are deleted with them, so: no leads, or the right to delete leads, and with
+ * "own" scope none of those leads may belong to another counsellor. Returns why not, or null.
+ */
+async function leadsBlockDelete(session: Session, ids: number[]): Promise<string | null> {
+  const owned = await db.select({ ownerId: leads.ownerId }).from(leads).where(inArray(leads.learnerId, ids));
+  if (owned.length === 0) return null;
+  if (!session.can("leads.delete")) return "Their leads would be deleted too, and you don't have permission to delete leads.";
+  if (session.user.viewScope === "own" && owned.some((l) => l.ownerId !== session.user.id)) return "Some of their leads belong to another counsellor. Ask an administrator.";
+  return null;
+}
+
 export async function deleteLearnerAction(id: number) {
   const session = await requireSession();
   if (!session.can("learners.manage")) redirect("/forbidden");
+  const blocked = await leadsBlockDelete(session, [id]);
+  if (blocked) await redirectWithError(`/learners/${id}`, blocked);
   await db.delete(learners).where(and(eq(learners.id, id), learnerScope(session)));
   revalidatePath("/learners");
   revalidatePath("/leads");
@@ -127,6 +145,8 @@ export async function bulkDeleteLearnersAction(rawIds: unknown): Promise<BulkRes
   if (!session.can("learners.manage")) return { ok: false, error: "You don't have permission to delete learners." };
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  const blocked = await leadsBlockDelete(session, ids);
+  if (blocked) return { ok: false, error: blocked };
   const gone = await db.delete(learners).where(and(inArray(learners.id, ids), learnerScope(session))).returning({ id: learners.id });
   revalidatePath("/learners");
   revalidatePath("/leads");

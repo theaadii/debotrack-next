@@ -12,7 +12,7 @@ import { keysFor, splitList } from "@/lib/phone";
 import { isReferral, optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { fillBlankDetails, findExistingLearner, readPlace } from "@/server/learner-service";
+import { fillBlankDetails, findExistingLearner, ownerAllowed, readPlace } from "@/server/learner-service";
 import { getLead, logSystemActivity, stageChange, stageChangeNote } from "@/server/leads";
 import { learnerScope, leadScope } from "@/server/scope";
 
@@ -113,6 +113,7 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
 
   // Counsellors with "own" scope always own what they create; others may assign it.
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const scope = learnerScope(session);
 
@@ -192,6 +193,7 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
 
   const title = enquiry.batchName ? `${enquiry.programName} · ${enquiry.batchName}` : (enquiry.programName ?? `${learner.name} - Enquiry`);
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
+  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   await db
     .update(leads)

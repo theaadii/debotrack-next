@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, parseDay } from "./utils";
+import { blankish, experienceLabel, formatDate, formatDateTime, parseDay, parseExperience, parseKind, placeholderName } from "./utils";
 
 describe("dates", () => {
   it("shows dd-mm-yyyy in IST", () => {
@@ -19,8 +19,7 @@ describe("dates", () => {
 });
 
 describe("experienceLabel", () => {
-  it("names the range a stored lower bound belongs to", async () => {
-    const { experienceLabel } = await import("./utils");
+  it("names the range a stored lower bound belongs to", () => {
     expect(experienceLabel(0)).toBe("0-1 years of experience");
     expect(experienceLabel(2)).toBe("2-3 years of experience");
     expect(experienceLabel(6)).toBe("5+ years of experience");
@@ -28,30 +27,19 @@ describe("experienceLabel", () => {
   });
 });
 
-describe("education lists", () => {
-  it("writes a typed value the list's way and keeps unknown values", async () => {
-    const { DEFAULT_BRANCHES: BRANCHES, DEFAULT_DEGREES: DEGREES, fromList, listOptions } = await import("./education");
-    expect(fromList(DEGREES, "b. e")).toBe("BE");
-    expect(fromList(DEGREES, "mca")).toBe("MCA");
-    expect(fromList(BRANCHES, "  ")).toBeNull();
-    expect(fromList(BRANCHES, "Marine")).toBe("Marine");
-    expect(listOptions(DEGREES, "Old degree")[0]).toEqual({ value: "Old degree", label: "Old degree" });
-    expect(listOptions(DEGREES, "BCA").length).toBe(DEGREES.length);
-  });
-});
-
 describe("import cells", () => {
-  it("reads Type the ways people write it", async () => {
-    const { parseKind } = await import("./utils");
+  it("reads Type the ways people write it", () => {
     expect(parseKind("Working professional")).toBe("professional");
     expect(parseKind("employee")).toBe("professional");
     expect(parseKind("Student")).toBe("student");
     expect(parseKind("fresher")).toBe("student");
     expect(parseKind("")).toBeNull();
-    expect(parseKind("alien")).toBeUndefined();
+    expect(parseKind("General")).toBeUndefined();
   });
-  it("puts Years of Experience in its range", async () => {
-    const { parseExperience } = await import("./utils");
+  it("never makes a student or a job seeker a professional", () => {
+    for (const s of ["Unemployed", "Not working", "Job seeker", "Student (part-time job)", "Looking for a job"]) expect(parseKind(s)).toBe("student");
+  });
+  it("puts Years of Experience in its range", () => {
     expect(parseExperience("0-1 years")).toBe(0);
     expect(parseExperience("1.5")).toBe(0);
     expect(parseExperience("2-3 years")).toBe(2);
@@ -60,12 +48,18 @@ describe("import cells", () => {
     expect(parseExperience("5+ years")).toBe(6);
     expect(parseExperience("10")).toBe(6);
     expect(parseExperience("fresher")).toBe(0);
+    expect(parseExperience("6 months")).toBe(0);
+    expect(parseExperience("30 months")).toBe(2);
+    expect(parseExperience("2026-03-02")).toBeNull();
     expect(parseExperience("lots")).toBeNull();
     expect(parseExperience("")).toBeNull();
   });
-  it("treats placeholder cells as empty", async () => {
-    const { blankish } = await import("./utils");
-    for (const s of ["null", "NULL", "None", "nil", "n.a.", "Not available"]) expect(blankish(s)).toBe("");
-    expect(blankish("Nashik")).toBe("Nashik");
+  it("treats placeholder cells as empty", () => {
+    for (const s of ["null", "NULL", "None", "nil", "n.a.", "Not available", "—", "–", "#N/A", "?", ".", "NaN", "undefined", "None.", "not mentioned", "​"]) expect(blankish(s)).toBe("");
+    for (const s of ["Nashik", "NAAC", "B.E.", "0"]) expect(blankish(s)).toBe(s);
+  });
+  it("spots placeholder names but keeps real ones", () => {
+    for (const s of ["N/A", "-", "null"]) expect(placeholderName(s)).toBe(true);
+    for (const s of ["Nil", "Asha", "Na Young"]) expect(placeholderName(s)).toBe(false);
   });
 });

@@ -8,9 +8,9 @@ import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { blankish, isReferral, parseDay, parseExperience, parseKind } from "@/lib/utils";
+import { blankish, isReferral, parseDay, parseExperience, parseKind, placeholderName } from "@/lib/utils";
 import { fromList } from "@/lib/education";
-import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
+import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner, placeFor } from "./learner-service";
 import { logSystemActivity } from "./leads";
 import { learnerScope } from "./scope";
 
@@ -89,7 +89,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
     const line = r + 1;
 
     try {
-      const name = v.name ?? "";
+      const name = placeholderName(v.name ?? "") ? "" : (v.name ?? "");
       const phones = splitList(v.phone ?? "");
       const emails = splitList(v.email ?? "");
       if (!name) throw new Error("Missing learner name.");
@@ -103,7 +103,8 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const rowKind = parseKind(v.kind);
       if (rowKind === undefined) throw new Error(`Type “${v.kind}” isn't Student or Working professional.`);
 
-      // Type comes from the file (empty = Student). A learner already saved keeps their own type.
+      // Type comes from the file (empty = Student). A learner already saved keeps their own type: their details are filled
+      // from the row only when the row's Type agrees (or is empty), so a college name never lands in a company or the reverse.
       // A student's college must be in the college list (otherwise the row is skipped); a professional's company is free text.
       const existingId = await findExistingLearner(phones, emails, scope);
       const [existing] = existingId ? await db.select({ kind: learners.kind, name: learners.name }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
@@ -112,13 +113,18 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
         const [open] = await db.select({ id: leads.id }).from(leads).innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId)).where(and(eq(leads.learnerId, existingId), eq(pipelineStages.kind, "open"))).limit(1);
         if (open) throw new Error(`${existing?.name ?? "This learner"} already has an open lead (#${open.id}), matched by phone or email.`);
       }
-      const professional = (existing?.kind ?? rowKind ?? "student") === "professional";
-      const collegeId = professional ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
-      if (!professional && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
-      // Each type's own fields; the other type's stay NULL (the database refuses a mix).
-      const place = professional
-        ? { kind: "professional" as const, collegeId: null, branch: null, year: null, qualification: null, company: v.college || null, designation: v.designation || null, experienceYears: parseExperience(v.experience) }
-        : { kind: "student" as const, collegeId, branch: fromList(lists.branches, opts.all.branch || v.branch), year: opts.all.year ?? parseYear(v.year), qualification: fromList(lists.degrees, v.qualification), company: null, designation: null, experienceYears: null };
+      const kind = existing?.kind ?? rowKind ?? "student";
+      const useRow = !existing || rowKind === null || rowKind === existing.kind;
+      const professional = kind === "professional";
+      const collegeId = professional || !useRow ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
+      if (!professional && useRow && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
+      // Each type's own fields; the other type's stay NULL (the database refuses a mix). A saved professional's company is
+      // only taken from a row that says Working professional (a sheet without Type has colleges in that column).
+      const place = !useRow
+        ? placeFor(kind, {})
+        : professional
+          ? placeFor("professional", { company: existing && rowKind === null ? null : v.college || null, designation: v.designation || null, experienceYears: parseExperience(v.experience) })
+          : placeFor("student", { collegeId, branch: fromList(lists.branches, opts.all.branch || v.branch), year: opts.all.year ?? parseYear(v.year), qualification: fromList(lists.degrees, v.qualification) });
 
       // ---------- check the enquiry's details first, so a bad row creates nothing
       const wantsEnquiry = !opts.learnersOnly;

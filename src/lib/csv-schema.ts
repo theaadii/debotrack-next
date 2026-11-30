@@ -16,7 +16,8 @@ export const COLUMNS: Column[] = [
   { key: "year", label: "Year of Study", aliases: ["year", "yearofstudy", "academicyear", "studyyear"], importable: true },
   { key: "title", label: "Lead Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },
   { key: "source", label: "Source", aliases: ["source", "leadsource"], importable: true },
-  { key: "kind", label: "Type", aliases: ["type", "learnertype", "category", "studentorprofessional", "profile"], importable: true },
+  // Not "category" (reservation category in Indian sheets) or "profile" (usually a LinkedIn link).
+  { key: "kind", label: "Type", aliases: ["type", "learnertype", "studentorprofessional", "studentprofessional"], importable: true },
   { key: "designation", label: "Designation", aliases: ["designation", "jobtitle", "role", "position", "currentrole"], importable: true },
   { key: "experience", label: "Years of Experience", aliases: ["experience", "yearsofexperience", "workexperience", "totalexperience", "exp", "yoe"], importable: true },
   { key: "referred_by", label: "Referred By", aliases: ["referredby", "referrer", "referredbyname"], importable: true },

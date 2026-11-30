@@ -6,7 +6,7 @@ Deboistech's admissions CRM: a full-stack TypeScript app. It keeps all its table
 |---|---|
 | Framework | Next.js 16 (App Router, Turbopack, **Cache Components + Partial Prefetching**), React 19 |
 | Language / UI | TypeScript, Tailwind CSS 4, Manrope, lucide icons, Recharts, Sonner toasts, next-themes (dark mode) |
-| Data | PostgreSQL via Drizzle ORM (`postgres.js`), all tables in their own `app` schema |
+| Data | PostgreSQL via Drizzle ORM (`pg` / node-postgres), all tables in their own `app` schema |
 | Auth | Own session auth: bcrypt, random session token (only its SHA-256 is stored), HTTP-only cookie, sign-in lockout |
 | Files | CSV and Excel import / export (`papaparse`, `exceljs`) |
 | Quality | strict TypeScript, ESLint (React Compiler rules), Vitest unit tests |
@@ -45,7 +45,7 @@ Everything the daily work needs, with the same behaviour and wording as the Lara
   Exports defuse spreadsheet formulas (`=`, `@`, `+cmd…`) so a malicious name cannot run in Excel.
 - **Programs & batches**, **Connections** (HOD / Principal / TPO contacts grouped by institution), **Activities** (today / overdue / upcoming / done).
 - **Dashboard**: key numbers, pipeline funnel, enquiries-per-day chart, follow-ups today, latest enquiries, by source, by program, upcoming batches, counsellors.
-- **Users, roles and permissions**: custom roles with per-feature permissions and a "sees only their own" scope; pipeline statuses, sources and lead types editable in Settings.
+- **Users, roles and permissions**: custom roles with per-feature permissions and a "sees only their own" scope; lead sources, activity types, degrees and branches editable in Settings (pipeline statuses are fixed).
 - **Server shutdown notice**: an administrator announces a shutdown; every open page shows a popup with download buttons for a read-only copy of that person's data.
 - Footer greeting and **clock**, dark mode, phone / tablet layout with a menu drawer, keyboard-friendly forms, accessible labels and live regions.
 

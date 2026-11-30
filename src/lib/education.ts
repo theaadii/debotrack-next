@@ -15,7 +15,9 @@ export const DEFAULT_BRANCHES = [
   "Chemical Engineering", "Biotechnology", "Computer Applications", "Commerce", "Management", "Pharmacy", "Other",
 ] as const;
 
-const key = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+import { normalizeHeader as key } from "./csv-schema";
+
+export { key as listKey };
 
 /** A typed or imported value written the list's way ("b. e" → "BE"); a value not in the list is kept as it was. */
 export function fromList(list: readonly string[], raw: string | null | undefined): string | null {

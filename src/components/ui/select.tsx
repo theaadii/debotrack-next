@@ -33,6 +33,7 @@ type Props = React.SelectHTMLAttributes<HTMLSelectElement> & {
   searchable?: boolean;
 };
 
+// Options are read from <option> children (also inside fragments and arrays), mirroring <select>: wrap them in a component and the list is empty.
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
 /**
@@ -47,7 +48,6 @@ export function Select({ className, children, unstyled, searchable = true, id, v
   const button = useRef<HTMLButtonElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const search = useRef<HTMLInputElement>(null);
-  const withSearch = searchable;
   const [query, setQuery] = useState("");
   // Matching ignores case, spaces and dots ("b e" finds "B.E."); indexes stay those of `options`.
   const shown = (i: number) => !query || norm(options[i]!.label).includes(norm(query));
@@ -91,7 +91,7 @@ export function Select({ className, children, unstyled, searchable = true, id, v
   const place = () => {
     const r = button.current!.getBoundingClientRect();
     const below = window.innerHeight - r.bottom;
-    const h = Math.min(288, options.length * 36 + 8) + (withSearch ? 48 : 0);
+    const h = Math.min(288, options.length * 36 + 8) + (searchable ? 48 : 0);
     const up = below < h + 8 && r.top > below;
     // As wide as the button at least, wider when the options need it; as tall as its options, up to a limit.
     setPos({
@@ -155,10 +155,10 @@ export function Select({ className, children, unstyled, searchable = true, id, v
       const next = k === "Home" ? move(-1, 1) : k === "End" ? move(options.length, -1) : move(active, k === "ArrowDown" ? 1 : -1);
       setActive(next);
       reveal(next);
-    } else if (k === "Enter" || (k === " " && !withSearch)) {
+    } else if (k === "Enter" || (k === " " && !searchable)) {
       e.preventDefault();
       pick(active >= 0 && shown(active) ? options[active] : undefined);
-    } else if (k.length === 1 && !withSearch) {
+    } else if (k.length === 1 && !searchable) {
       // Type to jump, like a native select.
       const t = typed.current;
       t.text = Date.now() - t.at < 700 ? t.text + k.toLowerCase() : k.toLowerCase();
@@ -174,23 +174,10 @@ export function Select({ className, children, unstyled, searchable = true, id, v
   const widths = (className ?? "").split(/\s+/).filter((c) => /^(\w+:)?(w-|min-w-|max-w-|flex-|basis-)/.test(c)).join(" ");
   return (
     <div className={cn(unstyled ? "relative inline-flex min-w-0 max-w-full" : "relative", !unstyled && (widths || "w-full"))}>
-      <select
-        ref={native}
-        name={name}
-        form={form}
-        required={required}
-        disabled={disabled}
-        {...(controlled ? { value } : { defaultValue })}
-        onChange={onChange}
-        tabIndex={-1}
-        aria-hidden
-        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
-      >
-        {children}
-      </select>
       <button
         ref={button}
         type="button"
+        role="combobox"
         id={id}
         disabled={disabled}
         popoverTarget={listId}
@@ -206,6 +193,21 @@ export function Select({ className, children, unstyled, searchable = true, id, v
         <span className="truncate">{selected?.label ?? ""}</span>
         <ChevronDown size={unstyled ? 13 : 16} aria-hidden className={cn("shrink-0 opacity-70 transition-transform", open && "rotate-180")} />
       </button>
+      {/* After the button, so a wrapping <label> (the filter panel) labels the button, not this hidden select. */}
+      <select
+        ref={native}
+        name={name}
+        form={form}
+        required={required}
+        disabled={disabled}
+        {...(controlled ? { value } : { defaultValue })}
+        onChange={onChange}
+        tabIndex={-1}
+        aria-hidden
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+      >
+        {children}
+      </select>
       <div
         ref={pop}
         id={listId}
@@ -224,7 +226,7 @@ export function Select({ className, children, unstyled, searchable = true, id, v
         style={{ position: "fixed", right: "auto", margin: 0, ...pos }}
         className="max-h-80 flex-col rounded-xl open:flex border border-border bg-card p-1 text-sm text-foreground shadow-xl"
       >
-        {withSearch && (
+        {searchable && (
           <input
             ref={search}
             type="search"
