@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
-import { isReferral, optional, optionalInt, optionalNumber, str, tidy } from "@/lib/utils";
+import { isReferral, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { fillBlankDetails, findExistingLearner, ownerAllowed, readPlace } from "@/server/learner-service";
@@ -262,11 +262,12 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   // A kind without a date (a note) is only its text.
   if (!kind.hasDate && !comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
 
-  // The browser sends a local date-time (no zone); the team works in India Standard Time.
+  // A follow-up is planned for a day (no time): stored as the start of that day in India Standard Time.
   const when = optional(form, "starts_at");
-  const startsAt = when ? new Date(`${when}:00+05:30`) : null;
-  if (startsAt && Number.isNaN(startsAt.getTime())) return { fieldErrors: { starts_at: "Enter a valid date and time." }, values: echo(form) };
-  if (kind.hasDate && !startsAt) return { fieldErrors: { starts_at: "Choose when it is planned." }, values: echo(form) };
+  const day = when ? parseDay(when) : null;
+  const startsAt = day ? new Date(`${day}T00:00:00+05:30`) : null;
+  if (when && !startsAt) return { fieldErrors: { starts_at: "Choose a date." }, values: echo(form) };
+  if (kind.hasDate && !startsAt) return { fieldErrors: { starts_at: "Choose the day it is planned for." }, values: echo(form) };
 
   await db.insert(activities).values({
     leadId, learnerId: lead.learnerId, userId: session.user.id, type: "user", typeId: kind.id,
@@ -286,6 +287,7 @@ export async function toggleActivityAction(activityId: number, leadId: number) {
   if (!a || a.type === "system" || !a.startsAt) return;
   await db.update(activities).set({ done: !a.done }).where(eq(activities.id, activityId));
   revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/activities");
   revalidatePath("/dashboard");
 }
 

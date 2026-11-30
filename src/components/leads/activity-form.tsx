@@ -7,6 +7,7 @@ import { ErrorSummary } from "@/components/form-chrome";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useCloseSheet } from "@/components/ui/sheet";
 import type { FormState } from "@/lib/form-state";
+import { DateInput } from "@/components/ui/date-input";
 
 type Kind = { id: number; name: string; hasDate: boolean };
 
@@ -38,8 +39,8 @@ export function ActivityForm({ action, types }: { action: (state: FormState, for
         </Select>
       </Field>
       {planned && (
-        <Field label="When" htmlFor="act-when" required error={state.fieldErrors?.starts_at}>
-          <Input id="act-when" name="starts_at" type="datetime-local" defaultValue={state.values?.starts_at} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />
+        <Field label="On" htmlFor="act-when" required error={state.fieldErrors?.starts_at}>
+          <DateInput key={state.values?.starts_at ?? "init"} id="act-when" name="starts_at" defaultValue={state.values?.starts_at ?? ""} clearable={false} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />
         </Field>
       )}
       {planned && (

@@ -59,7 +59,8 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableElement>) {
   return (
     <div className="thin-scroll overflow-x-auto">
-      <table className={cn("w-full min-w-max border-collapse text-sm", className)} {...props} />
+      {/* No line under the last row: the card's edge already ends the table. */}
+      <table className={cn("w-full min-w-max border-collapse text-sm [&_tbody_tr:last-child_td]:border-b-0", className)} {...props} />
     </div>
   );
 }

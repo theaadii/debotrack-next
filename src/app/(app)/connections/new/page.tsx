@@ -15,7 +15,7 @@ export default async function NewConnectionPage() {
   return (
     <>
       <PageHeader title="Add connection" crumbs={[{ label: "Connections", href: "/connections" }, { label: "Add" }]} />
-      <Card className="max-w-3xl"><ActionForm action={saveConnectionAction.bind(null, null)} submitLabel="Save connection" cancelHref="/connections"><ConnectionFields colleges={options.colleges} /></ActionForm></Card>
+      <Card className="max-w-3xl"><ActionForm action={saveConnectionAction.bind(null, null)} submitLabel="Save connection" cancelHref="/connections"><ConnectionFields colleges={options.colleges} designations={options.designations} branches={options.branches} /></ActionForm></Card>
     </>
   );
 }

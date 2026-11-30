@@ -98,7 +98,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
         tooLong(name, LIMITS.name, "The name") ?? listProblem(phones, phoneProblem) ?? listProblem(emails, emailProblem) ??
         tooLong(opts.all.branch || v.branch, LIMITS.short, "The branch") ??
         tooLong(v.city, LIMITS.short, "The city") ?? tooLong(v.qualification, LIMITS.short, "The degree / course") ?? tooLong(v.title, LIMITS.short, "The title") ??
-        tooLong(v.college, LIMITS.short, "The school / college / company") ?? tooLong(v.designation, LIMITS.short, "The designation") ?? tooLong(v.remarks, LIMITS.long, "The remarks");
+        tooLong(v.college, LIMITS.short, "The school / college / company") ?? tooLong(v.work_designation, LIMITS.short, "The work designation") ?? tooLong(v.remarks, LIMITS.long, "The remarks");
       if (bad) throw new Error(bad);
       const rowKind = parseKind(v.kind);
       if (rowKind === undefined) throw new Error(`Type “${v.kind}” isn't Student or Working professional.`);
@@ -123,7 +123,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const place = !useRow
         ? placeFor(kind, {})
         : professional
-          ? placeFor("professional", { company: existing && rowKind === null ? null : v.college || null, designation: v.designation || null, experienceYears: parseExperience(v.experience) })
+          ? placeFor("professional", { company: existing && rowKind === null ? null : v.college || null, workDesignation: v.work_designation || null, experienceYears: parseExperience(v.experience) })
           : placeFor("student", { collegeId, branch: fromList(lists.branches, opts.all.branch || v.branch), year: opts.all.year ?? parseYear(v.year), qualification: fromList(lists.degrees, v.qualification) });
 
       // ---------- check the enquiry's details first, so a bad row creates nothing

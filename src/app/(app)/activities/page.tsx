@@ -6,9 +6,12 @@ import { activities, activityTypes, leads, learners, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { Badge, Card } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/page";
-import { formatDateTime, niceName } from "@/lib/utils";
+import { formatDate, niceName } from "@/lib/utils";
 import { TZ } from "@/server/scope";
 import { Blank } from "@/components/ui/blank";
+import { Button } from "@/components/ui/button";
+import { Check, RotateCcw } from "lucide-react";
+import { toggleActivityAction } from "../leads/actions";
 
 export const metadata: Metadata = { title: "Activities" };
 
@@ -17,10 +20,12 @@ const TABS = [
   { key: "overdue", label: "Overdue" },
   { key: "upcoming", label: "Upcoming" },
   { key: "done", label: "Done" },
+  { key: "all", label: "All" },
 ] as const;
 
 export default async function ActivitiesPage({ searchParams }: PageProps<"/activities">) {
   const session = await requirePermission("leads.view");
+  const canMark = session.can("activities.manage");
   const raw = (await searchParams).tab;
   const tab = TABS.some((t) => t.key === raw) ? (raw as (typeof TABS)[number]["key"]) : "today";
 
@@ -32,7 +37,8 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
     tab === "today" ? sql`${planned} and not ${activities.done} and ${day} = ${today}`
     : tab === "overdue" ? sql`${planned} and not ${activities.done} and ${activities.startsAt} < now() and ${day} < ${today}`
     : tab === "upcoming" ? sql`${planned} and not ${activities.done} and ${day} > ${today}`
-    : sql`${planned} and ${activities.done}`;
+    : tab === "done" ? sql`${planned} and ${activities.done}`
+    : planned;
 
   const own = session.user.viewScope === "own" ? sql`and (${leads.ownerId} = ${session.user.id} or ${activities.userId} = ${session.user.id})` : sql``;
 
@@ -44,7 +50,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
     .leftJoin(users, eq(users.id, activities.userId))
     .leftJoin(activityTypes, eq(activityTypes.id, activities.typeId))
     .where(and(sql`${where} ${own}`))
-    .orderBy(tab === "done" ? desc(activities.startsAt) : sql`${activities.startsAt} asc`)
+    .orderBy(tab === "done" || tab === "all" ? desc(activities.startsAt) : sql`${activities.startsAt} asc`)
     .limit(200);
 
   return (
@@ -74,7 +80,14 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                 </div>
                 <div className="flex items-center gap-2">
                   {a.kind && <Badge tone="neutral">{a.kind}</Badge>}
-                  <span className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.startsAt)}</span>
+                  <span className="text-xs tabular-nums text-muted-foreground">{formatDate(a.startsAt)}</span>
+                  {canMark && a.leadId && (
+                    <form action={toggleActivityAction.bind(null, a.id, a.leadId)}>
+                      <Button type="submit" size="sm" variant={a.done ? "ghost" : "secondary"} title={a.done ? "Move it back to open" : undefined}>
+                        {a.done ? <><RotateCcw size={14} aria-hidden /> Reopen</> : <><Check size={14} aria-hidden /> Mark done</>}
+                      </Button>
+                    </form>
+                  )}
                 </div>
               </li>
             ))}

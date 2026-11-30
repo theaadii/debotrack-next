@@ -50,7 +50,7 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
     items: [
       { key: "settings.users", label: "Manage users" },
       { key: "settings.roles", label: "Manage roles" },
-      { key: "settings.pipeline", label: "Manage lead sources, activity types, degrees and branches" },
+      { key: "settings.pipeline", label: "Manage lead sources, activity types, degrees, branches and designations" },
       { key: "notice.manage", label: "Send server shutdown notices" },
     ],
   },

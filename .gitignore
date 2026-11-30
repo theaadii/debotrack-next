@@ -49,3 +49,4 @@ next-env.d.ts
 
 # local handoff notes (not for the repo)
 /DEPLOYMENT-HANDOFF.md
+bugs.md

@@ -6,7 +6,7 @@ import { requirePermission } from "@/lib/auth";
 import { listQuotes, QUOTE_SORTS, quoteNumber } from "@/server/quotes";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
+import { Select } from "@/components/ui/field";
 import { Avatar } from "@/components/ui/avatar";
 import { Blank } from "@/components/ui/blank";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
@@ -15,8 +15,9 @@ import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-
 import { getOptions } from "@/server/options";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, istDate, niceName } from "@/lib/utils";
+import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
+import { DateInput } from "@/components/ui/date-input";
 
 export const metadata: Metadata = { title: "Quotes" };
 const PAGE_SIZE = 25;
@@ -44,7 +45,6 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
   ]);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
-  const today = istDate();
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
@@ -90,8 +90,8 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
               </Select>
             </FilterField>
           )}
-          <FilterField label="Created from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
-          <FilterField label="Created to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
+          <FilterField label="Created from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
+          <FilterField label="Created to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
         </FilterBar>
         {rows.length === 0 ? (
           <EmptyState
@@ -109,7 +109,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
               </thead>
               <tbody>
                 {rows.map((r, i) => {
-                  const expired = !!r.expiredAt && r.expiredAt < today;
+                  const expired = r.expired;
                   return (
                     <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
                       <Td>

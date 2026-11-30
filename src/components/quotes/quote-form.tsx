@@ -9,11 +9,12 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { LearnerPicker, type PickedLearner } from "@/components/quotes/learner-picker";
 import type { FormState } from "@/lib/form-state";
-import { calcLine, calcQuote, type DiscountKind } from "@/lib/quote-calc";
-import { formatMoney } from "@/lib/utils";
+import { calcLine, calcQuote, quoteItem, type DiscountKind, type QuoteItemValues } from "@/lib/quote-calc";
+import { formatMoney, istDate } from "@/lib/utils";
 import type { Options } from "@/server/options";
+import { DateInput } from "@/components/ui/date-input";
 
-export type QuoteItemValues = { key: string; sku: string; name: string; quantity: string; price: string; discountKind: DiscountKind; discountValue: string; taxPercent: string };
+export type { QuoteItemValues };
 
 export type QuoteFormValues = {
   subject: string;
@@ -34,8 +35,9 @@ export type QuoteFormValues = {
   items: QuoteItemValues[];
 };
 
+// Lines added in the browser; server-built lines are keyed "saved-…" / "lead", so the keys never clash.
 let counter = 0;
-export const newItem = (over: Partial<QuoteItemValues> = {}): QuoteItemValues => ({ key: `i${++counter}-${Date.now()}`, sku: "", name: "", quantity: "1", price: "", discountKind: "percent", discountValue: "", taxPercent: "", ...over });
+const newItem = (over: Partial<Omit<QuoteItemValues, "key">> = {}) => quoteItem(`i${++counter}`, over);
 
 const num = (s: string) => {
   const n = Number(s.replace(/,/g, ""));
@@ -49,6 +51,7 @@ export function QuoteForm({
   canPickOwner,
   submitLabel,
   cancelHref,
+  defaultValidDays,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   options: Options;
@@ -56,6 +59,8 @@ export function QuoteForm({
   canPickOwner: boolean;
   submitLabel: string;
   cancelHref: string;
+  /** New quotes: "Valid until" starts this many days from today when not given. */
+  defaultValidDays?: number;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const ref = useRef<HTMLFormElement>(null);
@@ -107,7 +112,7 @@ export function QuoteForm({
                 <Input id="subject" name="subject" defaultValue={v("subject")} maxLength={200} aria-required aria-invalid={err("subject") ? true : undefined} aria-describedby={err("subject") ? "subject-error" : undefined} placeholder="e.g. Full stack program, January batch" />
               </Field>
               <Field label="Valid until" htmlFor="expired_at" error={err("expired_at")}>
-                <Input id="expired_at" name="expired_at" type="date" defaultValue={v("expired_at")} aria-invalid={err("expired_at") ? true : undefined} />
+                <DateInput key={echoKey(state, "expired_at")} id="expired_at" name="expired_at" defaultValue={v("expired_at") || (defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
               </Field>
               {canPickOwner && (
                 <Field label="Counsellor" htmlFor="owner_id">

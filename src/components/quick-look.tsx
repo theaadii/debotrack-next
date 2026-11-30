@@ -15,7 +15,7 @@ export type QuickLookData = {
   /** The learner's lead, when the list is of leads: adds an "Open lead" button. */
   leadId?: number;
   college?: string | null;
-  /** Branch · year for a student, designation · experience for a professional. */
+  /** Branch · year for a student, work designation · experience for a professional. */
   detail?: string | null;
   city?: string | null;
   owner?: string | null;

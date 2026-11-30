@@ -25,7 +25,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
   const q = connectionQuery(sp.q);
 
   const rows = await db
-    .select({ id: connections.id, name: connections.name, designation: connections.designation, phone: connections.phone, email: connections.email, notes: connections.notes, institution: colleges.name })
+    .select({ id: connections.id, name: connections.name, designation: connections.designation, branch: connections.branch, phone: connections.phone, email: connections.email, notes: connections.notes, institution: colleges.name })
     .from(connections)
     .leftJoin(colleges, eq(colleges.id, connections.collegeId))
     .where(connectionSearch(q))
@@ -69,7 +69,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         {manage ? <Link href={`/connections/${p.id}/edit`} className="font-semibold text-brand hover:underline">{p.name}</Link> : <span className="font-semibold">{p.name}</span>}
-                        {p.designation && <Badge tone="neutral">{p.designation}</Badge>}
+                        {p.designation && <Badge tone="neutral">{p.branch ? `${p.designation} · ${p.branch}` : p.designation}</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         {p.phone && <a href={`tel:${p.phone}`} className="mr-3 hover:underline">{p.phone}</a>}

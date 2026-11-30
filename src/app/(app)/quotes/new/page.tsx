@@ -7,13 +7,12 @@ import { getOptions } from "@/server/options";
 import { getLead } from "@/server/leads";
 import { learnerScope } from "@/server/scope";
 import { PageHeader } from "@/components/ui/page";
-import { newItem, QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
-import { istDate, parseId } from "@/lib/utils";
+import { QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
+import { quoteItem } from "@/lib/quote-calc";
+import { parseId } from "@/lib/utils";
 import { createQuoteAction } from "../actions";
 
 export const metadata: Metadata = { title: "Create quote" };
-
-const inThirtyDays = () => istDate(30);
 
 export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/new">) {
   const session = await requirePermission("quotes.create");
@@ -21,7 +20,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   const options = await getOptions();
 
   const base: QuoteFormValues = {
-    subject: "", description: "", expired_at: inThirtyDays(), owner_id: "", lead_id: "", adjustment: "",
+    subject: "", description: "", expired_at: "", owner_id: "", lead_id: "", adjustment: "",
     bill_address: "", bill_city: "", bill_state: "", bill_postcode: "", bill_country: "India", recipient_kind: "learner", recipient_name: "", recipient_contact: "", learner: null, items: [],
   };
 
@@ -36,7 +35,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
     base.bill_city = lead.city ?? "";
     if (name && lead.courseFee) {
       base.items = [
-        newItem({
+        quoteItem("lead", {
           name,
           price: String(Number(lead.courseFee)),
           discountKind: lead.discountType === "fixed" ? "amount" : "percent",
@@ -62,7 +61,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   return (
     <>
       <PageHeader title="Create quote" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Quotes", href: "/quotes" }, { label: "Create" }]} />
-      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} submitLabel="Save quote" cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
+      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} submitLabel="Save quote" defaultValidDays={30} cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
     </>
   );
 }

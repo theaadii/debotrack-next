@@ -18,6 +18,7 @@ export const useCloseSheet = () => useContext(CloseCtx);
 export function Sheet({
   label,
   title,
+  variant = "secondary",
   position = "bottom",
   openParam,
   initialOpen = false,
@@ -25,6 +26,7 @@ export function Sheet({
 }: {
   label: React.ReactNode;
   title: string;
+  variant?: "primary" | "secondary";
   position?: "bottom" | "center";
   openParam?: string;
   initialOpen?: boolean;
@@ -52,7 +54,7 @@ export function Sheet({
 
   return (
     <>
-      <Button type="button" variant="secondary" onClick={() => dialog.current?.showModal()}>{label}</Button>
+      <Button type="button" variant={variant} onClick={() => dialog.current?.showModal()}>{label}</Button>
       <dialog
         ref={dialog}
         onClose={onClose}

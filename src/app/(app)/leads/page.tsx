@@ -23,6 +23,7 @@ import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
+import { DateInput } from "@/components/ui/date-input";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -179,8 +180,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           )}
           <FilterField label="Fee from (₹)"><Input name="min_fee" type="number" min={0} step={1000} defaultValue={filters.minFee} className="w-full" /></FilterField>
           <FilterField label="Fee up to (₹)"><Input name="max_fee" type="number" min={0} step={1000} defaultValue={filters.maxFee} className="w-full" /></FilterField>
-          <FilterField label="Lead from"><Input name="from" type="date" defaultValue={filters.from} className="w-full" /></FilterField>
-          <FilterField label="Lead to"><Input name="to" type="date" defaultValue={filters.to} className="w-full" /></FilterField>
+          <FilterField label="Lead from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
+          <FilterField label="Lead to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

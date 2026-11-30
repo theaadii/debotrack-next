@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CalendarClock, CalendarPlus, CheckCircle2, Circle, Info, StickyNote } from "lucide-react";
+import { CalendarClock, CheckCircle2, Circle, Info, StickyNote } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { getLead, getLeadActivities } from "@/server/leads";
 import { getOptions } from "@/server/options";
@@ -48,7 +48,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         actions={
           <>
             {canLog && (
-              <Sheet label={<><CalendarPlus size={15} aria-hidden /> Plan</>} title="Add a note or plan a follow-up" position="center">
+              <Sheet label="Follow-up" variant="primary" title="Add a note or plan a follow-up" position="center">
                 <ActivityForm action={addActivityAction.bind(null, id)} types={options.activityTypes} />
               </Sheet>
             )}
@@ -124,7 +124,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                       {a.comment && <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted-foreground">{a.comment}</p>}
                       {planned && (
                         <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                          <CalendarClock size={13} aria-hidden /> Planned for {formatDateTime(a.startsAt)}
+                          <CalendarClock size={13} aria-hidden /> Planned for {formatDate(a.startsAt)}
                         </p>
                       )}
                       {planned && canLog && (

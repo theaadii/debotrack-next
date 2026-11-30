@@ -54,3 +54,14 @@ export function calcQuote(lines: QuoteLineInput[], adjustment: number): QuoteTot
   const adj = toPaise(adjustment);
   return { subTotal: toRupees(sub), discountAmount: toRupees(disc), taxAmount: toRupees(tax), adjustmentAmount: toRupees(adj), grandTotal: toRupees(sub - disc + tax + adj) };
 }
+
+/** One quote line as the form holds it (all text, as typed). `key` only tells React the rows apart. */
+export type QuoteItemValues = { key: string; sku: string; name: string; quantity: string; price: string; discountKind: DiscountKind; discountValue: string; taxPercent: string };
+
+/**
+ * A quote line for the form. Plain data with no clock or randomness, so server pages (saved lines, a lead's course)
+ * can build it too; pass a key that's unique in the form.
+ */
+export const quoteItem = (key: string, over: Partial<Omit<QuoteItemValues, "key">> = {}): QuoteItemValues => ({
+  key, sku: "", name: "", quantity: "1", price: "", discountKind: "percent", discountValue: "", taxPercent: "", ...over,
+});

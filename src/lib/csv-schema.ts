@@ -1,6 +1,6 @@
 /** The columns of the enquiry spreadsheet — one definition shared by the template, the importer and the exporter. */
 export type ColKey =
-  | "lead_id" | "referred_by" | "kind" | "designation" | "experience" | "name" | "phone" | "email" | "college" | "branch" | "year" | "title" | "source" | "stage" | "counsellor"
+  | "lead_id" | "referred_by" | "kind" | "work_designation" | "experience" | "name" | "phone" | "email" | "college" | "branch" | "year" | "title" | "source" | "stage" | "counsellor"
   | "course_fee" | "expected_close_date" | "program" | "batch" | "city" | "qualification" | "discount_type" | "discount_value"
   | "final_fee" | "remarks" | "lost_reason" | "created_at" | "closed_at";
 
@@ -18,7 +18,7 @@ export const COLUMNS: Column[] = [
   { key: "source", label: "Source", aliases: ["source", "leadsource"], importable: true },
   // Not "category" (reservation category in Indian sheets) or "profile" (usually a LinkedIn link).
   { key: "kind", label: "Type", aliases: ["type", "learnertype", "studentorprofessional", "studentprofessional"], importable: true },
-  { key: "designation", label: "Designation", aliases: ["designation", "jobtitle", "role", "position", "currentrole"], importable: true },
+  { key: "work_designation", label: "Work Designation", aliases: ["workdesignation", "designation", "jobtitle", "role", "position", "currentrole"], importable: true },
   { key: "experience", label: "Years of Experience", aliases: ["experience", "yearsofexperience", "workexperience", "totalexperience", "exp", "yoe"], importable: true },
   { key: "referred_by", label: "Referred By", aliases: ["referredby", "referrer", "referredbyname"], importable: true },
   { key: "stage", label: "Stage", aliases: ["stage", "leadstage", "pipelinestage", "status"], importable: true },
@@ -39,8 +39,8 @@ export const COLUMNS: Column[] = [
 ];
 
 /** Columns offered in the template: the importable ones except the Lead ID. */
-export const TEMPLATE_KEYS: ColKey[] = ["name", "phone", "email", "kind", "college", "qualification", "branch", "year", "designation", "experience", "city", "source", "referred_by", "program", "batch", "counsellor", "expected_close_date", "remarks"];
-export const LEARNER_TEMPLATE_KEYS: ColKey[] = ["name", "phone", "email", "kind", "college", "qualification", "branch", "year", "designation", "experience", "city"];
+export const TEMPLATE_KEYS: ColKey[] = ["name", "phone", "email", "kind", "college", "qualification", "branch", "year", "work_designation", "experience", "city", "source", "referred_by", "program", "batch", "counsellor", "expected_close_date", "remarks"];
+export const LEARNER_TEMPLATE_KEYS: ColKey[] = ["name", "phone", "email", "kind", "college", "qualification", "branch", "year", "work_designation", "experience", "city"];
 
 export const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, "");
 

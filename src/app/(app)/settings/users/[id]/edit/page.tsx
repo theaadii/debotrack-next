@@ -24,7 +24,7 @@ export default async function EditUserPage({ params }: PageProps<"/settings/user
       <PageHeader title={`Edit · ${u.name}`} crumbs={[{ label: "Settings", href: "/settings" }, { label: "Users", href: "/settings/users" }, { label: u.name }]} />
       <Card className="max-w-3xl">
         <ActionForm action={saveUserAction.bind(null, id)} submitLabel="Save changes" cancelHref="/settings/users">
-          <UserFields editing roles={rs} d={{ name: u.name, email: u.email, role_id: String(u.roleId), active: u.active }} />
+          <UserFields editing roles={rs} d={{ name: u.name, email: u.email, role_id: String(u.roleId) }} />
         </ActionForm>
       </Card>
     </>

@@ -12,7 +12,7 @@ import { Blank } from "@/components/ui/blank";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, istDate, niceName, parseId } from "@/lib/utils";
+import { formatDate, formatMoney, niceName, parseId } from "@/lib/utils";
 import { deleteQuoteAction } from "../actions";
 
 export const metadata: Metadata = { title: "Quote" };
@@ -24,7 +24,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const q = await getQuote(session, id);
   if (!q) notFound();
 
-  const expired = !!q.expiredAt && q.expiredAt < istDate();
+  const expired = q.expired;
   const a = q.billingAddress;
   const addressLines = [a?.address, [a?.city, a?.postcode].filter(Boolean).join(" "), a?.state, a?.country].filter(Boolean) as string[];
   const adjustment = Number(q.adjustmentAmount);

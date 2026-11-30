@@ -1,4 +1,4 @@
-import { CheckboxField, FormGrid, SelectField, TextField } from "@/components/forms";
+import { FormGrid, SelectField, TextField } from "@/components/forms";
 
 export function UserFields({
   roles,
@@ -6,7 +6,7 @@ export function UserFields({
   editing,
 }: {
   roles: { id: number; name: string }[];
-  d?: { name?: string; email?: string; role_id?: string; active?: boolean };
+  d?: { name?: string; email?: string; role_id?: string };
   editing?: boolean;
 }) {
   return (
@@ -22,7 +22,6 @@ export function UserFields({
         autoComplete="new-password"
         hint="At least 10 characters, with upper-case, lower-case and a number."
       />
-      <CheckboxField name="active" label="Active (can sign in)" defaultChecked={d?.active ?? true} className="flex items-center gap-2 text-sm font-semibold md:col-span-2" />
     </FormGrid>
   );
 }
