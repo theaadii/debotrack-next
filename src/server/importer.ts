@@ -8,7 +8,7 @@ import { computeFinalFee, type DiscountType } from "@/lib/fees";
 import { keysFor, splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { blankish, isReferral, parseDay } from "@/lib/utils";
+import { blankish, isReferral, parseDay, parseExperience, parseKind } from "@/lib/utils";
 import { fromList } from "@/lib/education";
 import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner } from "./learner-service";
 import { logSystemActivity } from "./leads";
@@ -97,11 +97,14 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const bad =
         tooLong(name, LIMITS.name, "The name") ?? listProblem(phones, phoneProblem) ?? listProblem(emails, emailProblem) ??
         tooLong(opts.all.branch || v.branch, LIMITS.short, "The branch") ??
-        tooLong(v.city, LIMITS.short, "The city") ?? tooLong(v.qualification, LIMITS.short, "The degree / course") ?? tooLong(v.title, LIMITS.short, "The title");
+        tooLong(v.city, LIMITS.short, "The city") ?? tooLong(v.qualification, LIMITS.short, "The degree / course") ?? tooLong(v.title, LIMITS.short, "The title") ??
+        tooLong(v.college, LIMITS.short, "The school / college / company") ?? tooLong(v.designation, LIMITS.short, "The designation") ?? tooLong(v.remarks, LIMITS.long, "The remarks");
       if (bad) throw new Error(bad);
+      const rowKind = parseKind(v.kind);
+      if (rowKind === undefined) throw new Error(`Type “${v.kind}” isn't Student or Working professional.`);
 
-      // New learners are imported as students: their college must already be in the list, otherwise the row is skipped.
-      // An already-saved working professional keeps their company, so the column is ignored for them (an export lists it there).
+      // Type comes from the file (empty = Student). A learner already saved keeps their own type.
+      // A student's college must be in the college list (otherwise the row is skipped); a professional's company is free text.
       const existingId = await findExistingLearner(phones, emails, scope);
       const [existing] = existingId ? await db.select({ kind: learners.kind, name: learners.name }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
       // One open lead per learner: a second import of the same person is skipped (the file's Lead ID column updates instead).
@@ -109,11 +112,13 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
         const [open] = await db.select({ id: leads.id }).from(leads).innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId)).where(and(eq(leads.learnerId, existingId), eq(pipelineStages.kind, "open"))).limit(1);
         if (open) throw new Error(`${existing?.name ?? "This learner"} already has an open lead (#${open.id}), matched by phone or email.`);
       }
-      const professional = existing?.kind === "professional";
+      const professional = (existing?.kind ?? rowKind ?? "student") === "professional";
       const collegeId = professional ? null : (opts.all.collegeId ?? (v.college ? await college(v.college) : null));
       if (!professional && v.college && !opts.all.collegeId && !collegeId) throw new Error(`College “${v.college}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
-      const branch = fromList(lists.branches, opts.all.branch || v.branch);
-      const year = opts.all.year ?? parseYear(v.year);
+      // Each type's own fields; the other type's stay NULL (the database refuses a mix).
+      const place = professional
+        ? { kind: "professional" as const, collegeId: null, branch: null, year: null, qualification: null, company: v.college || null, designation: v.designation || null, experienceYears: parseExperience(v.experience) }
+        : { kind: "student" as const, collegeId, branch: fromList(lists.branches, opts.all.branch || v.branch), year: opts.all.year ?? parseYear(v.year), qualification: fromList(lists.degrees, v.qualification), company: null, designation: null, experienceYears: null };
 
       // ---------- check the enquiry's details first, so a bad row creates nothing
       const wantsEnquiry = !opts.learnersOnly;
@@ -149,11 +154,11 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       let learnerId = existingId;
       if (learnerId) {
         // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
-        if (await fillBlankDetails(learnerId, { collegeId, branch, year, city: v.city || null, qualification: fromList(lists.degrees, v.qualification), phones, emails })) result.learnersUpdated++;
+        if (await fillBlankDetails(learnerId, { ...place, city: v.city || null, phones, emails })) result.learnersUpdated++;
       } else {
         const [created] = await db
           .insert(learners)
-          .values({ name, phones, emails, ...keysFor(phones, emails), collegeId, branch, year, city: v.city || null, qualification: fromList(lists.degrees, v.qualification), ownerId: assigned })
+          .values({ name, phones, emails, ...keysFor(phones, emails), ...place, city: v.city || null, ownerId: assigned })
           .returning({ id: learners.id });
         learnerId = created!.id;
         result.learnersCreated++;

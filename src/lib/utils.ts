@@ -73,8 +73,11 @@ export function tidy(value: string): string {
   return value.replace(/\s+/g, " ").trim();
 }
 
-/** A spreadsheet cell of "N/A", "NA" or "-" (what exports write for "never set") reads back as empty. Not for names. */
-export const blankish = (s: string) => (/^(n\/?a|-+)$/i.test(s) ? "" : s);
+/**
+ * A spreadsheet cell that means "nothing" reads back as empty, so it is saved as NULL: "N/A", "NA", "n.a.", "-", "null",
+ * "none", "nil", "not available" (exports write N/A for "never set"; other people's sheets use the rest). Not for names.
+ */
+export const blankish = (s: string) => (/^(n\.?\/?a\.?|-+|null|none|nil|not available|not applicable)$/i.test(s.trim()) ? "" : s);
 
 /** Reads a form value as a trimmed string ("" when missing). */
 export function str(form: FormData, key: string): string {
@@ -146,4 +149,25 @@ export const experienceLabel = (n: number | null | undefined) =>
 export function placeDetail(l: { kind: string; branch: string | null; year: number | null; designation: string | null; experienceYears: number | null }): string {
   const parts = l.kind === "professional" ? [l.designation, experienceLabel(l.experienceYears)] : [l.branch, l.year ? yearLabel(l.year) : null];
   return parts.filter(Boolean).join(" · ");
+}
+
+/** A Type cell: "Student" / "Working professional" and the usual ways people write them; "" → null (the importer then uses Student). Unknown → undefined. */
+export function parseKind(raw: string | null | undefined): "student" | "professional" | null | undefined {
+  const s = (raw ?? "").trim().toLowerCase();
+  if (!s) return null;
+  if (/prof|work|employ|job|corporate|industry|^wp$/.test(s)) return "professional";
+  if (/student|fresher|college|school|graduate|undergrad|^ug$|^pg$/.test(s)) return "student";
+  return undefined;
+}
+
+/** A Years of Experience cell ("3", "2-3 years", "5+", "fresher", "6 yrs") as the stored range value (0, 2, 4 or 6); unreadable → null. */
+export function parseExperience(raw: string | null | undefined): number | null {
+  const s = (raw ?? "").trim().toLowerCase();
+  if (!s) return null;
+  if (/fresher|^none$|^nil$/.test(s)) return 0;
+  const m = /(\d+(?:\.\d+)?)/.exec(s);
+  if (!m) return null;
+  const n = Number(m[1]);
+  if (/\+/.test(s) && n >= 5) return 6;
+  return n < 2 ? 0 : n < 4 ? 2 : n < 6 ? 4 : 6;
 }

@@ -39,3 +39,33 @@ describe("education lists", () => {
     expect(listOptions(DEGREES, "BCA").length).toBe(DEGREES.length);
   });
 });
+
+describe("import cells", () => {
+  it("reads Type the ways people write it", async () => {
+    const { parseKind } = await import("./utils");
+    expect(parseKind("Working professional")).toBe("professional");
+    expect(parseKind("employee")).toBe("professional");
+    expect(parseKind("Student")).toBe("student");
+    expect(parseKind("fresher")).toBe("student");
+    expect(parseKind("")).toBeNull();
+    expect(parseKind("alien")).toBeUndefined();
+  });
+  it("puts Years of Experience in its range", async () => {
+    const { parseExperience } = await import("./utils");
+    expect(parseExperience("0-1 years")).toBe(0);
+    expect(parseExperience("1.5")).toBe(0);
+    expect(parseExperience("2-3 years")).toBe(2);
+    expect(parseExperience("3 yrs")).toBe(2);
+    expect(parseExperience("5")).toBe(4);
+    expect(parseExperience("5+ years")).toBe(6);
+    expect(parseExperience("10")).toBe(6);
+    expect(parseExperience("fresher")).toBe(0);
+    expect(parseExperience("lots")).toBeNull();
+    expect(parseExperience("")).toBeNull();
+  });
+  it("treats placeholder cells as empty", async () => {
+    const { blankish } = await import("./utils");
+    for (const s of ["null", "NULL", "None", "nil", "n.a.", "Not available"]) expect(blankish(s)).toBe("");
+    expect(blankish("Nashik")).toBe("Nashik");
+  });
+});

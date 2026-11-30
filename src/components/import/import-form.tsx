@@ -137,7 +137,7 @@ export function ImportForm({
             ? "Columns: Name, Designation, Phone, Email, School / College, Notes. The School / College must already be in the college list."
             : mode === "colleges"
             ? "Columns: Name, City, Website. Names already in the list are skipped."
-            : "The School / College column must match a name in the college list; rows that don't are skipped. Your own file works too: columns are matched by their titles (Name, Phone, Email, College, Branch, Year…), in any order."}
+            : "Required: Learner Name, and a Phone or an Email (at least one). Everything else is optional and saved as empty when missing. Type is Student unless it says Working professional; a student's School / College must be in the college list, a professional's company is any text. Your own file works too: columns are matched by their titles, in any order."}
         </p>
         <div className="flex gap-2">
           <a href={`/api/template?for=${mode}&format=csv`} className="rounded-full border border-foreground px-4 py-2 text-sm font-semibold hover:bg-brand-tint">Download CSV template</a>

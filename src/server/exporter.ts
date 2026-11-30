@@ -15,6 +15,7 @@ type Cell = string | number | null;
 const NA = "N/A";
 const date = (d: Date | string | null) => formatDate(d);
 const stamp = (d: Date | null) => formatDateTime(d);
+const experienceRange = (n: number | null) => (n === null ? NA : (EXPERIENCE_RANGES.find((x) => x.value === n)?.label ?? String(n)));
 const label = (key: ColKey) => COLUMNS.find((c) => c.key === key)!.label;
 
 export type Built = { headers: string[]; rows: Cell[][] };
@@ -28,6 +29,7 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
       const by: Record<ColKey, Cell> = {
         lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? NA, branch: r.branch ?? NA,
         year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, referred_by: r.referredBy ?? NA,
+        kind: r.kind === "professional" ? "Working professional" : "Student", designation: r.designation ?? NA, experience: experienceRange(r.experienceYears),
         stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: date(r.expectedCloseDate),
         program: r.program ?? NA, batch: r.batch ?? NA, city: r.city ?? NA, qualification: r.qualification ?? NA,
         discount_type: r.discountType === "percent" ? "Percent" : r.discountType === "fixed" ? "Fixed" : NA,
@@ -43,7 +45,7 @@ export async function buildLearnersExport(session: Session, filters: LearnerFilt
   const rows = await allLearners(session, filters);
   return {
     headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Designation", "Years of Experience", "Type", "Counsellor", "Leads", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, r.experienceYears === null ? NA : EXPERIENCE_RANGES.find((x) => x.value === r.experienceYears)?.label ?? r.experienceYears, r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
+    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.designation ?? NA, experienceRange(r.experienceYears), r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, date(r.createdAt)]),
   };
 }
 
@@ -61,8 +63,10 @@ export function buildTemplate(kind: "leads" | "learners" | "connections" | "coll
   if (kind === "colleges") return { headers: ["Name", "City", "Website"], rows: [["Sample Engineering College", "Nashik", "https://example.edu"]] };
   if (kind === "connections") return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: [["Dr. A. Sharma", "HOD", "98765 43210", "sharma@college.edu", "Sample Engineering College", "Met at the campus drive"]] };
   const keys = kind === "learners" ? LEARNER_TEMPLATE_KEYS : TEMPLATE_KEYS;
-  const sample: Partial<Record<ColKey, Cell>> = { name: "Asha Verma", phone: "98765 43210", email: "asha@example.com", college: "Sample Engineering College", branch: "CSE", year: "3rd Year", city: "Pune", qualification: "B.E. (pursuing)", source: "Web", remarks: "Interested in the weekend batch" };
-  return { headers: keys.map(label), rows: [keys.map((k) => sample[k] ?? "")] };
+  // One student row and one working-professional row, so both shapes are shown.
+  const student: Partial<Record<ColKey, Cell>> = { name: "Asha Verma", phone: "98765 43210", email: "asha@example.com", kind: "Student", college: "Sample Engineering College", qualification: "BE", branch: "Computer Engineering", year: "3rd Year", city: "Pune", source: "Web", remarks: "Interested in the weekend batch" };
+  const pro: Partial<Record<ColKey, Cell>> = { name: "Rohan Kulkarni", phone: "91234 56789", kind: "Working professional", college: "Acme Software Pvt Ltd", designation: "QA Engineer", experience: "2-3 years", city: "Nashik", source: "Referral", referred_by: "Asha Verma" };
+  return { headers: keys.map(label), rows: [student, pro].map((r) => keys.map((k) => r[k] ?? "")) };
 }
 
 export async function fileResponse(built: Built, format: string, baseName: string): Promise<Response> {
