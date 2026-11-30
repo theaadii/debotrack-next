@@ -4,7 +4,8 @@ import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { getQuote, quoteNumber } from "@/server/quotes";
 import { PageHeader } from "@/components/ui/page";
-import { newItem, QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
+import { QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
+import { quoteItem } from "@/lib/quote-calc";
 import { parseId } from "@/lib/utils";
 import { updateQuoteAction } from "../../actions";
 
@@ -30,7 +31,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
     recipient_kind: q.recipientKind, recipient_name: q.recipientName ?? "", recipient_contact: q.recipientContact ?? "",
     learner: q.learnerId === null ? null : { id: q.learnerId, name: q.learner, phone: q.phones[0] ?? "", email: q.emails[0] ?? "", city: "" },
     items: q.items.map((it) =>
-      newItem({ sku: it.sku ?? "", name: it.name, quantity: String(it.quantity), price: String(Number(it.price)), discountKind: it.discountKind, discountValue: Number(it.discountValue) ? String(Number(it.discountValue)) : "", taxPercent: Number(it.taxPercent) ? String(Number(it.taxPercent)) : "" }),
+      quoteItem(`saved-${it.id}`, { sku: it.sku ?? "", name: it.name, quantity: String(it.quantity), price: String(Number(it.price)), discountKind: it.discountKind, discountValue: Number(it.discountValue) ? String(Number(it.discountValue)) : "", taxPercent: Number(it.taxPercent) ? String(Number(it.taxPercent)) : "" }),
     ),
   };
 

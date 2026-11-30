@@ -15,7 +15,7 @@ import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-
 import { getOptions } from "@/server/options";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, istDate, niceName } from "@/lib/utils";
+import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
 
 export const metadata: Metadata = { title: "Quotes" };
@@ -44,7 +44,6 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
   ]);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
-  const today = istDate();
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
@@ -109,7 +108,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
               </thead>
               <tbody>
                 {rows.map((r, i) => {
-                  const expired = !!r.expiredAt && r.expiredAt < today;
+                  const expired = r.expired;
                   return (
                     <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
                       <Td>

@@ -62,6 +62,7 @@ export async function listQuotes(session: Session, opts: QuoteFilters) {
         owner: users.name,
         grandTotal: quotes.grandTotal,
         expiredAt: quotes.expiredAt,
+        expired: sql<boolean>`coalesce(${quotes.expiredAt} < ${istToday}, false)`,
         createdAt: quotes.createdAt,
       })
       .from(quotes)
@@ -82,10 +83,11 @@ export async function getQuote(session: Session, id: number) {
     .select({
       q: quotes,
       learner: sql<string>`coalesce(${learners.name}, ${quotes.recipientName}, '')`,
-      phones: sql<string[]>`coalesce(${learners.phones}, '{}'::text[])`,
-      emails: sql<string[]>`coalesce(${learners.emails}, '{}'::text[])`,
+      phones: sql<string[]>`coalesce(${learners.phones}, '[]'::jsonb)`,
+      emails: sql<string[]>`coalesce(${learners.emails}, '[]'::jsonb)`,
       owner: users.name,
       leadTitle: leads.title,
+      expired: sql<boolean>`coalesce(${quotes.expiredAt} < ${istToday}, false)`,
     })
     .from(quotes)
     .leftJoin(learners, eq(learners.id, quotes.learnerId))
@@ -95,7 +97,7 @@ export async function getQuote(session: Session, id: number) {
     .limit(1);
   if (!row) return null;
   const items = await db.select().from(quoteItems).where(eq(quoteItems.quoteId, id)).orderBy(asc(quoteItems.position), asc(quoteItems.id));
-  return { ...row.q, learner: row.learner, phones: row.phones, emails: row.emails, owner: row.owner, leadTitle: row.leadTitle, items };
+  return { ...row.q, learner: row.learner, phones: row.phones, emails: row.emails, owner: row.owner, leadTitle: row.leadTitle, expired: row.expired, items };
 }
 
 export type QuoteDetail = NonNullable<Awaited<ReturnType<typeof getQuote>>>;
