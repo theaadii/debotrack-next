@@ -32,6 +32,10 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     "/api/quotes/[id]/pdf": ["./public/fonts/**/*", "./public/brand/**/*"],
   },
+  // "/" has no page of its own: send it straight to the dashboard (a redirect page would fail dev's instant-navigation check).
+  async redirects() {
+    return [{ source: "/", destination: "/dashboard", permanent: false }];
+  },
   async headers() {
     return [
       {
