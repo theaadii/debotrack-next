@@ -9,7 +9,7 @@ import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { num } from "@/lib/list-params";
+import { pageFrom } from "@/lib/list-params";
 import { STUDY_YEARS } from "@/lib/year";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { LearnersTabs } from "@/components/learners-tabs";
@@ -24,21 +24,24 @@ import { importAction } from "@/app/import-actions";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
 import { DateInput } from "@/components/ui/date-input";
+import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Learners" };
-const PAGE_SIZE = 25;
 
 export default async function LearnersPage({ searchParams }: PageProps<"/learners">) {
   const session = await requirePermission("learners.view");
   const sp = await searchParams;
-  const page = num(sp.page) ?? 1;
+  const page = pageFrom(sp.page);
   const filters = learnerFiltersFrom(sp);
   const sort = filters.sort;
-  const [options, { rows, total }] = await Promise.all([getOptions(), listLearners(session, filters, page, PAGE_SIZE)]);
+  const pageSize = await getPageSize();
+  const [options, { rows, total }] = await Promise.all([getOptions(), listLearners(session, filters, page, pageSize)]);
   const manage = session.can("learners.manage");
 
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && k !== "import" && typeof v === "string" && v) query.set(k, v);
+  const hrefFor = (p: number) => `/learners?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  clampPage(page, total, pageSize, hrefFor);
 
   const chips = buildChips("/learners", sp, [
     { key: "q", label: "Search", value: filters.q },
@@ -105,6 +108,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           search={{ value: filters.q, placeholder: "Search name, phone, email, college, branch…" }}
           sort={{ value: sort, options: [{ value: "newest", label: "Newest added" }, { value: "oldest", label: "Oldest added" }, { value: "name_asc", label: "Name A to Z" }, { value: "name_desc", label: "Name Z to A" }] }}
           chips={chips}
+          pageSize={pageSize}
           end={manage ? <SelectToggle /> : undefined}
         >
           <FilterField label="College">
@@ -159,7 +163,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               <tbody>
                 {rows.map((r, i) => (
                   <tr key={r.id} className={r.enrolled > 0 ? "hover:bg-muted/50" : "bg-brand-tint/40 hover:bg-brand-tint"}>
-                    <Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * PAGE_SIZE + i + 1} label={r.name} /></Td>
+                    <Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * pageSize + i + 1} label={r.name} /></Td>
                     <Td>
                       <QuickLook
                         data={{
@@ -196,7 +200,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                 ))}
               </tbody>
             </Table>
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => `/learners?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`} />
+            <Pagination page={page} pageSize={pageSize} total={total} hrefFor={hrefFor} />
           </div>
         )}
       </Card>

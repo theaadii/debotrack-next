@@ -13,23 +13,24 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { ConfirmButton } from "@/components/confirm-button";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { getOptions } from "@/server/options";
-import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
 import { DateInput } from "@/components/ui/date-input";
+import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Quotes" };
-const PAGE_SIZE = 25;
 
 export default async function QuotesPage({ searchParams }: PageProps<"/quotes">) {
   const session = await requirePermission("quotes.view");
   const sp = await searchParams;
   const q = text(sp.q) ?? "";
-  const page = num(sp.page) ? Math.min(num(sp.page)!, 10_000) : 1;
+  const page = pageFrom(sp.page);
   const sort = oneOf(sp.sort, QUOTE_SORTS) ?? "newest";
+  const pageSize = await getPageSize();
   const filters = {
-    q, sort, page, pageSize: PAGE_SIZE,
+    q, sort, page, pageSize,
     kind: oneOf(sp.kind, ["learner", "college", "vendor", "other"] as const),
     validity: oneOf(sp.validity, ["active", "expired"] as const),
     ownerId: num(sp.owner), from: isoDate(sp.from), to: isoDate(sp.to),
@@ -45,6 +46,8 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
   ]);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
+  const hrefFor = (p: number) => `/quotes?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  clampPage(page, total, pageSize, hrefFor);
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
@@ -65,6 +68,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
           search={{ value: q, placeholder: "Search subject, name or quote number…" }}
           sort={{ value: sort, options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "total_desc", label: "Total: high to low" }, { value: "total_asc", label: "Total: low to high" }, { value: "expiring", label: "Expiring soonest" }] }}
           chips={chips}
+          pageSize={pageSize}
         >
           <FilterField label="Quote for">
             <Select name="kind" defaultValue={sp.kind as string} className="w-full">
@@ -111,7 +115,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                 {rows.map((r, i) => {
                   const expired = r.expired;
                   return (
-                    <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
+                    <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * pageSize + i + 1}</Td>
                       <Td>
                         <Link href={`/quotes/${r.id}`} className="font-semibold hover:text-brand hover:underline">{r.subject}</Link>
                         <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{r.owner ? ` · ${r.owner}` : ""}</p>
@@ -146,7 +150,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                 })}
               </tbody>
             </Table>
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => `/quotes?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`} />
+            <Pagination page={page} pageSize={pageSize} total={total} hrefFor={hrefFor} />
           </div>
         )}
       </Card>

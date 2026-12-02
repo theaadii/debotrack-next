@@ -59,8 +59,9 @@ export function EmptyState({ title, hint, action }: { title: string; hint?: stri
 export function Table({ className, ...props }: React.HTMLAttributes<HTMLTableElement>) {
   return (
     <div className="thin-scroll overflow-x-auto">
-      {/* No line under the last row: the card's edge already ends the table. */}
-      <table className={cn("w-full min-w-max border-collapse text-sm [&_tbody_tr:last-child_td]:border-b-0", className)} {...props} />
+      {/* No line under the last row: the card's edge already ends the table.
+          Number cells never wrap: the body's overflow-wrap would otherwise split "100" in the narrow Sr column. */}
+      <table className={cn("w-full min-w-max border-collapse text-sm [&_tbody_tr:last-child_td]:border-b-0 [&_td.tabular-nums]:whitespace-nowrap", className)} {...props} />
     </div>
   );
 }

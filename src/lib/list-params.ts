@@ -8,6 +8,9 @@ export const num = (v: P): number | undefined => {
   return Number.isInteger(n) && n > 0 ? n : undefined;
 };
 
+/** The ?page= number: at least 1, capped so a hand-edited address can't overflow the database offset. */
+export const pageFrom = (v: P): number => Math.min(num(v) ?? 1, 10_000);
+
 /** yyyy-mm-dd only, so a hand-edited address can never reach the database as a bad date. */
 export const isoDate = (v: P): string | undefined => {
   const s = text(v);
@@ -18,6 +21,11 @@ export function oneOf<T extends string>(v: P, allowed: readonly T[]): T | undefi
   const s = text(v);
   return allowed.find((a) => a === s);
 }
+
+/** Rows per page offered on the lists; the first is the default. The choice is kept in a cookie. */
+export const PAGE_SIZES = [25, 50, 100] as const;
+export const PAGE_SIZE_COOKIE = "dt_page_size";
+export const pageSizeFrom = (v: unknown): number => PAGE_SIZES.find((n) => String(n) === String(v)) ?? PAGE_SIZES[0];
 
 /** What a bulk action (select mode) answers: how many rows it changed, or why it refused. */
 export type BulkResult = { ok: boolean; error?: string; count?: number };

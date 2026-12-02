@@ -24,6 +24,10 @@ export function NoticeWatcher() {
     const check = async () => {
       try {
         const res = await fetch("/api/notice", { cache: "no-store", credentials: "same-origin" });
+        // The session timed out (this poll never extends it): leave the page instead of showing stale data.
+        // A full load on purpose: it throws away the signed-in pages the router has cached.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        if (res.status === 401) return window.location.assign("/login");
         if (!res.ok) return;
         const data: Notice = await res.json();
         if (!stop) setNotice(data.active ? data : null);

@@ -10,7 +10,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
@@ -24,24 +24,25 @@ import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { DateInput } from "@/components/ui/date-input";
+import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Leads" };
 
-const PAGE_SIZE = 20;
 const BOARD_LIMIT = 300;
 
 export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const session = await requirePermission("leads.view");
   const sp = await searchParams;
   const board = text(sp.view) === "board";
-  const page = num(sp.page) ?? 1;
+  const page = pageFrom(sp.page);
   const sort = oneOf(sp.sort, LEAD_SORTS.filter((x) => !x.startsWith("enrolled"))) ?? "newest";
   const filters: LeadFilters = {
     q: text(sp.q), stageId: num(sp.stage), sourceId: num(sp.source), ownerId: num(sp.owner), programId: num(sp.program), collegeId: num(sp.college),
     minFee: num(sp.min_fee), maxFee: num(sp.max_fee), from: isoDate(sp.from), to: isoDate(sp.to), sort,
   };
 
-  const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : PAGE_SIZE)]);
+  const pageSize = await getPageSize();
+  const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : pageSize)]);
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
 
@@ -52,6 +53,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     for (const [k, v] of Object.entries(extra)) p.set(k, v);
     return `/leads?${p}`;
   };
+  if (!board) clampPage(page, total, pageSize, (p) => withParams({ page: String(p) }));
   const exportQuery = new URLSearchParams(query);
   exportQuery.delete("view");
 
@@ -138,6 +140,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           search={{ value: filters.q, placeholder: "Search name, phone, email, college…" }}
           sort={{ value: sort, options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "fee_desc", label: "Fee: high to low" }, { value: "fee_asc", label: "Fee: low to high" }, { value: "name", label: "Learner A to Z" }] }}
           chips={chips}
+          pageSize={board ? undefined : pageSize}
           extra={
             // One button that switches to the other view.
             <ButtonLink href={withParams({ view: board ? "list" : "board" })} variant="secondary" aria-label={board ? "Switch to list view" : "Switch to board view"}>
@@ -236,7 +239,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * PAGE_SIZE + i + 1} label={r.learner} /></Td>
+                  <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * pageSize + i + 1} label={r.learner} /></Td>
                     <Td>
                       <QuickLook
                         data={{
@@ -269,7 +272,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                 ))}
               </tbody>
             </Table>
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => withParams({ page: String(p) })} />
+            <Pagination page={page} pageSize={pageSize} total={total} hrefFor={(p) => withParams({ page: String(p) })} />
           </div>
         )}
       </Card>
