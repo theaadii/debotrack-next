@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { Input, Select } from "@/components/ui/field";
 import { Button } from "@/components/ui/button";
 import { FilterForm } from "./filter-form";
+import { PageSizeSelect } from "@/components/list/page-size-select";
 import { formatDate } from "@/lib/utils";
 
 export type Chip = { label: string; href: string };
@@ -21,8 +22,8 @@ export function FilterField({ label, children }: { label: string; children: Reac
 
 /**
  * The same filter strip on every list: a search box, a Filters panel (sort plus the section's own filters, applied with
- * "Show results", which also closes the panel), removable chips for whatever is applied, and an `end` slot on the far
- * right (e.g. the Select button).
+ * "Show results", which also closes the panel), removable chips for whatever is applied, and on the far right the
+ * rows-per-page choice (when the list has pages) and an `end` slot (e.g. the Select button).
  */
 export function FilterBar({
   basePath,
@@ -33,6 +34,7 @@ export function FilterBar({
   children,
   extra,
   end,
+  pageSize,
 }: {
   basePath: string;
   hidden?: Record<string, string>;
@@ -42,6 +44,7 @@ export function FilterBar({
   children?: React.ReactNode;
   extra?: React.ReactNode;
   end?: React.ReactNode;
+  pageSize?: number;
 }) {
   // Navigation is client-side, so the uncontrolled fields would keep stale values after a chip is removed:
   // remount them whenever the applied search, sort or filters change. The panel then starts closed again.
@@ -64,7 +67,12 @@ export function FilterBar({
             <SlidersHorizontal size={15} aria-hidden /> Filters{chips.length > 0 && <span className="rounded-full bg-brand px-1.5 text-xs text-brand-foreground">{chips.length}</span>}
           </label>
           {extra}
-          {end && <div className="ml-auto flex items-center gap-2">{end}</div>}
+          {(pageSize || end) && (
+            <div className="ml-auto flex items-center gap-2">
+              {pageSize && <PageSizeSelect value={pageSize} />}
+              {end}
+            </div>
+          )}
           <div className="order-last hidden w-full rounded-xl border border-border bg-muted/30 p-3 peer-checked:block">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <FilterField label="Sort by">

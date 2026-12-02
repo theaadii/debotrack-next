@@ -3,7 +3,7 @@ import { requirePermission } from "@/lib/auth";
 import { listLeads } from "@/server/leads";
 import { getOptions } from "@/server/options";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { Eye } from "lucide-react";
@@ -14,19 +14,20 @@ import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { formatDate, formatMoney, niceName, placeDetail } from "@/lib/utils";
 import { DateInput } from "@/components/ui/date-input";
+import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Enrolments" };
-const PAGE_SIZE = 25;
 
 /** Learners who converted: enquiries that reached an "enrolled" (won) status. */
 export default async function EnrollmentsPage({ searchParams }: PageProps<"/enrollments">) {
   const session = await requirePermission("leads.view");
   const sp = await searchParams;
-  const page = num(sp.page) ?? 1;
+  const page = pageFrom(sp.page);
   const q = text(sp.q);
   const sort = oneOf(sp.sort, ["enrolled_new", "enrolled_old", "fee_desc", "fee_asc", "name"] as const) ?? "enrolled_new";
   const filters = { q, stageKind: "won" as const, programId: num(sp.program), ownerId: num(sp.owner), collegeId: num(sp.college), enrolledFrom: isoDate(sp.from), enrolledTo: isoDate(sp.to), sort };
-  const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, page, PAGE_SIZE)]);
+  const pageSize = await getPageSize();
+  const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, page, pageSize)]);
   const revenue = rows.reduce((sum, r) => sum + Number(r.finalFee ?? r.courseFee ?? 0), 0);
   const chips = buildChips("/enrollments", sp, [
     { key: "q", label: "Search", value: q },
@@ -38,6 +39,8 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
   ]);
   const query = new URLSearchParams();
   for (const [k, v] of Object.entries(sp)) if (k !== "page" && typeof v === "string" && v) query.set(k, v);
+  const hrefFor = (p: number) => `/enrollments?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  clampPage(page, total, pageSize, hrefFor);
 
   return (
     <>
@@ -52,8 +55,9 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
           search={{ value: q, placeholder: "Search name, phone, email, college…" }}
           sort={{ value: sort, options: [{ value: "enrolled_new", label: "Recently enrolled" }, { value: "enrolled_old", label: "Earliest enrolled" }, { value: "fee_desc", label: "Fee: high to low" }, { value: "fee_asc", label: "Fee: low to high" }, { value: "name", label: "Name A to Z" }] }}
           chips={chips}
+          pageSize={pageSize}
           extra={
-            <p className="ml-auto flex items-center gap-3 text-sm text-muted-foreground">
+            <p className="flex items-center gap-3 text-sm text-muted-foreground">
               <span><b className="text-foreground">{total}</b> enrolled</span>
               {rows.length > 0 && <span className="hidden md:inline">Fees on this page: <b className="tabular-nums text-foreground">{formatMoney(revenue)}</b></span>}
             </p>
@@ -97,7 +101,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.id}><Td className="tabular-nums text-muted-foreground">{(page - 1) * PAGE_SIZE + i + 1}</Td>
+                  <tr key={r.id}><Td className="tabular-nums text-muted-foreground">{(page - 1) * pageSize + i + 1}</Td>
                     <Td>
                       <QuickLook
                         data={{
@@ -122,7 +126,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
                 ))}
               </tbody>
             </Table>
-            <Pagination page={page} pageSize={PAGE_SIZE} total={total} hrefFor={(p) => `/enrollments?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`} />
+            <Pagination page={page} pageSize={pageSize} total={total} hrefFor={hrefFor} />
           </div>
         )}
       </Card>

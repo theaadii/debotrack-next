@@ -51,7 +51,7 @@ Everything the daily work needs, with the same behaviour and wording as the Lara
 
 ## Security notes
 
-- Passwords are bcrypt (cost 12); sessions are random 256-bit tokens, stored hashed, 12 h, revoked on sign-out, on deactivation and on password change.
+- Passwords are bcrypt (cost 12); sessions are random 256-bit tokens, stored hashed, signed out after 3 h without activity (30 days at most), revoked on sign-out, on deactivation and on password change.
 - Sign-in lockout: 5 wrong tries per email+IP (and 20 per IP) lock that pair for 15 minutes; a wrong email takes as long as a wrong password.
 - Every page and action re-checks the session **and** the permission on the server; `proxy.ts` is only a first redirect.
   "Only their own" roles are filtered inside every query, and records they may not see answer 404.

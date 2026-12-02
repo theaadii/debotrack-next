@@ -10,7 +10,10 @@ import { hasPermission } from "./permissions";
 import { supabaseAnon } from "./supabase";
 
 const COOKIE = "dt_session";
-const SESSION_HOURS = 12;
+/** Signed out after this long without a click or key press (see touchSession). */
+const IDLE_HOURS = 3;
+/** The longest a session can be kept going, however active: the browser drops the cookie and the server stops extending it. */
+const MAX_DAYS = 30;
 const MAX_FAILURES = 5;
 const WINDOW_MINUTES = 15;
 
@@ -87,7 +90,7 @@ export async function requirePermission(key: string): Promise<Session> {
 
 export async function createSession(userId: number) {
   const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600_000);
+  const expiresAt = new Date(Date.now() + IDLE_HOURS * 3600_000);
   const h = await headers();
 
   await db.insert(sessions).values({
@@ -106,8 +109,23 @@ export async function createSession(userId: number) {
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production" && process.env.COOKIE_SECURE !== "false",
     path: "/",
-    expires: expiresAt,
+    maxAge: MAX_DAYS * 86400,
   });
+}
+
+/**
+ * The person is using the app: push the expiry another IDLE_HOURS ahead. False when the session has already ended.
+ * Only real activity calls this (components/shell/session-keep-alive.tsx), never a background poll.
+ */
+export async function touchSession(): Promise<boolean> {
+  const token = (await cookies()).get(COOKIE)?.value;
+  if (!token) return false;
+  const rows = await db
+    .update(sessions)
+    .set({ expiresAt: sql`now() + make_interval(hours => ${IDLE_HOURS})` })
+    .where(and(eq(sessions.id, sha256(token)), gt(sessions.expiresAt, sql`now()`), gt(sessions.createdAt, sql`now() - make_interval(days => ${MAX_DAYS})`)))
+    .returning({ id: sessions.id });
+  return rows.length > 0;
 }
 
 export async function destroySession() {

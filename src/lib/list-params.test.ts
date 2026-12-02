@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkIds, patchId } from "./list-params";
+import { bulkIds, pageFrom, pageSizeFrom, patchId } from "./list-params";
 
 describe("bulkIds (ids sent by select mode)", () => {
   it("ignores anything that isn't an array", () => {
@@ -18,4 +18,15 @@ describe("patchId (one bulk-edit field)", () => {
   it("digits = that id", () => expect(patchId("42")).toBe(42));
   it.each(["007", "-1", "1.5", "abc", "1234567890"])("%s is rejected", (v) => expect(patchId(v)).toBeNaN());
   it("a number instead of text is rejected", () => expect(patchId(42)).toBeNaN());
+});
+
+describe("pageSizeFrom (rows-per-page cookie)", () => {
+  it.each([25, 50, 100])("keeps %i", (n) => expect(pageSizeFrom(String(n))).toBe(n));
+  it.each([undefined, "", "20", "1000", "abc", "50.0"])("%s falls back to 25", (v) => expect(pageSizeFrom(v)).toBe(25));
+});
+
+describe("pageFrom (?page=)", () => {
+  it("keeps a normal page", () => expect(pageFrom("3")).toBe(3));
+  it.each([undefined, "0", "-2", "abc"])("%s is page 1", (v) => expect(pageFrom(v)).toBe(1));
+  it("caps a huge number", () => expect(pageFrom("1e30")).toBe(10_000));
 });

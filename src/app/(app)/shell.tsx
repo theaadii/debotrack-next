@@ -15,6 +15,7 @@ import { MobileMenu } from "@/components/shell/mobile-menu";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Clock, Greeting } from "@/components/shell/clock";
 import { NoticeWatcher } from "@/components/shell/notice-watcher";
+import { SessionKeepAlive } from "@/components/shell/session-keep-alive";
 import { logoutAction } from "../(auth)/actions";
 import { initials } from "@/lib/utils";
 
@@ -69,6 +70,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </footer>
 
       <NoticeWatcher />
+      <SessionKeepAlive />
     </div>
   );
 }
