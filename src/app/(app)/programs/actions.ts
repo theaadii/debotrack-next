@@ -62,8 +62,7 @@ export async function saveBatchAction(id: number | null, _prev: FormState, form:
   if (seatsRaw && !/^\d+$/.test(seatsRaw)) errors.seats = "Seats must be a whole number.";
   else if (seats !== null && (seats < 0 || seats > 100_000)) errors.seats = "Enter a sensible number of seats.";
   if (start) {
-    // Past dates are fine when editing an existing batch (it may already be running); a new batch should start today or later.
-    const p = dateProblem(start, { allowPast: id !== null });
+    const p = dateProblem(start);
     if (p) errors.start_date = p;
   }
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
