@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { ConfirmButton } from "@/components/confirm-button";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { cn } from "@/lib/utils";
 
 type Row = { id: number; name: string; flag?: boolean };
@@ -66,6 +67,7 @@ export function SortableListCard({
   };
 
   return (
+    <FreshOnVisit>
     <Card>
       <CardTitle className="mb-1">{title}</CardTitle>
       <p className="mb-3 text-xs text-muted-foreground">{hint} Drag ⋮⋮ to change the order everyone sees.</p>
@@ -122,5 +124,6 @@ export function SortableListCard({
         <Button type="submit" size="sm">Add</Button>
       </form>
     </Card>
+    </FreshOnVisit>
   );
 }

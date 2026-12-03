@@ -101,7 +101,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                   {a.kind && <Badge tone="neutral">{a.kind}</Badge>}
                   <span className="text-xs tabular-nums text-muted-foreground">{formatDate(a.startsAt)}</span>
                   {canMark && a.leadId && (
-                    <form action={toggleActivityAction.bind(null, a.id, a.leadId)}>
+                    <form action={toggleActivityAction.bind(null, a.id, a.leadId, !a.done)}>
                       <Button type="submit" size="sm" variant={a.done ? "ghost" : "secondary"} title={a.done ? "Move it back to open" : undefined}>
                         {a.done ? <><RotateCcw size={14} aria-hidden /> Reopen</> : <><Check size={14} aria-hidden /> Mark done</>}
                       </Button>

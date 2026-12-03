@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { learners } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { learnerScope } from "@/server/scope";
+import { phoneSearch } from "@/lib/phone";
 
 const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
@@ -16,14 +17,14 @@ export async function GET(req: Request) {
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 60);
   if (q.length < 2) return NextResponse.json({ results: [] });
   const like = `%${esc(q)}%`;
-  const digits = q.replace(/\D/g, "");
+  const digits = phoneSearch(q);
   const rows = await db
     .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city })
     .from(learners)
     .where(
       and(
         learnerScope(session),
-        or(ilike(learners.name, like), sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`, digits.length >= 3 ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined),
+        or(ilike(learners.name, like), sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`, digits ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined),
       ),
     )
     .orderBy(asc(learners.name))

@@ -40,7 +40,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
             {manage && <ButtonLink href={`/learners/${id}/edit`} variant="secondary">Edit</ButtonLink>}
             {manage && (
               <form action={deleteLearnerAction.bind(null, id)}>
-                <ConfirmButton message={`Delete ${learner.name} and all their leads? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
+                <ConfirmButton message={`Delete ${learner.name} and all their leads and quotes? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
               </form>
             )}
           </>
@@ -71,7 +71,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
               {enquiries.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0">
-                    {session.can("leads.view") ? <Link href={`/leads/${e.id}`} className="truncate font-semibold hover:underline">{niceTitle(e.title)}</Link> : <p className="truncate font-semibold">{niceTitle(e.title)}</p>}
+                    {session.can("leads.view") && (session.user.viewScope === "all" || e.ownerId === session.user.id) ? <Link href={`/leads/${e.id}`} className="truncate font-semibold hover:underline">{niceTitle(e.title)}</Link> : <p className="truncate font-semibold">{niceTitle(e.title)}</p>}
                     <p className="text-xs text-muted-foreground">{formatDate(e.createdAt)} · {formatMoney(e.finalFee ?? e.courseFee)}</p>
                   </div>
                   <StageBadge name={e.stage} kind={e.kind} />

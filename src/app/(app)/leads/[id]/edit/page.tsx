@@ -47,7 +47,7 @@ export default async function EditLeadPage({ params }: PageProps<"/leads/[id]/ed
   return (
     <>
       <PageHeader title={`Edit · ${niceName(lead.learner)}`} back={`/leads/${id}`} crumbs={[{ label: "Leads", href: "/leads" }, { label: niceName(lead.learner), href: `/leads/${id}` }, { label: "Edit" }]} />
-      <LeadForm learnerId={lead.learnerId} action={updateLeadAction.bind(null, id)} options={{ ...options, programs: list }} initial={initial} canPickOwner={session.user.viewScope === "all"} meId={session.user.id} currentOwner={lead.ownerId && lead.owner ? { id: lead.ownerId, name: lead.owner } : null} submitLabel="Save changes" cancelHref={`/leads/${id}`} />
+      <LeadForm learnerId={lead.learnerId} action={updateLeadAction.bind(null, id)} options={{ ...options, programs: list }} initial={initial} saved={{ batchId: initial.batch_id ?? "", courseFee: lead.courseFee === null ? null : Number(lead.courseFee) }} canPickOwner={session.user.viewScope === "all"} meId={session.user.id} currentOwner={lead.ownerId && lead.owner ? { id: lead.ownerId, name: lead.owner } : null} submitLabel="Save changes" cancelHref={`/leads/${id}`} />
     </>
   );
 }

@@ -15,12 +15,28 @@ export function emailKey(raw: string): string | null {
   return e.includes("@") ? e : null;
 }
 
+/** The digits to look phones up by when a search box holds a phone number; null for any other text. */
+export function phoneSearch(q: string): string | null {
+  if (!/^[\d\s()+.-]+$/.test(q)) return null;
+  const digits = q.replace(/\D/g, "").slice(-10);
+  return digits.length >= 3 ? digits : null;
+}
+
 /** "98765 43210, 90000 00001" / "a; b" / one per line → separate values. */
 export function splitList(raw: string): string[] {
   return raw
     .split(/[,;\n/]+/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+/** The phones / emails typed that this record doesn't already have (only those need the "someone else has this" check). */
+export function addedContacts(phones: string[], emails: string[], has: { phones: string[]; emails: string[] }) {
+  const old = keysFor(has.phones, has.emails);
+  return {
+    phones: phones.filter((p) => { const k = phoneKey(p); return !!k && !old.phoneKeys.includes(k); }),
+    emails: emails.filter((e) => { const k = emailKey(e); return !!k && !old.emailKeys.includes(k); }),
+  };
 }
 
 export function keysFor(phones: string[], emails: string[]) {

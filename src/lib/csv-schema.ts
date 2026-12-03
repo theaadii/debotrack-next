@@ -8,10 +8,10 @@ export type Column = { key: ColKey; label: string; aliases: string[]; importable
 
 export const COLUMNS: Column[] = [
   { key: "lead_id", label: "Lead ID", aliases: ["leadid", "enquiryid"], importable: true },
-  { key: "name", label: "Learner Name", aliases: ["learnername", "studentname", "name", "fullname", "student", "candidatename", "candidate"], importable: true },
-  { key: "phone", label: "Phone", aliases: ["phone", "mobile", "mobileno", "mobilenumber", "phonenumber", "phoneno", "contactnumber", "contactno", "contact", "contactnumbers", "whatsapp", "whatsappnumber", "whatsappno"], importable: true },
-  { key: "email", label: "Email", aliases: ["email", "emails", "emailid", "emailaddress", "mail"], importable: true },
-  { key: "college", label: "School / College / Company", aliases: ["schoolcollegecompany", "school", "college", "institute", "institution", "schoolcollege"], importable: true },
+  { key: "name", label: "Learner Name", aliases: ["learnername", "studentname", "name", "fullname", "student", "candidatename", "candidate", "nameofstudent", "nameofthestudent", "nameofcandidate"], importable: true },
+  { key: "phone", label: "Phone", aliases: ["phone", "mobile", "mobileno", "mobilenumber", "phonenumber", "phoneno", "contactnumber", "contactno", "contact", "contactnumbers", "whatsapp", "whatsappnumber", "whatsappno", "studentmobile", "studentphone", "studentmobileno", "studentcontact"], importable: true },
+  { key: "email", label: "Email", aliases: ["email", "emails", "emailid", "emailaddress", "mail", "studentemail", "studentemailid"], importable: true },
+  { key: "college", label: "School / College / Company", aliases: ["schoolcollegecompany", "school", "college", "institute", "institution", "schoolcollege", "collegename", "schoolname", "institutename"], importable: true },
   { key: "branch", label: "Branch / Stream", aliases: ["branch", "stream", "branchstream", "department", "dept"], importable: true },
   { key: "year", label: "Year of Study", aliases: ["year", "yearofstudy", "academicyear", "studyyear"], importable: true },
   { key: "title", label: "Lead Title", aliases: ["enquirytitle", "inquirytitle", "title", "leadtitle"], importable: true },
@@ -47,18 +47,26 @@ export const normalizeHeader = (h: string) => h.toLowerCase().replace(/[^a-z0-9]
 /** For a row of header cells, which column each one is (or null when we don't recognise it). */
 export function mapHeaders(headers: string[]): (ColKey | null)[] {
   const taken = new Set<ColKey>();
-  return headers.map((h) => {
-    const n = normalizeHeader(h);
-    const col = COLUMNS.find((c) => c.importable && !taken.has(c.key) && (normalizeHeader(c.label) === n || c.aliases.includes(n)));
-    if (col) taken.add(col.key);
-    return col?.key ?? null;
-  });
+  const out: (ColKey | null)[] = headers.map(() => null);
+  // Exact column titles first, so a looser alias ("Contact") never takes the place of the real column ("Phone").
+  for (const match of [(c: Column, n: string) => normalizeHeader(c.label) === n, (c: Column, n: string) => c.aliases.includes(n)]) {
+    headers.forEach((h, i) => {
+      if (out[i]) return;
+      const col = COLUMNS.find((c) => c.importable && !taken.has(c.key) && match(c, normalizeHeader(h)));
+      if (col) {
+        taken.add(col.key);
+        out[i] = col.key;
+      }
+    });
+  }
+  return out;
 }
 
 /** Spreadsheet programs run text starting with = + - @ as a formula. Defuse such cells in exports. */
 export function safeCell(v: unknown): string {
   const s = v === null || v === undefined ? "" : String(v);
-  return /^[=@\t\r]|^[+-](?!\d)/.test(s) ? `'${s}` : s;
+  // A leading + or - is only left alone when the rest is a plain number or phone list.
+  return /^[=@\t\r]|^[+-](?![\d\s().,+-]*$)/.test(s) ? `'${s}` : s;
 }
 
 /** The reverse, for files we exported ourselves. */

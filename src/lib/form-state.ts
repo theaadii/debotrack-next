@@ -3,6 +3,18 @@ export type FormState = {
   error?: string;
   fieldErrors?: Record<string, string>;
   values?: Record<string, string>;
+  duplicate?: Duplicate;
+};
+
+/** Nothing was saved: other learners have this phone / email, and the person has to say what to do. */
+export type Duplicate = {
+  /** `details`: phones, emails, city, lead count. `open` false = another counsellor's, so the name only. */
+  matches: { id: number; name: string; details: string[]; open: boolean }[];
+  /** Posted back as match_seen: the choice counts only while these are still the learners who match. */
+  seen: string;
+  /** What "Merge" does; absent when merging isn't offered. */
+  merge?: string;
+  separate: string;
 };
 
 export function echo(form: FormData): Record<string, string> {

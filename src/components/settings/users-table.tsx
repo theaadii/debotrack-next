@@ -105,10 +105,11 @@ export function UsersTable({
       else n.add(id);
       return n;
     });
-  // Who can be picked: never yourself for delete; only users who can sign in for email.
-  const pickable = rows.filter((r) => (mode === "delete" ? r.id !== meId : mode === "email" ? r.active : false));
+  // Who can be picked: never yourself; for email, only users who can sign in.
+  const pickable = rows.filter((r) => r.id !== meId && (mode === "delete" ? true : mode === "email" ? r.active : false));
   const all = pickable.length > 0 && pickable.every((r) => picked.has(r.id));
-  const ids = [...picked];
+  // A row that can no longer be picked (sign-in switched off meanwhile) doesn't count.
+  const ids = pickable.filter((r) => picked.has(r.id)).map((r) => r.id);
   const label = `${ids.length} user${ids.length === 1 ? "" : "s"}`;
 
   const run = async () => {
@@ -182,11 +183,11 @@ export function UsersTable({
                       {mode ? (
                         <input
                           type="checkbox"
-                          checked={picked.has(u.id)}
+                          checked={canPick && picked.has(u.id)}
                           disabled={!canPick}
                           onChange={() => toggle(u.id)}
                           aria-label={`Select ${u.name}`}
-                          title={canPick ? undefined : mode === "delete" ? "You can't delete your own account" : "Their sign-in is off"}
+                          title={canPick ? undefined : u.id !== meId ? "Their sign-in is off" : mode === "delete" ? "You can't delete your own account" : "Change your own password under Account"}
                           className="h-4 w-4 cursor-pointer accent-[var(--brand)] disabled:cursor-not-allowed"
                         />
                       ) : i + 1}

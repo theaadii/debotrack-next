@@ -5,6 +5,7 @@ import { colleges, leads, learners, pipelineStages, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { istDay, leadScope, learnerScope } from "./scope";
 import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { phoneSearch } from "@/lib/phone";
 
 /** `stageId`: learners with at least one lead in that status. */
 export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; stageId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
@@ -45,7 +46,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   const q = f.q?.trim();
   if (q) {
     const like = `%${esc(q)}%`;
-    const digits = q.replace(/\D/g, "");
+    const digits = phoneSearch(q);
     c.push(
       or(
         ilike(learners.name, like),
@@ -55,7 +56,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
         ilike(learners.branch, like),
         ilike(learners.city, like),
         sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`,
-        digits.length >= 3 ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
+        digits ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
       ),
     );
   }
@@ -122,7 +123,7 @@ export async function getLearner(session: Session, id: number) {
 
 export async function getLearnerLeads(learnerId: number) {
   return db
-    .select({ id: leads.id, title: leads.title, createdAt: leads.createdAt, finalFee: leads.finalFee, courseFee: leads.courseFee, stage: pipelineStages.name, kind: pipelineStages.kind })
+    .select({ id: leads.id, ownerId: leads.ownerId, title: leads.title, createdAt: leads.createdAt, finalFee: leads.finalFee, courseFee: leads.courseFee, stage: pipelineStages.name, kind: pipelineStages.kind })
     .from(leads)
     .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
     .where(eq(leads.learnerId, learnerId))
@@ -137,7 +138,8 @@ export async function listColleges(q?: string) {
       name: colleges.name,
       city: colleges.city,
       website: colleges.website,
-      learners: sql<number>`(select count(*)::int from ${learners} where ${learners.collegeId} = ${colleges.id})`,
+      // Spelled out: in a query without joins Drizzle drops the table name from columns, which made this count wrong.
+      learners: sql<number>`(select count(*)::int from ${learners} where ${learners}.college_id = ${colleges}.id)`,
     })
     .from(colleges)
     .where(like ? or(ilike(colleges.name, like), ilike(colleges.city, like)) : undefined)

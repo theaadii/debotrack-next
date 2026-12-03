@@ -18,7 +18,7 @@ export default async function NewBatchPage({ searchParams }: PageProps<"/program
   return (
     <>
       <PageHeader title="Add batch" crumbs={[{ label: "Programs", href: "/programs" }, { label: "Add batch" }]} />
-      <Card className="max-w-2xl"><ActionForm action={saveBatchAction.bind(null, null)} submitLabel="Save batch" cancelHref="/programs"><BatchFields programs={progs} d={{ program_id: typeof pre === "string" ? pre : undefined }} /></ActionForm></Card>
+      <Card key={String(pre ?? "")} className="max-w-2xl"><ActionForm action={saveBatchAction.bind(null, null)} submitLabel="Save batch" cancelHref="/programs"><BatchFields programs={progs} d={{ program_id: typeof pre === "string" ? pre : undefined }} /></ActionForm></Card>
     </>
   );
 }

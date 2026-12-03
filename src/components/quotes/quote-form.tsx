@@ -2,7 +2,8 @@
 
 import { Plus, Trash2 } from "lucide-react";
 import { useActionState, useMemo, useRef, useState } from "react";
-import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
+import { useRouter } from "next/navigation";
+import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
 import { echoKey } from "@/components/forms";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -44,7 +45,13 @@ const num = (s: string) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-export function QuoteForm({
+/** Starts clean on each visit and when the saved values change (see ActionForm). */
+export function QuoteForm(props: React.ComponentProps<typeof QuoteFormBody>) {
+  const { bfcacheId } = useRouter();
+  return <QuoteFormBody key={bfcacheId + JSON.stringify(props.initial)} {...props} />;
+}
+
+function QuoteFormBody({
   action,
   options,
   initial,
@@ -52,6 +59,7 @@ export function QuoteForm({
   submitLabel,
   cancelHref,
   defaultValidDays,
+  currentOwner,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   options: Options;
@@ -61,6 +69,8 @@ export function QuoteForm({
   cancelHref: string;
   /** New quotes: "Valid until" starts this many days from today when not given. */
   defaultValidDays?: number;
+  /** Editing: the saved owner (null = nobody), kept as a choice even when they are no longer active. Absent on a new quote. */
+  currentOwner?: { id: number; name: string } | null;
 }) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const ref = useRef<HTMLFormElement>(null);
@@ -74,6 +84,9 @@ export function QuoteForm({
   const [adjustment, setAdjustment] = useState(v("adjustment"));
   const [batchPick, setBatchPick] = useState("");
   const [city, setCity] = useState(v("bill_city"));
+  // The server numbers item errors by position; remember which line was where, so removing one doesn't move errors.
+  const [sent, setSent] = useState<string[]>([]);
+  const submit = keepValues(formAction);
 
   const patch = (key: string, p: Partial<QuoteItemValues>) => setItems((list) => list.map((it) => (it.key === key ? { ...it, ...p } : it)));
   const totals = useMemo(
@@ -94,11 +107,33 @@ export function QuoteForm({
     setBatchPick("");
   };
 
-  const itemErrors = (i: number) => ["name", "sku", "qty", "price", "discount", "tax"].map((k) => err(`item_${i}_${k}`)).filter(Boolean) as string[];
+  const itemErr = (key: string, field: string) => err(`item_${sent.indexOf(key)}_${field}`);
+  // The summary's links go by id, which is the line's position now (a line may have been removed since the save).
+  const summary = state.fieldErrors && {
+    ...state,
+    fieldErrors: Object.fromEntries(
+      Object.entries(state.fieldErrors).flatMap(([name, message]) => {
+        const at = name.match(/^item_(\d+)_(.+)$/);
+        if (!at) return [[name, message]];
+        const now = items.findIndex((it) => it.key === sent[Number(at[1])]);
+        return now < 0 ? [] : [[`item_${now}_${at[2]}`, message]];
+      }),
+    ),
+  };
+  const itemErrors = (key: string) => ["name", "sku", "qty", "price", "discount", "tax"].map((k) => itemErr(key, k)).filter(Boolean) as string[];
 
   return (
-    <form ref={ref} action={formAction} className="space-y-4" noValidate>
-      <ErrorSummary state={state} />
+    <form
+      ref={ref}
+      action={formAction}
+      onSubmit={(e) => {
+        setSent(items.map((it) => it.key));
+        submit(e);
+      }}
+      className="space-y-4"
+      noValidate
+    >
+      <ErrorSummary state={summary ?? state} />
       <input type="hidden" name="learner_id" value={kind === "learner" ? (learner?.id ?? "") : ""} />
       <input type="hidden" name="lead_id" value={initial.lead_id} />
       <input type="hidden" name="items_json" value={JSON.stringify(items.map((it) => ({ sku: it.sku, name: it.name, quantity: it.quantity, price: it.price, discountKind: it.discountKind, discountValue: it.discountValue, taxPercent: it.taxPercent })))} />
@@ -112,12 +147,14 @@ export function QuoteForm({
                 <Input id="subject" name="subject" defaultValue={v("subject")} maxLength={200} aria-required aria-invalid={err("subject") ? true : undefined} aria-describedby={err("subject") ? "subject-error" : undefined} placeholder="e.g. Full stack program, January batch" />
               </Field>
               <Field label="Valid until" htmlFor="expired_at" error={err("expired_at")}>
-                <DateInput key={echoKey(state, "expired_at")} id="expired_at" name="expired_at" defaultValue={v("expired_at") || (defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
+                <DateInput key={echoKey(state, "expired_at")} id="expired_at" name="expired_at" defaultValue={v("expired_at") || (!state.values && defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
               </Field>
               {canPickOwner && (
                 <Field label="Counsellor" htmlFor="owner_id">
                   <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
-                    <option value="">Me</option>
+                    {currentOwner === undefined && <option value="">Me</option>}
+                    {currentOwner === null && <option value="">Unassigned</option>}
+                    {currentOwner && !options.counsellors.some((u) => u.id === currentOwner.id) && <option value={currentOwner.id}>{currentOwner.name} (disabled)</option>}
                     {options.counsellors.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
                     ))}
@@ -175,7 +212,7 @@ export function QuoteForm({
                 <Input id="bill_postcode" name="bill_postcode" defaultValue={v("bill_postcode")} maxLength={200} inputMode="numeric" />
               </Field>
               <Field label="Country" htmlFor="bill_country" error={err("bill_country")}>
-                <Input id="bill_country" name="bill_country" defaultValue={v("bill_country") || "India"} maxLength={200} />
+                <Input id="bill_country" name="bill_country" defaultValue={state.values ? v("bill_country") : v("bill_country") || "India"} maxLength={200} />
               </Field>
             </div>
           </Card>
@@ -202,21 +239,21 @@ export function QuoteForm({
             <ol className="space-y-3">
               {items.map((it, i) => {
                 const line = calcLine({ quantity: Math.floor(num(it.quantity)), price: num(it.price), discountKind: it.discountKind, discountValue: num(it.discountValue), taxPercent: num(it.taxPercent) });
-                const errs = itemErrors(i);
+                const errs = itemErrors(it.key);
                 return (
                   <li key={it.key} className="rounded-xl border border-border p-3">
                     <div className="grid gap-3 md:grid-cols-12">
                       <Field label={`Item ${i + 1}`} htmlFor={`item_${i}_name`} required className="md:col-span-5">
-                        <Input id={`item_${i}_name`} value={it.name} onChange={(e) => patch(it.key, { name: e.target.value })} maxLength={200} aria-invalid={err(`item_${i}_name`) ? true : undefined} />
+                        <Input id={`item_${i}_name`} value={it.name} onChange={(e) => patch(it.key, { name: e.target.value })} maxLength={200} aria-invalid={itemErr(it.key, "name") ? true : undefined} />
                       </Field>
                       <Field label="SKU" htmlFor={`item_${i}_sku`} className="md:col-span-3">
-                        <Input id={`item_${i}_sku`} value={it.sku} onChange={(e) => patch(it.key, { sku: e.target.value })} maxLength={60} aria-invalid={err(`item_${i}_sku`) ? true : undefined} />
+                        <Input id={`item_${i}_sku`} value={it.sku} onChange={(e) => patch(it.key, { sku: e.target.value })} maxLength={60} aria-invalid={itemErr(it.key, "sku") ? true : undefined} />
                       </Field>
                       <Field label="Quantity" htmlFor={`item_${i}_qty`} className="md:col-span-2">
-                        <Input id={`item_${i}_qty`} type="number" inputMode="numeric" min="1" step="1" value={it.quantity} onChange={(e) => patch(it.key, { quantity: e.target.value })} aria-invalid={err(`item_${i}_qty`) ? true : undefined} />
+                        <Input id={`item_${i}_qty`} type="number" inputMode="numeric" min="1" step="1" value={it.quantity} onChange={(e) => patch(it.key, { quantity: e.target.value })} aria-invalid={itemErr(it.key, "qty") ? true : undefined} />
                       </Field>
                       <Field label="Price (₹)" htmlFor={`item_${i}_price`} className="md:col-span-2">
-                        <Input id={`item_${i}_price`} type="number" inputMode="decimal" min="0" step="any" value={it.price} onChange={(e) => patch(it.key, { price: e.target.value })} aria-invalid={err(`item_${i}_price`) ? true : undefined} />
+                        <Input id={`item_${i}_price`} type="number" inputMode="decimal" min="0" step="any" value={it.price} onChange={(e) => patch(it.key, { price: e.target.value })} aria-invalid={itemErr(it.key, "price") ? true : undefined} />
                       </Field>
 
                       <div className="grid grid-cols-[1fr_1fr] gap-2 md:col-span-4">
@@ -227,11 +264,11 @@ export function QuoteForm({
                           </Select>
                         </Field>
                         <Field label={it.discountKind === "percent" ? "Percent off" : "Amount off"} htmlFor={`item_${i}_discount`}>
-                          <Input id={`item_${i}_discount`} type="number" inputMode="decimal" min="0" step="any" value={it.discountValue} onChange={(e) => patch(it.key, { discountValue: e.target.value })} aria-invalid={err(`item_${i}_discount`) ? true : undefined} />
+                          <Input id={`item_${i}_discount`} type="number" inputMode="decimal" min="0" step="any" value={it.discountValue} onChange={(e) => patch(it.key, { discountValue: e.target.value })} aria-invalid={itemErr(it.key, "discount") ? true : undefined} />
                         </Field>
                       </div>
                       <Field label="Tax (%)" htmlFor={`item_${i}_tax`} className="md:col-span-2">
-                        <Input id={`item_${i}_tax`} type="number" inputMode="decimal" min="0" max="100" step="any" value={it.taxPercent} onChange={(e) => patch(it.key, { taxPercent: e.target.value })} aria-invalid={err(`item_${i}_tax`) ? true : undefined} placeholder="0" />
+                        <Input id={`item_${i}_tax`} type="number" inputMode="decimal" min="0" max="100" step="any" value={it.taxPercent} onChange={(e) => patch(it.key, { taxPercent: e.target.value })} aria-invalid={itemErr(it.key, "tax") ? true : undefined} placeholder="0" />
                       </Field>
                       <div className="flex items-end justify-between gap-3 md:col-span-6">
                         <div>

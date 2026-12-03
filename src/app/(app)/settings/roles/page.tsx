@@ -18,7 +18,7 @@ export const metadata: Metadata = { title: "Roles" };
 export default async function RolesPage() {
   await requirePermission("settings.roles");
   const rows = await db
-    .select({ id: roles.id, name: roles.name, description: roles.description, type: roles.permissionType, scope: roles.viewScope, count: roles.permissions, members: sql<number>`(select count(*)::int from ${users} where ${users.roleId} = ${roles.id})` })
+    .select({ id: roles.id, name: roles.name, description: roles.description, type: roles.permissionType, scope: roles.viewScope, count: roles.permissions, members: sql<number>`(select count(*)::int from ${users} where ${users}.role_id = ${roles}.id)` })
     .from(roles)
     .orderBy(asc(roles.name));
   return (

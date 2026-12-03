@@ -159,6 +159,7 @@ export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<BulkR
   if (!emailConfigured()) return { ok: false, error: "Email sending isn't set up yet, so nothing was sent and no password changed." };
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
+  if (ids.includes(me.user.id)) return { ok: false, error: "That would replace your own password. Untick yourself." };
   const problems: string[] = [];
   let sent = 0;
   for (const id of ids) {

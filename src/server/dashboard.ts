@@ -12,8 +12,9 @@ export async function getDashboard(session: Session, days: number) {
   const own = session.user.viewScope === "own";
   const uid = session.user.id;
   const ownLead = own ? sql`and l.owner_id = ${uid}` : sql``;
-  const since = sql`now() - make_interval(days => ${days})`;
   const today = sql`(now() at time zone ${TZ})::date`;
+  // Midnight IST at the start of the period, so the tiles cover the same days as the chart.
+  const since = sql`((${today} - (${days - 1}::int))::timestamp at time zone ${TZ})`;
 
   const [summary] = await run(sql`
     select
@@ -28,7 +29,7 @@ export async function getDashboard(session: Session, days: number) {
 
   const ownAct = own ? sql`and (le.owner_id = ${uid} or a.user_id = ${uid})` : sql``;
   const followUps = await run(sql`
-    select a.id, coalesce(t.name, 'Follow-up') as type, a.title, a.starts_at, le.id as lead_id, p.name as learner
+    select a.id, coalesce(t.name, 'Follow-up') as type, a.title, le.id as lead_id, p.name as learner, count(*) over() as total
     from app.activities a
     left join app.activity_types t on t.id = a.type_id
     left join app.leads le on le.id = a.lead_id
@@ -98,8 +99,9 @@ export async function getDashboard(session: Session, days: number) {
     openEnq: n(summary?.open_enq),
     cold: n(summary?.cold),
     overdue: n(overdue?.c),
+    followUpCount: n(followUps[0]?.total),
     followUps: followUps.map((r) => ({
-      id: n(r.id), type: String(r.type), title: String(r.title), startsAt: new Date(r.starts_at as string),
+      id: n(r.id), type: String(r.type), title: String(r.title),
       leadId: r.lead_id ? n(r.lead_id) : null, learner: (r.learner as string | null) ?? null,
     })),
     bySource: bySource.map((r) => ({ name: String(r.name), enquiries: n(r.enquiries), enrolled: n(r.enrolled) })),

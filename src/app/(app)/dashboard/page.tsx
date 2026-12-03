@@ -5,7 +5,7 @@ import { getDashboard } from "@/server/dashboard";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
-import { formatDate, formatMoney, IST, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, niceName, niceTitle } from "@/lib/utils";
 import { EnquiryChart } from "./chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -14,6 +14,15 @@ const PERIODS = [7, 30, 90] as const;
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const session = await requireSession();
+  // Everything below is lead data.
+  if (!session.can("leads.view")) {
+    return (
+      <>
+        <PageHeader title="Dashboard" subtitle="Admissions at a glance" />
+        <Card><EmptyState title="Nothing to show here" hint="Your role can't view leads. Use the menu to open the pages you have access to." /></Card>
+      </>
+    );
+  }
   const raw = Number((await searchParams).days);
   const days = (PERIODS as readonly number[]).includes(raw) ? raw : 30;
   const d = await getDashboard(session, days);
@@ -25,7 +34,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     { label: "Conversion", value: d.conversion === null ? "No data" : `${d.conversion}%`, note: "of these leads enrolled" },
     { label: "Fees enrolled", value: formatMoney(d.fees), note: "after discounts" },
     { label: "Open leads", value: String(d.openEnq), note: d.cold ? `${d.cold} going cold (14+ days)` : "none going cold" },
-    { label: "Follow-ups today", value: String(d.followUps.length), note: d.overdue ? `${d.overdue} overdue` : "none overdue" },
+    { label: "Follow-ups today", value: String(d.followUpCount), note: d.overdue ? `${d.overdue} overdue` : "none overdue" },
   ];
 
   return (
@@ -143,7 +152,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Card>
             <div className="mb-3 flex items-baseline justify-between gap-2">
               <CardTitle>Follow-ups today</CardTitle>
-              <span className="text-xs text-muted-foreground">{d.followUps.length} planned</span>
+              <span className="text-xs text-muted-foreground">{d.followUpCount} planned</span>
             </div>
             {d.followUps.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No calls or meetings planned for today.</p>
@@ -157,9 +166,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                         {f.learner ? niceName(f.learner) : "Unknown"} · <span>{f.type}</span>
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {f.startsAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST })}
-                    </span>
                   </li>
                 ))}
               </ul>

@@ -48,8 +48,6 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
   {
     group: "Administration",
     items: [
-      { key: "settings.users", label: "Manage users" },
-      { key: "settings.roles", label: "Manage roles" },
       { key: "settings.pipeline", label: "Manage lead sources, activity types, degrees, branches and designations" },
       { key: "notice.manage", label: "Send server shutdown notices" },
     ],
@@ -63,6 +61,9 @@ export type AccessInfo = {
   permissions: string[];
 };
 
+/** Users and roles decide who can do what, so only a full-access administrator may touch them, whatever a role has stored. */
+const ADMIN_ONLY = ["settings.users", "settings.roles"];
+
 export function hasPermission(access: AccessInfo, key: string): boolean {
-  return access.permissionType === "all" || access.permissions.includes(key);
+  return access.permissionType === "all" || (!ADMIN_ONLY.includes(key) && access.permissions.includes(key));
 }

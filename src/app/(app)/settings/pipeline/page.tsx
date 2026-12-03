@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { NameListCard } from "@/components/settings/name-list";
 import { deleteActivityTypeAction, deleteSourceAction, saveActivityTypeAction, saveSourceAction } from "../actions";
 
@@ -40,6 +41,7 @@ export default async function PipelinePage() {
       <div className="grid max-w-5xl gap-4 md:grid-cols-2">
         <NameListCard title="Lead sources" hint="Where a lead came from. “Referral” asks who referred them." noun="source" rows={sources} save={saveSourceAction} del={deleteSourceAction} deleteNote="Leads that used it will show it as not set." />
 
+        <FreshOnVisit>
         <Card>
           <CardTitle className="mb-1">Activity types</CardTitle>
           <p className="mb-3 text-xs text-muted-foreground">What can be logged on a lead with “Plan”. Tick “Has a date” for follow-ups (calls, meetings); leave it off for notes.</p>
@@ -63,6 +65,7 @@ export default async function PipelinePage() {
             <Button type="submit" size="sm">Add</Button>
           </form>
         </Card>
+        </FreshOnVisit>
       </div>
     </>
   );

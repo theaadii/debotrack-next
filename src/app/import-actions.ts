@@ -8,7 +8,7 @@ import { blankish, optionalInt, str, tidy } from "@/lib/utils";
 import { collegeErrors, emailProblem, LIMITS, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { importSpreadsheet } from "@/server/importer";
-import { readSpreadsheet } from "@/server/spreadsheet";
+import { ImportError, readSpreadsheet } from "@/server/spreadsheet";
 import { findCollegeByName, readCollegeId } from "@/server/learner-service";
 import { db } from "@/db";
 import { colleges, connections } from "@/db/schema";
@@ -18,6 +18,13 @@ function fileFrom(form: FormData): File | string {
   if (f instanceof File && f.size > 0) return f;
   if (f instanceof File && f.name) return "That file is empty. Add the column titles and at least one row, then try again.";
   return "Choose a .csv or .xlsx file to import.";
+}
+
+/** Our own wording for the screen; anything else is logged and kept off it. */
+function reason(e: unknown, fallback: string) {
+  if (e instanceof ImportError) return e.message;
+  console.error("Import failed", e);
+  return fallback;
 }
 
 /** Imports learners (and, unless "learners only", their enquiries) from a spreadsheet. */
@@ -48,7 +55,7 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
     revalidatePath("/dashboard");
     return { result };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "The import failed." };
+    return { error: reason(e, "The import failed.") };
   }
 }
 
@@ -75,23 +82,23 @@ export async function importConnectionsAction(_prev: ImportState, form: FormData
       cols.forEach((k, i) => k && (v[k] = k === "name" ? (grid[r]![i] ?? "").trim() : blankish((grid[r]![i] ?? "").trim())));
       if (Object.values(v).every((x) => !x)) continue;
       try {
-        if (!v.name) throw new Error("Missing name.");
-        if (!v.phone && !v.email) throw new Error("Needs a phone number or an email.");
+        if (!v.name) throw new ImportError("Missing name.");
+        if (!v.phone && !v.email) throw new ImportError("Needs a phone number or an email.");
         const bad = tooLong(v.name, LIMITS.name, "The name") ?? (v.phone ? phoneProblem(v.phone) : null) ?? (v.email ? emailProblem(v.email) : null)
           ?? tooLong(v.designation, LIMITS.short, "The designation") ?? tooLong(v.notes, LIMITS.long, "The notes");
-        if (bad) throw new Error(bad);
+        if (bad) throw new ImportError(bad);
         const collegeId = await findCollegeByName(v.institution);
-        if (v.institution && !collegeId) throw new Error(`“${v.institution}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
+        if (v.institution && !collegeId) throw new ImportError(`“${v.institution}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
         await db.insert(connections).values({ name: v.name, designation: v.designation || null, phone: v.phone || null, email: v.email || null, collegeId, notes: v.notes || null, ownerId: session.user.id });
         out.created++;
       } catch (e) {
-        out.failed.push({ row: r + 1, reason: e instanceof Error ? e.message : "Could not import this row." });
+        out.failed.push({ row: r + 1, reason: reason(e, "Could not import this row.") });
       }
     }
     revalidatePath("/connections");
     return { added: out };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "The import failed." };
+    return { error: reason(e, "The import failed.") };
   }
 }
 
@@ -120,17 +127,17 @@ export async function importCollegesAction(_prev: ImportState, form: FormData): 
       try {
         const c = { name: v.name ?? "", city: v.city || null, website: v.website || null };
         const problem = Object.values(collegeErrors(c))[0];
-        if (problem) throw new Error(problem);
+        if (problem) throw new ImportError(problem);
         const [made] = await db.insert(colleges).values(c).onConflictDoNothing().returning({ id: colleges.id });
-        if (!made) throw new Error(`“${v.name}” is already in the list.`);
+        if (!made) throw new ImportError(`“${v.name}” is already in the list.`);
         out.created++;
       } catch (e) {
-        out.failed.push({ row: r + 1, reason: e instanceof Error ? e.message : "Could not import this row." });
+        out.failed.push({ row: r + 1, reason: reason(e, "Could not import this row.") });
       }
     }
     revalidatePath("/colleges");
     return { added: out };
   } catch (e) {
-    return { error: e instanceof Error ? e.message : "The import failed." };
+    return { error: reason(e, "The import failed.") };
   }
 }

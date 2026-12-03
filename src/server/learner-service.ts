@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, eq, ne, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { branches, colleges, degrees, learners, users } from "@/db/schema";
+import { branches, colleges, degrees, leads, learners, users } from "@/db/schema";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
-import { EXPERIENCE_RANGES, optional, parseId, str, tidy } from "@/lib/utils";
+import { echo, type FormState } from "@/lib/form-state";
+import { EXPERIENCE_RANGES, optional, optionalInt, parseId, str, tidy } from "@/lib/utils";
 import { lengthErrors, LIMITS } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { fromList } from "@/lib/education";
@@ -83,30 +84,70 @@ export async function findCollegeByName(name: string | null | undefined): Promis
 /** A text[] literal for `&&` (overlap) checks; an empty list matches nothing. */
 const textArray = (keys: string[]) => (keys.length ? sql`ARRAY[${sql.join(keys.map((k) => sql`${k}`), sql`, `)}]::text[]` : sql`'{}'::text[]`);
 
-/** An existing learner with the same phone (last 10 digits) or email; undefined scope = everyone. */
-export async function findExistingLearner(phones: string[], emails: string[], scope?: SQL, exceptId?: number): Promise<number | null> {
+/** Learners with one of these phones (last 10 digits) or emails, oldest first; undefined scope = everyone. */
+async function learnersWith(phones: string[], emails: string[], scope?: SQL, exceptId?: number) {
   const { phoneKeys, emailKeys } = keysFor(phones, emails);
-  if (phoneKeys.length === 0 && emailKeys.length === 0) return null;
+  if (phoneKeys.length === 0 && emailKeys.length === 0) return [];
 
   const parts: SQL[] = [];
   if (phoneKeys.length) parts.push(sql`${learners.phoneKeys} && ${textArray(phoneKeys)}`);
   if (emailKeys.length) parts.push(sql`${learners.emailKeys} && ${textArray(emailKeys)}`);
 
-  const [row] = await db
-    .select({ id: learners.id })
+  return db
+    .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city })
     .from(learners)
     .where(and(sql`(${sql.join(parts, sql` or `)})`, scope, exceptId ? ne(learners.id, exceptId) : undefined))
     .orderBy(learners.id)
-    .limit(1);
-  return row?.id ?? null;
+    .limit(10);
+}
+
+/** The oldest learner with one of these contacts. */
+export async function findExistingLearner(phones: string[], emails: string[], scope?: SQL, exceptId?: number): Promise<number | null> {
+  return (await learnersWith(phones, emails, scope, exceptId))[0]?.id ?? null;
+}
+
+/**
+ * Numbers get shared, and mistyped, so a form never decides by itself that two people are one. When a phone or email
+ * here belongs to other learners, nothing is saved until the person picks "merge" (into one of them) or "keep
+ * separate" (the dialog posts the same form again with match_choice, match_id and match_seen).
+ *  - null: go ahead (nobody else has them, or "keep separate")
+ *  - { mergeInto }: use that learner
+ *  - { ask }: send this back to the form
+ */
+export async function askAboutMatch(
+  form: FormData,
+  phones: string[],
+  emails: string[],
+  opts: { scope?: SQL; exceptId?: number; merge?: string; separate: string },
+): Promise<{ ask: FormState } | { mergeInto: number } | null> {
+  const all = await learnersWith(phones, emails, undefined, opts.exceptId);
+  if (all.length === 0) return null;
+  // Another counsellor's learner: say the name only, and never offer to merge into them.
+  const own = opts.scope ? await learnersWith(phones, emails, opts.scope, opts.exceptId) : all;
+  const mine = new Set(own.map((r) => r.id));
+  // Your own first, so the list's limit never hides the one you could merge with.
+  const found = [...own, ...all.filter((r) => !mine.has(r.id))].slice(0, 10);
+  const seen = found.map((r) => r.id).join(",");
+  if (str(form, "match_seen") === seen) {
+    const choice = str(form, "match_choice"), id = optionalInt(form, "match_id");
+    if (choice === "separate") return null;
+    if (choice === "merge" && opts.merge && id !== null && mine.has(id)) return { mergeInto: id };
+  }
+  const counts = await db.select({ id: leads.learnerId, n: sql<number>`count(*)::int` }).from(leads).where(inArray(leads.learnerId, found.map((r) => r.id))).groupBy(leads.learnerId);
+  const matches = found.map((r) => {
+    if (!mine.has(r.id)) return { id: r.id, name: r.name, details: ["Looked after by another counsellor."], open: false };
+    const n = counts.find((c) => c.id === r.id)?.n ?? 0;
+    return { id: r.id, name: r.name, details: [r.phones.join(", "), r.emails.join(", "), r.city ?? "", `${n} lead${n === 1 ? "" : "s"}`].filter(Boolean), open: true };
+  });
+  return { ask: { values: echo(form), duplicate: { matches, seen, merge: mine.size ? opts.merge : undefined, separate: opts.separate } } };
 }
 
 /**
  * Fills details on an existing learner only where they are still blank, and only the fields of the type they already
  * are (a saved student never gets a company, a saved professional never gets a college). New phones / emails are added.
- * Returns true when anything changed.
+ * Returns true when anything changed. `shared`: the person chose "keep separate", so add contacts others have too.
  */
-export async function fillBlankDetails(learnerId: number, details: Partial<Omit<Place, "kind">> & { city?: string | null; phones?: string[]; emails?: string[] }): Promise<boolean> {
+export async function fillBlankDetails(learnerId: number, details: Partial<Omit<Place, "kind">> & { city?: string | null; phones?: string[]; emails?: string[] }, shared = false): Promise<boolean> {
   const [cur] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
   if (!cur) return false;
   const patch: Partial<typeof learners.$inferInsert> = {};
@@ -114,9 +155,9 @@ export async function fillBlankDetails(learnerId: number, details: Partial<Omit<
   for (const f of fields) if ((cur[f] === null || cur[f] === "") && details[f] != null && details[f] !== "") Object.assign(patch, { [f]: details[f] });
   if (!cur.city && details.city) patch.city = details.city;
   // Contacts are merged, never replaced: a row with the same phone but a new email adds the email. A phone or email
-  // another learner already has is left out, so one contact never belongs to two learners.
+  // another learner already has is left out unless `shared`, so an import never spreads one contact over two learners.
   const { phoneKeys: wantP, emailKeys: wantE } = keysFor(details.phones ?? [], details.emails ?? []);
-  const others = wantP.length || wantE.length
+  const others = !shared && (wantP.length || wantE.length)
     ? await db.select({ p: learners.phoneKeys, e: learners.emailKeys }).from(learners).where(and(ne(learners.id, learnerId), sql`(${learners.phoneKeys} && ${textArray(wantP)} or ${learners.emailKeys} && ${textArray(wantE)})`))
     : [];
   const pk = new Set([...cur.phoneKeys, ...others.flatMap((o) => o.p)]), ek = new Set([...cur.emailKeys, ...others.flatMap((o) => o.e)]);

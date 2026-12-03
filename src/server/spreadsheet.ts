@@ -7,6 +7,16 @@ import { safeCell, unsafeCell } from "@/lib/csv-schema";
 export const MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_ROWS = 10_000;
 
+/** A problem with the file or a row, worded for the person importing. Any other error stays out of the screen. */
+export class ImportError extends Error {}
+
+/** A percent-formatted Excel cell holds 0.1 for "10%": read it as it looks. */
+const shownValue = (cell: ExcelJS.Cell): string => {
+  const v = cell.value;
+  const n = typeof v === "number" ? v : v && typeof v === "object" && "result" in v && typeof v.result === "number" ? v.result : null;
+  return n !== null && cell.numFmt?.includes("%") ? `${Math.round(n * 1e6) / 1e4}%` : cellText(v);
+};
+
 const cellText = (v: ExcelJS.CellValue): string => {
   if (v === null || v === undefined) return "";
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -19,10 +29,10 @@ const cellText = (v: ExcelJS.CellValue): string => {
   return String(v);
 };
 
-/** An uploaded .csv or .xlsx as a grid of text (first row = headers). Throws a readable Error. */
+/** An uploaded .csv or .xlsx as a grid of text (first row = headers). Throws an ImportError. */
 export async function readSpreadsheet(file: File): Promise<string[][]> {
-  if (file.size === 0) throw new Error("The file is empty.");
-  if (file.size > MAX_BYTES) throw new Error("The file is larger than 4 MB. Split it into smaller files.");
+  if (file.size === 0) throw new ImportError("The file is empty.");
+  if (file.size > MAX_BYTES) throw new ImportError("The file is larger than 4 MB. Split it into smaller files.");
   const name = file.name.toLowerCase();
   let grid: string[][];
 
@@ -31,14 +41,14 @@ export async function readSpreadsheet(file: File): Promise<string[][]> {
     try {
       await wb.xlsx.load((await file.arrayBuffer()) as ExcelJS.Buffer);
     } catch {
-      throw new Error("That doesn't look like a valid Excel (.xlsx) file.");
+      throw new ImportError("That doesn't look like a valid Excel (.xlsx) file.");
     }
     const sheet = wb.worksheets[0];
-    if (!sheet) throw new Error("The workbook has no sheets.");
+    if (!sheet) throw new ImportError("The workbook has no sheets.");
     grid = [];
     sheet.eachRow({ includeEmpty: false }, (row) => {
       const cells: string[] = [];
-      for (let c = 1; c <= row.cellCount; c++) cells.push(cellText(row.getCell(c).value).trim());
+      for (let c = 1; c <= row.cellCount; c++) cells.push(shownValue(row.getCell(c)).trim());
       grid.push(cells);
     });
   } else if (name.endsWith(".csv") || name.endsWith(".txt")) {
@@ -46,15 +56,15 @@ export async function readSpreadsheet(file: File): Promise<string[][]> {
     const parsed = Papa.parse<string[]>(text, { skipEmptyLines: "greedy" });
     // A stray quotation mark makes a CSV reader swallow the rows after it, so refuse such a file instead of importing half of it.
     const broken = parsed.errors.find((e) => e.type === "Quotes");
-    if (broken) throw new Error(`Row ${(broken.row ?? 0) + 1} has a quotation mark that is never closed, so the rows after it can't be read. Fix that row in your file (put quotes around text that contains commas) and try again.`);
+    if (broken) throw new ImportError(`Row ${(broken.row ?? 0) + 1} has a quotation mark that is never closed, so the rows after it can't be read. Fix that row in your file (put quotes around text that contains commas) and try again.`);
     grid = parsed.data.map((r) => r.map((c) => String(c ?? "").trim()));
   } else {
-    throw new Error("Upload a .csv or .xlsx file.");
+    throw new ImportError("Upload a .csv or .xlsx file.");
   }
 
   grid = grid.map((r) => r.map(unsafeCell));
-  if (grid.length < 2) throw new Error("The file needs a header row and at least one data row.");
-  if (grid.length - 1 > MAX_ROWS) throw new Error(`The file has more than ${MAX_ROWS} rows. Split it into smaller files.`);
+  if (grid.length < 2) throw new ImportError("The file needs a header row and at least one data row.");
+  if (grid.length - 1 > MAX_ROWS) throw new ImportError(`The file has more than ${MAX_ROWS} rows. Split it into smaller files.`);
   return grid;
 }
 

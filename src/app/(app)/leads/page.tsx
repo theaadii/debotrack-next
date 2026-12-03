@@ -5,12 +5,12 @@ import { Suspense } from "react";
 import { Columns3, List } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
-import { LEAD_SORTS, listLeads, type LeadFilters } from "@/server/leads";
+import { leadFiltersFrom, listLeads } from "@/server/leads";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
+import { text, pageFrom } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
@@ -35,11 +35,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const sp = await searchParams;
   const board = text(sp.view) === "board";
   const page = pageFrom(sp.page);
-  const sort = oneOf(sp.sort, LEAD_SORTS.filter((x) => !x.startsWith("enrolled"))) ?? "newest";
-  const filters: LeadFilters = {
-    q: text(sp.q), stageId: num(sp.stage), sourceId: num(sp.source), ownerId: num(sp.owner), programId: num(sp.program), collegeId: num(sp.college),
-    minFee: num(sp.min_fee), maxFee: num(sp.max_fee), from: isoDate(sp.from), to: isoDate(sp.to), sort,
-  };
+  const filters = leadFiltersFrom(sp);
+  const sort = filters.sort;
 
   const pageSize = await getPageSize();
   const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : pageSize)]);

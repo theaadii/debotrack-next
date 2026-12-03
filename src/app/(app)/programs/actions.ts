@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { batches, programs } from "@/db/schema";
+import { batches, leads, programs } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
@@ -67,6 +67,12 @@ export async function saveBatchAction(id: number | null, _prev: FormState, form:
   }
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
+  // Leads keep their own program, so moving a batch would leave them pointing at two different programs.
+  const [current] = id ? await db.select({ programId: batches.programId }).from(batches).where(eq(batches.id, id)).limit(1) : [];
+  if (current && programId && current.programId !== programId) {
+    const [used] = await db.select({ id: leads.id }).from(leads).where(eq(leads.batchId, id!)).limit(1);
+    if (used) errors.program_id = "Leads use this batch, so it can't move to another program. Add a new batch there instead.";
+  }
   if (programId && !errors.name) {
     const [dup] = await db.select({ id: batches.id }).from(batches).where(and(eq(batches.programId, programId), sql`lower(${batches.name}) = lower(${name})`, id ? ne(batches.id, id) : undefined)).limit(1);
     if (dup) errors.name = "This program already has a batch with that name.";

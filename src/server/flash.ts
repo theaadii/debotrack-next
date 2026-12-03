@@ -10,6 +10,6 @@ export const FLASH_COOKIE = "flash_error";
  * the URL: the address only gets `?error=1`, so a crafted link can't make the app show words it never said.
  */
 export async function redirectWithError(path: string, message: string): Promise<never> {
-  (await cookies()).set(FLASH_COOKIE, encodeURIComponent(message.slice(0, 200)), { path: "/", maxAge: 60, sameSite: "strict" });
+  (await cookies()).set(FLASH_COOKIE, message.slice(0, 200), { path: "/", maxAge: 60, sameSite: "strict" });
   redirect(`${path}${path.includes("?") ? "&" : "?"}error=1`);
 }

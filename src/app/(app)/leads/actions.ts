@@ -4,15 +4,15 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, activityTypes, batches, leads, learners, pipelineStages, programs, leadSources, users } from "@/db/schema";
+import { activities, activityTypes, batches, leads, learners, pipelineStages, programs, leadSources, quotes, users } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
-import { computeFinalFee, type DiscountType } from "@/lib/fees";
-import { keysFor, splitList } from "@/lib/phone";
+import { computeFinalFee, courseFeeFor, discountProblem, type DiscountType } from "@/lib/fees";
+import { addedContacts, keysFor, splitList } from "@/lib/phone";
 import { isReferral, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { fillBlankDetails, findExistingLearner, ownerAllowed, readPlace } from "@/server/learner-service";
+import { askAboutMatch, fillBlankDetails, ownerAllowed, readPlace } from "@/server/learner-service";
 import { getLead, logSystemActivity, stageChange, stageChangeNote } from "@/server/leads";
 import { learnerScope, leadScope } from "@/server/scope";
 
@@ -34,8 +34,11 @@ async function userName(id: number | null) {
   return u?.name ?? "Unassigned";
 }
 
-/** The part of the form about the enquiry itself, checked against the database. */
-async function readEnquiry(form: FormData, errors: Errors) {
+/**
+ * The part of the form about the enquiry itself, checked against the database. `saved`: editing a lead, so its course
+ * fee stays as saved unless a different batch is picked (a later batch price change doesn't touch it).
+ */
+async function readEnquiry(form: FormData, errors: Errors, saved?: { batchId: number | null; courseFee: string | null }) {
   const programId = optionalInt(form, "program_id");
   const batchId = optionalInt(form, "batch_id");
 
@@ -55,15 +58,18 @@ async function readEnquiry(form: FormData, errors: Errors) {
   }
 
   // The course fee always comes from the batch — it is shown for reference and never typed in.
-  const courseFee = batch ? Number(batch.fee) : null;
+  const courseFee = courseFeeFor(
+    saved && { batchId: saved.batchId, courseFee: saved.courseFee === null ? null : Number(saved.courseFee) },
+    batch?.id ?? null,
+    batch ? Number(batch.fee) : null,
+  );
 
   const discountType = (optional(form, "discount_type") as DiscountType | null) ?? null;
   const discountValue = optionalNumber(form, "discount_value");
-  if (discountType && discountType !== "percent" && discountType !== "fixed") errors.discount_type = "Choose percent or fixed amount.";
-  if (discountValue !== null && discountValue < 0) errors.discount_value = "The discount cannot be negative.";
-  if (discountValue && !discountType) errors.discount_type = "Choose how the discount is given.";
-  if (discountType === "percent" && discountValue !== null && discountValue >= 100) errors.discount_value = "A discount must be less than 100%.";
-  if (discountType === "fixed" && discountValue !== null && courseFee !== null && discountValue >= courseFee && courseFee > 0) errors.discount_value = "The discount must be less than the course fee.";
+  if (str(form, "discount_value") && discountValue === null) errors.discount_value = "Enter the discount as a number.";
+  const badDiscount = discountProblem(discountType, discountValue, courseFee);
+  if (badDiscount) errors[badDiscount.field] = badDiscount.message;
+  if (str(form, "fee_above")) errors.discount_value = "The final fee must be between 0 and the course fee.";
 
   const closeDate = optional(form, "expected_close_date");
   const closeProblem = closeDate ? dateProblem(closeDate) : null;
@@ -115,17 +121,32 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
   if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  const scope = learnerScope(session);
+  const [firstStage] = await db.select({ id: pipelineStages.id }).from(pipelineStages).where(eq(pipelineStages.kind, "open")).orderBy(asc(pipelineStages.sortOrder)).limit(1);
+  if (!firstStage) return { error: "No pipeline stage is set up yet. Ask an administrator.", values: echo(form) };
 
-  let learnerId: number | null = null;
-  if (existingId) {
-    const [own] = await db.select({ id: learners.id }).from(learners).where(and(eq(learners.id, existingId), scope)).limit(1);
-    learnerId = own?.id ?? null;
+  const scope = learnerScope(session);
+  const [chosen] = existingId
+    ? await db.select({ id: learners.id, phones: learners.phones, emails: learners.emails }).from(learners).where(and(eq(learners.id, existingId), scope)).limit(1)
+    : [];
+
+  let learnerId: number | null = chosen?.id ?? null;
+  if (chosen) {
+    const added = addedContacts(learner.phones, learner.emails, chosen);
+    const match = await askAboutMatch(form, added.phones, added.emails, { scope, exceptId: chosen.id, separate: "Save it on this learner as well; both keep it." });
+    if (match && "ask" in match) return match.ask;
+  } else {
+    const match = await askAboutMatch(form, learner.phones, learner.emails, {
+      scope,
+      merge: "Add this lead to them. Their saved details stay; blank ones are filled in.",
+      separate: "Create a new learner for this lead.",
+    });
+    if (match && "ask" in match) return match.ask;
+    learnerId = match?.mergeInto ?? null;
   }
-  learnerId ??= await findExistingLearner(learner.phones, learner.emails, scope);
 
   if (learnerId) {
-    await fillBlankDetails(learnerId, { ...place, city: learner.city, phones: learner.phones, emails: learner.emails });
+    // Either the person was shown who else has these contacts and chose, or nobody else has them: drop nothing typed.
+    await fillBlankDetails(learnerId, { ...place, city: learner.city, phones: learner.phones, emails: learner.emails }, true);
   } else {
     const [created] = await db
       .insert(learners)
@@ -133,9 +154,6 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
       .returning({ id: learners.id });
     learnerId = created!.id;
   }
-
-  const [firstStage] = await db.select({ id: pipelineStages.id }).from(pipelineStages).where(eq(pipelineStages.kind, "open")).orderBy(asc(pipelineStages.sortOrder)).limit(1);
-  if (!firstStage) return { error: "No pipeline stage is set up yet. Ask an administrator.", values: echo(form) };
 
   const [{ name: learnerName } = { name: learner.name }] = await db.select({ name: learners.name }).from(learners).where(eq(learners.id, learnerId)).limit(1);
   const title = enquiry.batchName ? `${enquiry.programName} · ${enquiry.batchName}` : (enquiry.programName ?? `${learnerName} - Enquiry`);
@@ -170,20 +188,26 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   const learner = readLearner(form);
   Object.assign(errors, learnerErrors(learner));
   const place = await readPlace(form, errors);
-  const enquiry = await readEnquiry(form, errors);
+  const enquiry = await readEnquiry(form, errors, current);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
+  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
+  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  // A phone / email that belongs to a different learner means this enquiry is really theirs: link to them
-  // instead of copying the number onto this learner (which would leave two learners with the same phone).
-  const other = await findExistingLearner(learner.phones, learner.emails, undefined, current.learnerId);
-  let learnerId = current.learnerId;
-  if (other) {
-    const [target] = await db.select({ id: learners.id }).from(learners).where(and(eq(learners.id, other), learnerScope(session))).limit(1);
-    if (!target) return { fieldErrors: { phone: "Another learner already has this phone or email." }, error: "Please fix the highlighted fields.", values: echo(form) };
-    learnerId = target.id;
-    await fillBlankDetails(learnerId, { ...place, city: learner.city });
-    await db.update(activities).set({ learnerId }).where(eq(activities.leadId, id));
+  // A newly typed phone / email that another learner has: this lead may really be theirs, or the number is just shared.
+  const added = addedContacts(learner.phones, learner.emails, current);
+  const match = await askAboutMatch(form, added.phones, added.emails, {
+    scope: learnerScope(session),
+    exceptId: current.learnerId,
+    merge: "Move this lead to them. Their saved details stay; blank ones are filled in.",
+    separate: "Keep this lead where it is and save the number here as well.",
+  });
+  if (match && "ask" in match) return match.ask;
+  const learnerId = match?.mergeInto ?? current.learnerId;
+
+  // Only the newly typed contacts go with the lead: the old learner's own numbers stay theirs.
+  if (match) {
+    await fillBlankDetails(learnerId, { ...place, city: learner.city, ...added }, true);
   } else {
     await db
       .update(learners)
@@ -192,10 +216,12 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   }
 
   const title = enquiry.batchName ? `${enquiry.programName} · ${enquiry.batchName}` : (enquiry.programName ?? `${learner.name} - Enquiry`);
-  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
-  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
-
-  await db
+  await db.transaction(async (tx) => {
+    if (match) {
+      await tx.update(activities).set({ learnerId }).where(eq(activities.leadId, id));
+      await tx.update(quotes).set({ learnerId }).where(and(eq(quotes.leadId, id), eq(quotes.learnerId, current.learnerId)));
+    }
+    await tx
     .update(leads)
     .set({
       learnerId, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy, programId: enquiry.programId, batchId: enquiry.batchId, title,
@@ -203,10 +229,11 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
       expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks, updatedAt: new Date(),
     })
     .where(eq(leads.id, id));
+  });
 
   const before = Number(current.finalFee ?? current.courseFee ?? 0);
   const after = Number(enquiry.finalFee ?? enquiry.courseFee ?? 0);
-  if (learnerId !== current.learnerId) await logSystemActivity(id, session.user.id, "Linked to an existing learner", "The phone or email already belonged to another learner.");
+  if (learnerId !== current.learnerId) await logSystemActivity(id, session.user.id, "Linked to an existing learner", "Moved to the learner who already had this phone or email.");
   if (before !== after) await logSystemActivity(id, session.user.id, "Fee changed", `Final fee ${before} → ${after}`);
   if (ownerId !== current.ownerId) await logSystemActivity(id, session.user.id, "Counsellor changed", `${current.owner ?? "Unassigned"} → ${await userName(ownerId)}`);
 
@@ -227,6 +254,7 @@ export async function changeStageAction(leadId: number, stageId: number, reason?
   if (stage.id === lead.stageId) return { ok: true };
 
   const why = reason?.trim().slice(0, 500) || null;
+  if (stage.kind === "lost" && !(why ?? lead.lostReason)) return { ok: false, error: `Give a reason for “${stage.name}”.` };
   await db.update(leads).set({ ...stageChange(stage, why ?? lead.lostReason), updatedAt: new Date() }).where(eq(leads.id, leadId));
   await logSystemActivity(leadId, session.user.id, "Status changed", stageChangeNote(lead.stage, stage, why));
 
@@ -279,13 +307,13 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   return {};
 }
 
-export async function toggleActivityAction(activityId: number, leadId: number) {
+export async function toggleActivityAction(activityId: number, leadId: number, done: boolean) {
   const session = await requireSession();
   if (!session.can("activities.manage")) return;
   if (!(await getLead(session, leadId))) return;
   const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
   if (!a || a.type === "system" || !a.startsAt) return;
-  await db.update(activities).set({ done: !a.done }).where(eq(activities.id, activityId));
+  await db.update(activities).set({ done: done === true }).where(eq(activities.id, activityId));
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/activities");
   revalidatePath("/dashboard");
@@ -330,15 +358,16 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (batchId && !batch) return { ok: false, error: "That batch no longer exists." };
 
   const rows = await db
-    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee })
+    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee, batchId: leads.batchId })
     .from(leads)
     .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
     .innerJoin(learners, eq(learners.id, leads.learnerId))
     .where(and(inArray(leads.id, ids), leadScope(session)));
 
-  // Same rule as editing one lead: a fixed discount must stay below the course fee (otherwise the fee would become 0).
+  // As when editing one lead: the fee changes only with a different batch (or if none was saved), and the discount must fit it.
   const fee = batch ? Number(batch.fee) : null;
-  const tooBig = fee === null ? [] : rows.filter((r) => r.discountType === "fixed" && fee > 0 && Number(r.discountValue ?? 0) >= fee);
+  const repriced = (r: (typeof rows)[number]) => !!batch && (r.batchId !== batch.id || r.courseFee === null);
+  const tooBig = rows.filter((r) => repriced(r) && discountProblem(r.discountType, Number(r.discountValue ?? 0), fee));
   if (tooBig.length) {
     const names = tooBig.map((r) => r.learner).slice(0, 3).join(", ") + (tooBig.length > 3 ? ` and ${tooBig.length - 3} more` : "");
     return { ok: false, error: `${names}: the fixed discount is more than the new batch fee. Change their discount first.` };
@@ -352,12 +381,8 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
       const set: Partial<typeof leads.$inferInsert> = {};
       if (ownerId !== undefined) set.ownerId = ownerId;
       if (sourceId !== undefined) Object.assign(set, { sourceId, referredBy: null });
-      if (batch && fee !== null) {
-        Object.assign(set, {
-          programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}`,
-          courseFee: money(fee), finalFee: money(computeFinalFee(fee, r.discountType, r.discountValue === null ? null : Number(r.discountValue))),
-        });
-      }
+      if (batch && r.batchId !== batch.id) Object.assign(set, { programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}` });
+      if (repriced(r)) Object.assign(set, { courseFee: money(fee), finalFee: money(computeFinalFee(fee, r.discountType, r.discountValue === null ? null : Number(r.discountValue))) });
       const moved = stage && stage.id !== r.stageId ? stage : null;
       if (moved) Object.assign(set, stageChange(moved, reason || null));
       if (Object.keys(set).length === 0) continue;

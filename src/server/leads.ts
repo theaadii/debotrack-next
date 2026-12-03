@@ -4,6 +4,8 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { activities, activityTypes, batches, colleges, leadSources, leads, learners, pipelineStages, programs, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
+import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { phoneSearch } from "@/lib/phone";
 import { istDay, leadScope } from "./scope";
 
 export type LeadFilters = {
@@ -27,6 +29,15 @@ export type LeadFilters = {
 
 export const LEAD_SORTS = ["newest", "oldest", "fee_desc", "fee_asc", "name", "enrolled_new", "enrolled_old"] as const;
 export type LeadSort = (typeof LEAD_SORTS)[number];
+
+/** The lead list's filters from the URL: shared by the page and its export, so an export matches the screen. */
+export function leadFiltersFrom(sp: Record<string, string | string[] | undefined>): LeadFilters & { sort: LeadSort } {
+  return {
+    q: text(sp.q), stageId: num(sp.stage), sourceId: num(sp.source), ownerId: num(sp.owner), programId: num(sp.program), collegeId: num(sp.college),
+    minFee: num(sp.min_fee), maxFee: num(sp.max_fee), from: isoDate(sp.from), to: isoDate(sp.to),
+    sort: oneOf(sp.sort, LEAD_SORTS.filter((x) => !x.startsWith("enrolled"))) ?? "newest",
+  };
+}
 
 const feeExpr = sql`coalesce(${leads.finalFee}, ${leads.courseFee})`;
 
@@ -62,7 +73,7 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
   const q = f.q?.trim();
   if (q) {
     const like = `%${esc(q)}%`;
-    const digits = q.replace(/\D/g, "");
+    const digits = phoneSearch(q);
     c.push(
       or(
         ilike(learners.name, like),
@@ -70,7 +81,7 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
         ilike(colleges.name, like),
         ilike(learners.company, like),
         sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`,
-        digits.length >= 3 ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
+        digits ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
       ),
     );
   }
@@ -153,7 +164,7 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
 export async function allLeads(session: Session, f: LeadFilters) {
   return joined()
     .where(and(...leadConditions(session, f)))
-    .orderBy(asc(leads.id));
+    .orderBy(...(f.sort ? leadOrder(f.sort) : [asc(leads.id)]));
 }
 
 export async function getLead(session: Session, id: number) {

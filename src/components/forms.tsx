@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useActionState, useContext, useRef } from "react";
-import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
+import { useRouter } from "next/navigation";
+import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
+import { DuplicateDialog } from "@/components/learners/duplicate-dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { DateInput } from "@/components/ui/date-input";
 import type { FormState } from "@/lib/form-state";
@@ -13,32 +15,38 @@ export const FormStateProvider = Ctx.Provider;
 /**
  * A form wired to a server action. Child fields (TextField, SelectField…) pick up their error and the
  * value to keep on screen from the action's result, so pages can stay server components.
+ *
+ * Routes stay mounted when you leave them (cacheComponents), so the form is keyed on the visit: opening the page again
+ * starts clean, while Back / Forward keeps what was there.
  */
-export function ActionForm({
-  action,
-  children,
-  submitLabel = "Save",
-  cancelHref,
-  className,
-  danger,
-}: {
+export function ActionForm(props: ActionFormProps) {
+  const { bfcacheId } = useRouter();
+  return <ActionFormBody key={bfcacheId} {...props} />;
+}
+
+type ActionFormProps = {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   children: React.ReactNode;
   submitLabel?: string;
   cancelHref?: string;
   className?: string;
   danger?: boolean;
-}) {
+  /** Empty the form after every save (passwords). */
+  resetOnSubmit?: boolean;
+};
+
+function ActionFormBody({ action, children, submitLabel = "Save", cancelHref, className, danger, resetOnSubmit }: ActionFormProps) {
   const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
   const ref = useRef<HTMLFormElement>(null);
   const dirty = useFormBehaviour(ref, state, pending);
   return (
     <Ctx.Provider value={state}>
-      <form ref={ref} action={formAction} className={className ?? "space-y-4"} noValidate>
+      <form ref={ref} action={formAction} onSubmit={resetOnSubmit ? undefined : keepValues(formAction)} className={className ?? "space-y-4"} noValidate>
         <ErrorSummary state={state} />
         {children}
         <ActionBar pending={pending} submitLabel={submitLabel} cancelHref={cancelHref} danger={danger} dirty={dirty} inCard />
       </form>
+      <DuplicateDialog state={state} formRef={ref} action={formAction} />
     </Ctx.Provider>
   );
 }
@@ -54,8 +62,8 @@ function describedBy(name: string, error?: string, hint?: string) {
 }
 
 /**
- * React resets a form after every action but doesn't re-apply a changed defaultValue to a <select> or a checkbox, so
- * those snap back to their first value after a failed save. Keying them on the echoed value remounts them with it.
+ * React doesn't re-apply a changed defaultValue to a <select> or a checkbox, and a form that does reset (no JavaScript
+ * yet, or resetOnSubmit) snaps them back to their first value. Keying them on the echoed value remounts them with it.
  * It changes only when a save comes back, never while typing or picking, so focus isn't lost.
  */
 export function echoKey(state: FormState, name: string) {

@@ -1,10 +1,20 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { startTransition, useEffect, useRef, type FormEvent, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { confirmLeave } from "@/components/ui/confirm";
 import type { FormState } from "@/lib/form-state";
+
+/**
+ * onSubmit for a form wired to a server action. React resets a form after every `action` submit, putting dropdowns and
+ * dates back to what they first showed; submitting from here keeps what is on screen. Leave `action` on the form too.
+ */
+export const keepValues = (action: (form: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+  startTransition(() => action(data));
+};
 
 /**
  * Behaviour every create / edit form shares:
@@ -33,7 +43,8 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
     const keys = (e: KeyboardEvent) => {
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        form.requestSubmit();
+        // Not while Save is switched off (a save is already on its way).
+        if (!form.querySelector("button[type=submit]:disabled")) form.requestSubmit();
       }
     };
     form.addEventListener("input", markDirty);
@@ -57,7 +68,7 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
 
   // A save that came back with errors: the person is still editing.
   useEffect(() => {
-    if (!state.error && !state.fieldErrors) return;
+    if (!state.error && !state.fieldErrors && !state.duplicate) return;
     submitted.current = false;
     const form = ref.current;
     if (form && dirty.current) form.dataset.dirty = "";
@@ -87,8 +98,10 @@ export function ErrorSummary({ state }: { state: FormState }) {
               <button
                 type="button"
                 className="text-left underline underline-offset-2"
-                onClick={() => {
-                  const el = document.getElementById(name) ?? document.querySelector<HTMLElement>(`[name="${name}"]`);
+                onClick={(e) => {
+                  // Pages you have left stay in the document with the same ids: look in this form first.
+                  const root = e.currentTarget.closest("form") ?? document;
+                  const el = root.querySelector<HTMLElement>(`[id="${name}"]`) ?? root.querySelector<HTMLElement>(`[name="${name}"]`);
                   el?.scrollIntoView({ block: "center", behavior: "smooth" });
                   el?.focus({ preventScroll: true });
                 }}

@@ -12,7 +12,8 @@ export function BackLink({ href }: { href: string }) {
     <Link
       href={href}
       onClick={async (e) => {
-        if (!document.querySelector("form[data-dirty]")) return;
+        // Only a form on screen: pages left earlier stay mounted, hidden, with their half-typed forms.
+        if (![...document.querySelectorAll("form[data-dirty]")].some((f) => f.checkVisibility())) return;
         e.preventDefault();
         if (await confirmLeave()) router.push(href);
       }}
