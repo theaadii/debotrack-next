@@ -1,7 +1,7 @@
 # Hand-run migrations
 
 `pnpm db:push` keeps `src/db/schema.ts` and the database in step, but it can't convert existing data or drop things safely.
-Changes that do are kept in one plain SQL file, in the order they were run against the shared database. It is safe to re-run.
+Changes that do, and anything else run by hand, are kept here as plain SQL files named by date, in the order they were run against the shared database. Each is safe to re-run.
 
 Rules:
 - Additive changes (new columns, new tables) can run before the code that uses them is deployed.

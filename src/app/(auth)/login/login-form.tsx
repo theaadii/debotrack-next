@@ -2,7 +2,7 @@
 
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
 import { loginAction, type LoginState } from "../actions";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
@@ -10,6 +10,8 @@ import { Field, Input } from "@/components/ui/field";
 export function LoginForm() {
   const [state, action, pending] = useActionState<LoginState, FormData>(loginAction, {});
   const [show, setShow] = useState(false);
+  // How the last person left the lists (their searches) isn't for whoever signs in next in this tab.
+  useEffect(() => sessionStorage.clear(), []);
   return (
     <form action={action} className="space-y-4" noValidate>
       <Field label="Email" htmlFor="email">

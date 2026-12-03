@@ -11,25 +11,26 @@ export type PickedLearner = { id: number; name: string; phone: string; email: st
 export function LearnerPicker({ value, onChange, error }: { value: PickedLearner | null; onChange: (l: PickedLearner | null) => void; error?: string }) {
   const listId = useId();
   const [q, setQ] = useState("");
-  const [results, setResults] = useState<PickedLearner[]>([]);
+  // The answer and the text it answers; list null = the search failed.
+  const [found, setFound] = useState<{ q: string; list: PickedLearner[] | null }>({ q: "", list: [] });
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (q.trim().length < 2) return;
     const ctl = new AbortController();
+    const asked = q.trim();
     const t = setTimeout(() => {
-      setBusy(true);
-      fetch(`/api/learners/search?q=${encodeURIComponent(q.trim())}`, { signal: ctl.signal })
-        .then((r) => (r.ok ? r.json() : { results: [] }))
+      fetch(`/api/learners/search?q=${encodeURIComponent(asked)}`, { signal: ctl.signal })
+        .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
         .then((d: { results: PickedLearner[] }) => {
-          setResults(d.results);
+          setFound({ q: asked, list: d.results });
           setActive(0);
         })
-        .catch(() => {})
-        .finally(() => setBusy(false));
+        .catch(() => {
+          if (!ctl.signal.aborted) setFound({ q: asked, list: null });
+        });
     }, 250);
     return () => {
       clearTimeout(t);
@@ -45,7 +46,8 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
     return () => document.removeEventListener("mousedown", away);
   }, []);
 
-  const shown = q.trim().length >= 2 ? results : [];
+  const current = found.q === q.trim();
+  const shown = current ? (found.list ?? []) : [];
   const pick = (l: PickedLearner) => {
     onChange(l);
     setQ("");
@@ -84,8 +86,6 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
         onChange={(e) => {
           setQ(e.target.value);
           setOpen(true);
-          // Searching starts now (the request waits for typing to pause), so don't flash "No learner found" meanwhile.
-          if (e.target.value.trim().length >= 2) setBusy(true);
         }}
         onFocus={() => setOpen(true)}
         onKeyDown={(e) => {
@@ -104,7 +104,7 @@ export function LearnerPicker({ value, onChange, error }: { value: PickedLearner
       {open && q.trim().length >= 2 && (
         <ul id={listId} role="listbox" className="absolute z-20 mt-1 max-h-64 w-full overflow-auto rounded-xl border border-border bg-card p-1 shadow-lg">
           {shown.length === 0 ? (
-            <li className="px-3 py-2 text-sm text-muted-foreground">{busy ? "Searching…" : "No learner found. Add them under Learners first."}</li>
+            <li className="px-3 py-2 text-sm text-muted-foreground">{!current ? "Searching…" : found.list === null ? "The search didn't work. Check your connection and type again." : "No learner found. Add them under Learners first."}</li>
           ) : (
             shown.map((r, i) => (
               <li

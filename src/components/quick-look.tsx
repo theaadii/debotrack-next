@@ -55,6 +55,15 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
     timer.current = setTimeout(() => setOpen(false), delay);
   };
 
+  // The card sits on <body>, so leaving the page (which stays mounted, hidden) has to close it.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      setOpen(false);
+    },
+    [],
+  );
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);

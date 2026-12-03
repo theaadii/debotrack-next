@@ -1,12 +1,14 @@
 "use client";
 
-import { createContext, useContext, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { flushSync } from "react-dom";
 import { CheckSquare, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { confirmDialog } from "@/components/ui/confirm";
+import { safely } from "@/lib/form-action";
 import type { BulkResult } from "@/lib/list-params";
 
 type Selection = {
@@ -29,11 +31,11 @@ const useSelection = () => {
 export function SelectionProvider({ ids, initialOn = false, children }: { ids: number[]; initialOn?: boolean; children: React.ReactNode }) {
   const [on, setOnState] = useState(initialOn);
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  // A new page of rows (paging, filtering) starts with nothing ticked.
+  // When the rows change (paging, filtering, a refresh), only the ticks on rows still shown are kept.
   const [seenIds, setSeenIds] = useState(ids.join(","));
   if (seenIds !== ids.join(",")) {
     setSeenIds(ids.join(","));
-    setSelected(new Set());
+    setSelected((prev) => new Set(ids.filter((id) => prev.has(id))));
   }
   const value: Selection = {
     on,
@@ -134,6 +136,12 @@ export function BulkBar({
   const router = useRouter();
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
+  const [opened, setOpened] = useState(0);
+  // Leaving the page (the route stays mounted) must not leave the dialog open behind it.
+  useEffect(() => {
+    const el = dialog.current;
+    return () => el?.close();
+  }, []);
   const ids = [...s.selected];
   const n = ids.length;
   const label = `${n} ${n === 1 ? noun.one : noun.many}`;
@@ -171,7 +179,10 @@ export function BulkBar({
           variant="secondary"
           disabled={n === 0 || usable.length === 0 || pending}
           title={n === 0 ? "Tick some rows first" : usable.length === 0 ? "The ticked rows have nothing in common to edit" : undefined}
-          onClick={() => dialog.current?.showModal()}
+          onClick={() => {
+            flushSync(() => setOpened((x) => x + 1));
+            dialog.current?.showModal();
+          }}
         >
           <Pencil size={15} aria-hidden /> Bulk edit
         </Button>
@@ -184,7 +195,7 @@ export function BulkBar({
           onClick={async () => {
             if (!(await confirmDialog({ title: `Delete ${label}?`, message: `${deleteWarning ? `${deleteWarning} ` : ""}This cannot be undone.`, confirmLabel: "Delete", danger: true }))) return;
             start(async () => {
-              done(await onDelete(ids), "delete");
+              done(await safely(() => onDelete(ids)), "delete");
             });
           }}
         >
@@ -195,7 +206,7 @@ export function BulkBar({
       <dialog ref={dialog} className="m-auto w-[min(32rem,calc(100vw-2rem))] rounded-2xl border border-border bg-card p-0 text-foreground shadow-2xl backdrop:bg-black/50" aria-labelledby="bulk-title">
         {n > 0 && (
           <form
-            key={ids.join(",")}
+            key={`${opened}:${ids.join(",")}`}
             className="space-y-4 p-5"
             onSubmit={(e) => {
               e.preventDefault();
@@ -211,7 +222,7 @@ export function BulkBar({
               }
               // The dialog stays open if the save is refused (e.g. a lost status without a reason), so nothing is retyped.
               start(async () => {
-                if (done(await onEdit(ids, patch), "update")) dialog.current?.close();
+                if (done(await safely(() => onEdit(ids, patch)), "update")) dialog.current?.close();
               });
             }}
           >

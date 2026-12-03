@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { ConfirmButton } from "@/components/confirm-button";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { cn } from "@/lib/utils";
+import { safely } from "@/lib/form-action";
 
 type Row = { id: number; name: string; flag?: boolean };
 
@@ -50,7 +52,7 @@ export function SortableListCard({
     const before = rows;
     setRows(next);
     start(async () => {
-      const res = await reorder(next.map((r) => r.id));
+      const res = await safely(() => reorder(next.map((r) => r.id)));
       if (!res.ok) {
         setRows(before);
         toast.error(res.error ?? "Could not save the new order.");
@@ -66,6 +68,7 @@ export function SortableListCard({
   };
 
   return (
+    <FreshOnVisit>
     <Card>
       <CardTitle className="mb-1">{title}</CardTitle>
       <p className="mb-3 text-xs text-muted-foreground">{hint} Drag ⋮⋮ to change the order everyone sees.</p>
@@ -122,5 +125,6 @@ export function SortableListCard({
         <Button type="submit" size="sm">Add</Button>
       </form>
     </Card>
+    </FreshOnVisit>
   );
 }

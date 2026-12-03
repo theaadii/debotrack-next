@@ -8,6 +8,7 @@ import { QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form"
 import { quoteItem } from "@/lib/quote-calc";
 import { parseId } from "@/lib/utils";
 import { updateQuoteAction } from "../../actions";
+import { versionOf } from "@/server/version";
 
 export const metadata: Metadata = { title: "Edit quote" };
 
@@ -38,7 +39,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
   return (
     <>
       <PageHeader title={`Edit ${quoteNumber(q.id)}`} crumbs={[{ label: "Quotes", href: "/quotes" }, { label: quoteNumber(q.id), href: `/quotes/${q.id}` }, { label: "Edit" }]} />
-      <QuoteForm action={updateQuoteAction.bind(null, id)} options={options} initial={initial} canPickOwner={session.user.viewScope === "all"} submitLabel="Save changes" cancelHref={`/quotes/${id}`} />
+      <QuoteForm version={versionOf("quote", q)} action={updateQuoteAction.bind(null, id)} options={options} initial={initial} canPickOwner={session.user.viewScope === "all"} currentOwner={q.ownerId ? { id: q.ownerId, name: q.owner ?? "Former user" } : null} submitLabel="Save changes" cancelHref={`/quotes/${id}`} />
     </>
   );
 }

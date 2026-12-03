@@ -1,10 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { keepValues } from "@/components/form-chrome";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
+import { useFormAction } from "@/lib/form-action";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
 import { STUDY_YEARS } from "@/lib/year";
@@ -95,7 +98,13 @@ function AssignSelect({ counsellors, meId }: { counsellors: Opt[]; meId?: number
   );
 }
 
-export function ImportForm({
+/** Starts clean on each visit (see ActionForm). */
+export function ImportForm(props: React.ComponentProps<typeof ImportFormBody>) {
+  const { bfcacheId } = useRouter();
+  return <ImportFormBody key={bfcacheId} {...props} />;
+}
+
+function ImportFormBody({
   action,
   mode,
   sources,
@@ -117,15 +126,19 @@ export function ImportForm({
 }) {
   // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
   const closeSheet = useCloseSheet();
-  const [state, formAction, pending] = useActionState<ImportState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<ImportState>(action);
   const [hasFile, setHasFile] = useState(false);
-  // React clears the file input after every import; start the picker afresh too, so it never shows a file that is gone.
+  // Start the picker afresh after every import, so the same file isn't sent twice by accident.
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);
+  // After an import with nothing skipped the choices below start again too: the next file may be another college's.
+  // With skipped rows they stay, for the corrected file.
+  const [finished, setFinished] = useState(0);
   if (seen !== state) {
     setSeen(state);
     setHasFile(false);
     setRound((n) => n + 1);
+    if ((state.result ?? state.added)?.failed.length === 0) setFinished((n) => n + 1);
   }
   const learners = mode === "learners";
   const r = state.result;
@@ -147,7 +160,7 @@ export function ImportForm({
         </div>
       </Card>
 
-      <form action={formAction} className="space-y-4">
+      <form action={formAction} onSubmit={keepValues(formAction)} className="space-y-4">
         {learners && <input type="hidden" name="learners_only" value="1" />}
         <Card>
           <CardTitle className="mb-3">2. Upload your file</CardTitle>
@@ -155,6 +168,7 @@ export function ImportForm({
           <FilePicker key={round} onValid={setHasFile} />
         </Card>
 
+        <Fragment key={finished}>
         {(mode === "leads" || learners) && (
           <Card>
             <CardTitle className="mb-1">3. Same for every row <span className="text-xs font-normal text-muted-foreground">(optional)</span></CardTitle>
@@ -211,6 +225,8 @@ export function ImportForm({
             </Field>
           </Card>
         )}
+
+        </Fragment>
 
         {state.error && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{state.error}</p>}
         <div className={`sticky z-10 flex items-center gap-3 border-t border-border bg-background py-3 ${closeSheet ? "-mx-4 bottom-0 px-4 md:-mx-5 md:px-5" : "bottom-[var(--footer-h)] -mx-3 px-3 md:-mx-5 md:px-5"}`}>

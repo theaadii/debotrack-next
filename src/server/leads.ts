@@ -1,9 +1,11 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { activities, activityTypes, batches, colleges, leadSources, leads, learners, pipelineStages, programs, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
+import { isoDate, likeTerm, num, oneOf, text } from "@/lib/list-params";
+import { phoneSearch } from "@/lib/phone";
 import { istDay, leadScope } from "./scope";
 
 export type LeadFilters = {
@@ -28,6 +30,15 @@ export type LeadFilters = {
 export const LEAD_SORTS = ["newest", "oldest", "fee_desc", "fee_asc", "name", "enrolled_new", "enrolled_old"] as const;
 export type LeadSort = (typeof LEAD_SORTS)[number];
 
+/** The lead list's filters from the URL: shared by the page and its export, so an export matches the screen. */
+export function leadFiltersFrom(sp: Record<string, string | string[] | undefined>): LeadFilters & { sort: LeadSort } {
+  return {
+    q: text(sp.q), stageId: num(sp.stage), sourceId: num(sp.source), ownerId: num(sp.owner), programId: num(sp.program), collegeId: num(sp.college),
+    minFee: num(sp.min_fee), maxFee: num(sp.max_fee), from: isoDate(sp.from), to: isoDate(sp.to),
+    sort: oneOf(sp.sort, LEAD_SORTS.filter((x) => !x.startsWith("enrolled"))) ?? "newest",
+  };
+}
+
 const feeExpr = sql`coalesce(${leads.finalFee}, ${leads.courseFee})`;
 
 function leadOrder(sort?: LeadSort) {
@@ -43,7 +54,6 @@ function leadOrder(sort?: LeadSort) {
   }
 }
 
-const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 export function leadConditions(session: Session, f: LeadFilters): (SQL | undefined)[] {
   const c: (SQL | undefined)[] = [leadScope(session)];
@@ -61,8 +71,8 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
   if (f.to) c.push(sql`${istDay(leads.createdAt)} <= ${f.to}::date`);
   const q = f.q?.trim();
   if (q) {
-    const like = `%${esc(q)}%`;
-    const digits = q.replace(/\D/g, "");
+    const like = likeTerm(q);
+    const digits = phoneSearch(q);
     c.push(
       or(
         ilike(learners.name, like),
@@ -70,7 +80,7 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
         ilike(colleges.name, like),
         ilike(learners.company, like),
         sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`,
-        digits.length >= 3 ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
+        digits ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined,
       ),
     );
   }
@@ -120,8 +130,8 @@ export const leadRowSelect = {
   owner: owner.name,
 };
 
-function joined() {
-  return db
+function joined(q: DbOrTx = db) {
+  return q
     .select(leadRowSelect)
     .from(leads)
     .innerJoin(learners, eq(learners.id, leads.learnerId))
@@ -153,11 +163,11 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
 export async function allLeads(session: Session, f: LeadFilters) {
   return joined()
     .where(and(...leadConditions(session, f)))
-    .orderBy(asc(leads.id));
+    .orderBy(...(f.sort ? leadOrder(f.sort) : [asc(leads.id)]));
 }
 
-export async function getLead(session: Session, id: number) {
-  const [row] = await joined().where(and(eq(leads.id, id), leadScope(session))).limit(1);
+export async function getLead(session: Session, id: number, q: DbOrTx = db) {
+  const [row] = await joined(q).where(and(eq(leads.id, id), leadScope(session))).limit(1);
   return row ?? null;
 }
 
@@ -181,21 +191,3 @@ export async function getLeadActivities(leadId: number) {
     .orderBy(desc(activities.createdAt), desc(activities.id));
 }
 
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** Logs an automatic entry on a lead's timeline; pass `q` to write inside a transaction. */
-export async function logSystemActivity(leadId: number, userId: number | null, title: string, comment?: string, q: typeof db | Tx = db) {
-  await q.insert(activities).values({ leadId, userId, type: "system", title, comment: comment ?? null, done: true });
-}
-
-type StageRow = { id: number; name: string; kind: "open" | "won" | "lost" };
-
-/** What moving a lead to `stage` writes: open clears the close date and reason, won/lost close it, lost keeps a reason. */
-export function stageChange(stage: StageRow, reason: string | null) {
-  return { stageId: stage.id, closedAt: stage.kind === "open" ? null : new Date(), lostReason: stage.kind === "lost" ? reason : null };
-}
-
-/** The timeline note for a status change, e.g. "In Progress -> Lost (too expensive)". */
-export function stageChangeNote(from: string, stage: StageRow, reason: string | null) {
-  return `${from} → ${stage.name}${stage.kind === "lost" && reason ? ` (${reason})` : ""}`;
-}

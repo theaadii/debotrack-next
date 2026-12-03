@@ -42,3 +42,23 @@ export function patchId(v: unknown): number | null | undefined {
   if (v === "") return null;
   return typeof v === "string" && /^[1-9]\d{0,8}$/.test(v) ? Number(v) : Number.NaN;
 }
+
+/** A "contains" pattern for ILIKE, with what the person typed taken literally. */
+export const likeTerm = (q: string) => `%${q.replace(/[\\%_]/g, "\\$&")}%`;
+
+/** Query parameters that belong to one visit (a toast, an open popup), not to how a list is filtered. */
+export const ONE_OFF = ["saved", "error", "select", "import"];
+
+/** A list's current filters and page, as query parameters. */
+export function filterQuery(sp: Record<string, P>): URLSearchParams {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(sp)) if (!ONE_OFF.includes(k) && typeof v === "string" && v) q.set(k, v);
+  return q;
+}
+
+/** `path` with those parameters, some of them changed. */
+export function withQuery(path: string, query: URLSearchParams, change: Record<string, string> = {}): string {
+  const q = new URLSearchParams(query);
+  for (const [k, v] of Object.entries(change)) q.set(k, v);
+  return q.size ? `${path}?${q}` : path;
+}

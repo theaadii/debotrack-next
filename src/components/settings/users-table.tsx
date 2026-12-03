@@ -9,6 +9,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { confirmDialog } from "@/components/ui/confirm";
+import { safely } from "@/lib/form-action";
 import type { BulkResult } from "@/lib/list-params";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ function SignInSwitch({ row, meId, onChange }: { row: Row; meId: number; onChang
         const next = !on;
         setOn(next);
         start(async () => {
-          const res = await onChange(row.id, next);
+          const res = await safely(() => onChange(row.id, next));
           if (!res.ok) {
             setOn(!next);
             toast.error(res.error ?? "Could not change it.");
@@ -105,17 +106,18 @@ export function UsersTable({
       else n.add(id);
       return n;
     });
-  // Who can be picked: never yourself for delete; only users who can sign in for email.
-  const pickable = rows.filter((r) => (mode === "delete" ? r.id !== meId : mode === "email" ? r.active : false));
+  // Who can be picked: never yourself; for email, only users who can sign in.
+  const pickable = rows.filter((r) => r.id !== meId && (mode === "delete" ? true : mode === "email" ? r.active : false));
   const all = pickable.length > 0 && pickable.every((r) => picked.has(r.id));
-  const ids = [...picked];
+  // A row that can no longer be picked (sign-in switched off meanwhile) doesn't count.
+  const ids = pickable.filter((r) => picked.has(r.id)).map((r) => r.id);
   const label = `${ids.length} user${ids.length === 1 ? "" : "s"}`;
 
   const run = async () => {
     if (mode === "delete") {
       if (!(await confirmDialog({ title: `Delete ${label}?`, message: "They're signed out and can never sign in again. Their leads, learners and quotes stay, unassigned.", confirmLabel: "Delete", danger: true }))) return;
       start(async () => {
-        const res = await bulkDelete(ids);
+        const res = await safely(() => bulkDelete(ids));
         if (!res.ok) return void toast.error(res.error ?? "Could not delete.");
         toast.success(`${res.count} user${res.count === 1 ? "" : "s"} deleted.`);
         stop();
@@ -124,7 +126,7 @@ export function UsersTable({
     } else if (mode === "email") {
       if (!(await confirmDialog({ title: `Email login details to ${label}?`, message: "Each gets a new password by email; their current password stops working.", confirmLabel: "Send" }))) return;
       start(async () => {
-        const res = await bulkEmail(ids);
+        const res = await safely(() => bulkEmail(ids));
         if (!res.ok) return void toast.error(res.error ?? "Nothing was sent.");
         toast.success(`Login details sent to ${res.count} user${res.count === 1 ? "" : "s"}.`);
         if (res.error) toast.warning(res.error);
@@ -182,11 +184,11 @@ export function UsersTable({
                       {mode ? (
                         <input
                           type="checkbox"
-                          checked={picked.has(u.id)}
+                          checked={canPick && picked.has(u.id)}
                           disabled={!canPick}
                           onChange={() => toggle(u.id)}
                           aria-label={`Select ${u.name}`}
-                          title={canPick ? undefined : mode === "delete" ? "You can't delete your own account" : "Their sign-in is off"}
+                          title={canPick ? undefined : u.id !== meId ? "Their sign-in is off" : mode === "delete" ? "You can't delete your own account" : "Change your own password under Account"}
                           className="h-4 w-4 cursor-pointer accent-[var(--brand)] disabled:cursor-not-allowed"
                         />
                       ) : i + 1}

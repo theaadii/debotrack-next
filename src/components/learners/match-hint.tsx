@@ -22,11 +22,12 @@ export function MatchHint({ mode, except }: { mode: "enquiry" | "learner"; excep
     const check = () => {
       const phone = (form.elements.namedItem("phone") as HTMLInputElement | null)?.value.trim() ?? "";
       const email = (form.elements.namedItem("email") as HTMLInputElement | null)?.value.trim() ?? "";
+      // Cancel the last look-up first, so a slow answer can't bring back a hint for text that has since changed.
+      ctl?.abort();
       if (phone.replace(/\D/g, "").length < 7 && !email.includes("@")) {
         setMatch(null);
         return;
       }
-      ctl?.abort();
       ctl = new AbortController();
       const q = new URLSearchParams({ phone, email });
       if (except) q.set("except", String(except));
@@ -56,7 +57,7 @@ export function MatchHint({ mode, except }: { mode: "enquiry" | "learner"; excep
         <p className="rounded-lg border border-brand/40 bg-brand-tint px-3 py-2 text-sm">
           <strong>{match.name}</strong> ({match.phones.join(", ")}) is already saved
           {match.enquiries > 0 && <> with {match.enquiries} lead{match.enquiries === 1 ? "" : "s"}</>}.{" "}
-          {mode === "enquiry" ? "Saving will add this lead to them instead of creating a duplicate. " : "A second learner with this phone or email can't be saved. "}
+          {mode === "enquiry" ? "When you save, you'll be asked whether this lead is theirs. " : "When you save, you'll be asked what to do. "}
           <Link href={`/learners/${match.id}`} target="_blank" className="font-semibold text-brand underline">
             Open learner
           </Link>

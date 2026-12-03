@@ -1,11 +1,9 @@
 import { NextResponse } from "next/server";
-import { eq, sql } from "drizzle-orm";
-import { db } from "@/db";
-import { leads, learners } from "@/db/schema";
 import { getSession } from "@/lib/auth";
 import { splitList } from "@/lib/phone";
 import { emailProblem, phoneProblem } from "@/lib/validate";
 import { findExistingLearner } from "@/server/learner-service";
+import { getLearner } from "@/server/learners";
 import { learnerScope } from "@/server/scope";
 
 /** "Is this phone / email already saved?" — used by the create forms to warn before saving. */
@@ -22,7 +20,6 @@ export async function GET(req: Request) {
   const id = await findExistingLearner(phones, emails, learnerScope(session), Number.isInteger(except) && except > 0 ? except : undefined);
   if (!id) return NextResponse.json({ match: null });
 
-  const [row] = await db.select({ id: learners.id, name: learners.name, phones: learners.phones }).from(learners).where(eq(learners.id, id)).limit(1);
-  const [count] = await db.select({ n: sql<number>`count(*)::int` }).from(leads).where(eq(leads.learnerId, id));
-  return NextResponse.json({ match: row ? { id: row.id, name: row.name, phones: row.phones, enquiries: count?.n ?? 0 } : null });
+  const row = await getLearner(session, id);
+  return NextResponse.json({ match: row ? { id: row.id, name: row.name, phones: row.phones, enquiries: row.enquiries } : null });
 }

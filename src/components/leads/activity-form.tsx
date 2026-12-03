@@ -1,29 +1,38 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { ErrorSummary } from "@/components/form-chrome";
+import { ErrorSummary, keepValues } from "@/components/form-chrome";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useCloseSheet } from "@/components/ui/sheet";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { DateInput } from "@/components/ui/date-input";
 
 type Kind = { id: number; name: string; hasDate: boolean };
 
 /** Log a note or plan a follow-up. The kinds come from Settings; a kind "with a date" asks when it is planned. */
-export function ActivityForm({ action, types }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[] }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody>) {
+  const { bfcacheId } = useRouter();
+  return <ActivityFormBody key={bfcacheId} {...props} />;
+}
+
+function ActivityFormBody({ action, types }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[] }) {
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const [typeId, setTypeId] = useState(String(types[0]?.id ?? ""));
   const planned = types.find((t) => String(t.id) === typeId)?.hasDate ?? false;
   const handled = useRef(state);
   const closeSheet = useCloseSheet();
+  const ref = useRef<HTMLFormElement>(null);
 
   // The action answers with an empty state when the activity was saved: say so once, and close the popup (the log updates too).
   useEffect(() => {
     if (state === handled.current) return;
     handled.current = state;
     if (state.error || state.fieldErrors) return;
+    ref.current?.reset();
     toast.success("Saved to the activity log.");
     closeSheet?.();
   }, [state, closeSheet]);
@@ -31,7 +40,7 @@ export function ActivityForm({ action, types }: { action: (state: FormState, for
   if (types.length === 0) return <p className="text-sm text-muted-foreground">No activity kinds are set up. Add them under Settings → Lead sources &amp; activity types.</p>;
 
   return (
-    <form action={formAction} className="grid gap-3 md:grid-cols-2" noValidate>
+    <form ref={ref} action={formAction} onSubmit={keepValues(formAction)} className="grid gap-3 md:grid-cols-2" noValidate>
       <div className="md:col-span-2 empty:hidden"><ErrorSummary state={state} /></div>
       <Field label="What" htmlFor="act-type" error={state.fieldErrors?.type_id}>
         <Select id="act-type" name="type_id" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
@@ -45,11 +54,11 @@ export function ActivityForm({ action, types }: { action: (state: FormState, for
       )}
       {planned && (
         <Field label="Title" htmlFor="act-title" className="md:col-span-2">
-          <Input id="act-title" name="title" placeholder="e.g. Call about the fee" maxLength={200} defaultValue={state.values?.title} />
+          <Input id="act-title" name="title" placeholder="e.g. Call about the fee" maxLength={200} defaultValue={state.values?.title ?? ""} />
         </Field>
       )}
       <Field label={planned ? "Details (optional)" : "Note"} htmlFor="act-comment" required={!planned} error={state.fieldErrors?.comment} className="md:col-span-2">
-        <Textarea id="act-comment" name="comment" className="min-h-24" maxLength={2000} defaultValue={state.values?.comment} aria-invalid={state.fieldErrors?.comment ? true : undefined} />
+        <Textarea id="act-comment" name="comment" className="min-h-24" maxLength={2000} defaultValue={state.values?.comment ?? ""} aria-invalid={state.fieldErrors?.comment ? true : undefined} />
       </Field>
       <div className="flex justify-end gap-2 md:col-span-2">
         {closeSheet && <Button type="button" variant="secondary" onClick={closeSheet}>Cancel</Button>}

@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
-import { asc, count, eq, sql } from "drizzle-orm";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { db } from "@/db";
-import { colleges, connections } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { Badge, Card } from "@/components/ui/card";
 import { Button, ButtonLink, buttonStyles } from "@/components/ui/button";
@@ -17,7 +14,7 @@ import { clampPage, getPageSize } from "@/server/page-size";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
 import { deleteConnectionAction } from "./actions";
-import { connectionQuery, connectionSearch } from "@/server/connections";
+import { connectionQuery, listConnections } from "@/server/connections";
 
 export const metadata: Metadata = { title: "Connections" };
 
@@ -28,20 +25,9 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
   const page = pageFrom(sp.page);
   const pageSize = await getPageSize();
 
-  const [rows, [{ total } = { total: 0 }]] = await Promise.all([
-    db
-      // inInstitution is counted before the page is cut, so a group split over two pages still shows its full size.
-      .select({ id: connections.id, name: connections.name, designation: connections.designation, branch: connections.branch, phone: connections.phone, email: connections.email, notes: connections.notes, institution: colleges.name, inInstitution: sql<number>`(count(*) over (partition by ${colleges.name}))::int` })
-      .from(connections)
-      .leftJoin(colleges, eq(colleges.id, connections.collegeId))
-      .where(connectionSearch(q))
-      .orderBy(asc(colleges.name), asc(connections.name), asc(connections.id))
-      .limit(pageSize)
-      .offset((page - 1) * pageSize),
-    db.select({ total: count() }).from(connections).leftJoin(colleges, eq(colleges.id, connections.collegeId)).where(connectionSearch(q)),
-  ]);
+  const { rows, total } = await listConnections(q, page, pageSize);
   const hrefFor = (p: number) => `/connections?${new URLSearchParams({ ...(q ? { q } : {}), page: String(p) })}`;
-  clampPage(page, total, pageSize, hrefFor);
+  clampPage(page, total, pageSize, hrefFor, sp.saved);
 
   const manage = session.can("connections.manage");
   const groups = new Map<string, typeof rows>();
@@ -57,7 +43,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
         actions={
           <>
             {manage && <ButtonLink href="/connections/import" variant="secondary">Import</ButtonLink>}
-            <a href={`/api/export/connections${q ? `?${new URLSearchParams({ q })}` : ""}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
+            {manage && <a href={`/api/export/connections${q ? `?${new URLSearchParams({ q })}` : ""}`} className={buttonStyles({ variant: "secondary" })}>Export</a>}
             {manage && <ButtonLink href="/connections/new"><Plus size={16} aria-hidden /> Add connection</ButtonLink>}
           </>
         }

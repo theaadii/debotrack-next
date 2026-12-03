@@ -82,7 +82,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           <CardTitle className="mb-2">Lead details</CardTitle>
           <dl className="divide-y divide-border">
             <Row label="Status">
-              {canEdit ? <StageSelect leadId={id} stageId={lead.stageId} stages={stages} /> : <StageBadge name={lead.stage} kind={lead.stageKind} />}
+              {canEdit ? <StageSelect key={lead.stageId} leadId={id} stageId={lead.stageId} stages={stages} /> : <StageBadge name={lead.stage} kind={lead.stageKind} />}
               {lead.stageKind === "lost" && lead.lostReason && <span className="ml-2 text-xs text-muted-foreground">({lead.lostReason})</span>}
             </Row>
             <Row label="Source">{lead.source}</Row>
@@ -128,7 +128,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                         </p>
                       )}
                       {planned && canLog && (
-                        <form action={toggleActivityAction.bind(null, a.id, id)} className="mt-1">
+                        <form action={toggleActivityAction.bind(null, a.id, id, !a.done)} className="mt-1">
                           <button type="submit" className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
                             {a.done ? <CheckCircle2 size={14} /> : <Circle size={14} />} {a.done ? "Done, mark as open" : "Mark as done"}
                           </button>

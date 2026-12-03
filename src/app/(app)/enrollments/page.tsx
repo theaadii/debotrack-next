@@ -3,7 +3,7 @@ import { requirePermission } from "@/lib/auth";
 import { listLeads } from "@/server/leads";
 import { getOptions } from "@/server/options";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { Eye } from "lucide-react";
@@ -37,9 +37,9 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
     { key: "from", label: "Enrolled from", value: filters.enrolledFrom },
     { key: "to", label: "Enrolled to", value: filters.enrolledTo },
   ]);
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && typeof v === "string" && v) query.set(k, v);
-  const hrefFor = (p: number) => `/enrollments?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  const query = filterQuery(sp);
+  query.delete("page");
+  const hrefFor = (p: number) => withQuery("/enrollments", query, { page: String(p) });
   clampPage(page, total, pageSize, hrefFor);
 
   return (

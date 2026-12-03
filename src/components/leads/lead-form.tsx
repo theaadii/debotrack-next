@@ -1,20 +1,24 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
-import { ActionBar, ErrorSummary, useFormBehaviour } from "@/components/form-chrome";
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
 import { MatchHint } from "@/components/learners/match-hint";
+import { DuplicateDialog } from "@/components/learners/duplicate-dialog";
 import { KindPlace } from "@/components/learners/kind-place";
 import { echoKey, FormStateProvider } from "@/components/forms";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
-import { computeFinalFee } from "@/lib/fees";
+import { computeFinalFee, courseFeeFor } from "@/lib/fees";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { formatMoney, isReferral } from "@/lib/utils";
 import { CONTACT_HINT } from "@/components/learners/learner-fields";
 import type { Options } from "@/server/options";
 import { Blank } from "@/components/ui/blank";
 import { DateInput } from "@/components/ui/date-input";
+import { VersionField } from "@/components/version-field";
 
 export type LeadFormValues = Partial<Record<
   | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "work_designation" | "experience_years" | "branch" | "year" | "city" | "qualification"
@@ -23,7 +27,13 @@ export type LeadFormValues = Partial<Record<
   string
 >>;
 
-export function LeadForm({
+/** Starts clean on each visit and when the saved values change (see ActionForm). */
+export function LeadForm(props: React.ComponentProps<typeof LeadFormBody>) {
+  const { bfcacheId } = useRouter();
+  return <LeadFormBody key={bfcacheId + JSON.stringify(props.initial)} {...props} />;
+}
+
+function LeadFormBody({
   action,
   options,
   initial,
@@ -34,6 +44,8 @@ export function LeadForm({
   cancelHref,
   linkedLearner,
   learnerId,
+  saved,
+  version,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   options: Options;
@@ -46,8 +58,12 @@ export function LeadForm({
   cancelHref: string;
   linkedLearner?: boolean;
   learnerId?: number;
+  /** Editing: the lead's batch and course fee as saved. The fee stays until a different batch is picked. */
+  saved?: { batchId: string; courseFee: number | null };
+  /** Editing: the fingerprint of the saved values (server/version.ts). */
+  version?: string;
 }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const ref = useRef<HTMLFormElement>(null);
   const dirty = useFormBehaviour(ref, state, pending);
   const v = (k: keyof LeadFormValues) => state.values?.[k] ?? initial[k] ?? "";
@@ -55,22 +71,39 @@ export function LeadForm({
 
   const [programId, setProgramId] = useState(v("program_id"));
   const [batchId, setBatchId] = useState(v("batch_id"));
-  const [discountType, setDiscountType] = useState(v("discount_type"));
+  const [discountType, setDiscountType] = useState<"percent" | "fixed">(v("discount_type") === "fixed" ? "fixed" : "percent");
   const [discountValue, setDiscountValue] = useState(v("discount_value"));
+  // The final fee as typed; null = show what the discount works out to.
+  const [feeText, setFeeText] = useState<string | null>(null);
   const [sourceId, setSourceId] = useState(v("source_id"));
   const editing = learnerId !== undefined;
   const referral = isReferral(options.sources.find((s) => String(s.id) === sourceId)?.name);
 
   const program = options.programs.find((p) => String(p.id) === programId);
   const batch = program?.batches.find((b) => String(b.id) === batchId);
-  const courseFee = batch ? batch.fee : null;
-  const finalFee = computeFinalFee(courseFee, discountType === "percent" || discountType === "fixed" ? discountType : null, Number(discountValue) || 0);
+  const courseFee = courseFeeFor(saved, batchId, batch ? batch.fee : null);
+  const kept = saved?.batchId === batchId ? saved.courseFee : null;
+  const finalFee = computeFinalFee(courseFee, discountType, Number(discountValue) || 0);
+  const typedFee = feeText ? Number(feeText) : null;
+  const feeOutside = courseFee !== null && typedFee !== null && (typedFee > courseFee || typedFee < 0);
 
+  // Same as the LMS: type either the discount or the final fee and the other follows.
+  const typeFee = (text: string) => {
+    setFeeText(text);
+    const fee = Number(text);
+    if (!text) setDiscountValue("");
+    else if (courseFee !== null && fee >= 0 && fee <= courseFee) {
+      const off = Math.round((courseFee - fee) * 100) / 100;
+      setDiscountType("fixed");
+      setDiscountValue(off ? String(off) : "");
+    } else setDiscountValue(""); // not what the keystrokes on the way there worked out to
+  };
 
   return (
     <FormStateProvider value={state}>
-    <form ref={ref} action={formAction} className="space-y-4" noValidate>
+    <form ref={ref} action={formAction} onSubmit={keepValues(formAction)} className="space-y-4" noValidate>
       <ErrorSummary state={state} />
+      {version && <VersionField value={version} />}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="max-w-3xl space-y-4">
       {initial.learner_id && <input type="hidden" name="learner_id" value={initial.learner_id} />}
@@ -80,7 +113,7 @@ export function LeadForm({
         {linkedLearner ? (
           <p className="mb-3 text-xs text-muted-foreground">This lead is linked to an existing learner. Blank details are filled in; saved ones stay as they are.</p>
         ) : (
-          <p className="mb-3 text-xs text-muted-foreground">If this phone or email is already saved, the lead is linked to that learner instead of making a duplicate.</p>
+          <p className="mb-3 text-xs text-muted-foreground">If this phone or email is already saved, you&apos;ll be asked whether to link them or keep them separate.</p>
         )}
         <div className="grid gap-4 md:grid-cols-2">
           <Field label="Student name" htmlFor="name" required error={err("name")} className="md:col-span-2">
@@ -140,6 +173,7 @@ export function LeadForm({
               onChange={(e) => {
                 setProgramId(e.target.value);
                 setBatchId("");
+                setFeeText(null);
               }}
             >
               <option value="">None</option>
@@ -149,7 +183,7 @@ export function LeadForm({
             </Select>
           </Field>
           <Field label="Batch" htmlFor="batch_id" error={err("batch_id")} hint={program && program.batches.length === 0 ? "This program has no active batches." : undefined}>
-            <Select id="batch_id" name="batch_id" value={batchId} onChange={(e) => setBatchId(e.target.value)} disabled={!program}>
+            <Select id="batch_id" name="batch_id" value={batchId} onChange={(e) => { setBatchId(e.target.value); setFeeText(null); }} disabled={!program}>
               <option value="">{program ? "None" : "Choose a program first"}</option>
               {program?.batches.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
@@ -157,28 +191,56 @@ export function LeadForm({
             </Select>
           </Field>
 
-          <div className="grid grid-cols-[1fr_1fr] gap-3 md:col-span-2">
-            <Field label="Discount" htmlFor="discount_type" error={err("discount_type")}>
-              <Select id="discount_type" name="discount_type" searchable={false} value={discountType} onChange={(e) => setDiscountType(e.target.value)}>
-                <option value="">None</option>
-                <option value="percent">Percent (%)</option>
-                <option value="fixed">Fixed (₹)</option>
-              </Select>
-            </Field>
-            <Field label={discountType === "percent" ? "Percent off" : "Amount off"} htmlFor="discount_value" error={err("discount_value")}>
+          <input type="hidden" name="discount_type" value={discountValue ? discountType : ""} />
+          {feeOutside && <input type="hidden" name="fee_above" value="1" />}
+          <Field label="Discount" htmlFor="discount_value" error={err("discount_value") ?? err("discount_type")}>
+            <div className="flex">
               <Input
                 id="discount_value"
                 name="discount_value"
                 type="number"
                 inputMode="decimal"
                 min="0"
+                max={discountType === "percent" ? 100 : undefined}
                 step="any"
                 value={discountValue}
-                onChange={(e) => setDiscountValue(e.target.value)}
-                disabled={!discountType}
+                onChange={(e) => {
+                  setDiscountValue(e.target.value);
+                  setFeeText(null);
+                }}
+                placeholder="0"
+                className="rounded-r-none"
+                aria-invalid={err("discount_value") || err("discount_type") ? true : undefined}
               />
-            </Field>
-          </div>
+              <div role="group" aria-label="Discount type" className="flex shrink-0">
+                {([["percent", "%", "Percent"], ["fixed", "₹", "Rupees"]] as const).map(([type, sign, name]) => (
+                  <button
+                    key={type}
+                    type="button"
+                    aria-label={name}
+                    aria-pressed={discountType === type}
+                    onClick={(e) => {
+                      setDiscountType(type);
+                      setFeeText(null);
+                      // So the unsaved-changes check notices.
+                      e.currentTarget.dispatchEvent(new Event("change", { bubbles: true }));
+                    }}
+                    className={"w-10 border-y border-r border-border text-sm font-bold last:rounded-r-lg " + (discountType === type ? "bg-brand text-brand-foreground" : "bg-card hover:bg-muted")}
+                  >
+                    {sign}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </Field>
+          <Field
+            label="Final fee (₹)"
+            htmlFor="final_fee"
+            hint={courseFee === null ? "Choose a batch first." : "Type it to set the discount."}
+            error={feeOutside ? (typedFee! > courseFee! ? `Above the course fee of ${formatMoney(courseFee!)}.` : "The fee can't be negative.") : undefined}
+          >
+            <Input id="final_fee" type="number" inputMode="numeric" min="0" step="1" value={feeText ?? (finalFee === null ? "" : String(finalFee))} onChange={(e) => typeFee(e.target.value)} onBlur={() => { if (!feeOutside) setFeeText(null); }} disabled={courseFee === null} aria-invalid={feeOutside || undefined} aria-describedby={feeOutside ? "final_fee-error" : "final_fee-hint"} />
+          </Field>
           <Field label="Remarks" htmlFor="remarks" className="md:col-span-2">
             <Textarea id="remarks" name="remarks" defaultValue={v("remarks")} maxLength={2000} />
           </Field>
@@ -217,13 +279,14 @@ export function LeadForm({
               <dd className="text-xl font-extrabold text-brand" aria-live="polite">{finalFee === null ? <Blank /> : formatMoney(finalFee)}</dd>
             </div>
           </dl>
-          <p className="mt-3 text-xs text-muted-foreground">{courseFee === null ? "Choose a batch to see the fee. The fee comes from the batch and can't be typed in." : "The course fee comes from the batch. Only the discount can be changed."}</p>
+          <p className="mt-3 text-xs text-muted-foreground">{courseFee === null ? "Choose a batch to see the fee." : kept !== null && batch && kept !== batch.fee ? "The course fee saved on this lead. The batch's price has changed since; picking a different batch uses that batch's fee." : "The course fee comes from the batch. Change the discount, or type the final fee."}</p>
         </Card>
       </aside>
       </div>
 
       <ActionBar pending={pending} submitLabel={submitLabel} cancelHref={cancelHref} dirty={dirty} />
     </form>
+    <DuplicateDialog state={state} formRef={ref} action={formAction} />
     </FormStateProvider>
   );
 }

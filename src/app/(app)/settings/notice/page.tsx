@@ -7,6 +7,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input } from "@/components/ui/field";
 import { PageHeader } from "@/components/ui/page";
 import { Flash } from "@/components/flash";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { formatDateTime } from "@/lib/utils";
 import { announceNoticeAction, clearNoticeAction } from "../actions";
 
@@ -19,6 +20,7 @@ export default async function NoticePage() {
     <>
       <Suspense><Flash /></Suspense>
       <PageHeader title="Server shutdown notice" crumbs={[{ label: "Settings", href: "/settings" }, { label: "Shutdown notice" }]} />
+      <FreshOnVisit>
       <Card className="max-w-xl">
         <p className="mb-4 text-sm text-muted-foreground">
           Before you switch the server PC off, send a notice. Everyone with deboTrack open gets a popup (within a minute) with download buttons for a
@@ -41,6 +43,7 @@ export default async function NoticePage() {
           </form>
         )}
       </Card>
+      </FreshOnVisit>
     </>
   );
 }

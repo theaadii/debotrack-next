@@ -47,7 +47,7 @@ export const users = app.table(
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("users_email_key").on(sql`lower(${t.email})`)],
+  (t) => [uniqueIndex("users_email_key").on(sql`lower(${t.email})`), index("users_role_idx").on(t.roleId)],
 );
 
 export const sessions = app.table(
@@ -61,7 +61,7 @@ export const sessions = app.table(
     userAgent: text("user_agent"),
     createdAt: createdAt(),
   },
-  (t) => [index("sessions_user_idx").on(t.userId)],
+  (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)],
 );
 
 export const loginAttempts = app.table(
@@ -115,7 +115,11 @@ export const batches = app.table(
     active: boolean("active").notNull().default(true),
     createdAt: createdAt(),
   },
-  (t) => [index("batches_program_idx").on(t.programId)],
+  (t) => [
+    index("batches_program_idx").on(t.programId),
+    uniqueIndex("batches_program_name_key").on(t.programId, sql`lower(${t.name})`),
+    check("batches_amounts_check", sql`${t.fee} >= 0 and ${t.seats} >= 0`),
+  ],
 );
 
 // ---------------------------------------------------------------- people
@@ -175,6 +179,8 @@ export const learners = app.table(
   (t) => [
     index("learners_college_idx").on(t.collegeId),
     index("learners_owner_idx").on(t.ownerId),
+    index("learners_phone_keys_idx").using("gin", t.phoneKeys),
+    index("learners_email_keys_idx").using("gin", t.emailKeys),
     index("learners_name_idx").on(sql`lower(${t.name})`),
     // A student's fields and a working professional's fields never mix.
     check(
@@ -200,7 +206,7 @@ export const connections = app.table(
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("connections_college_idx").on(t.collegeId)],
+  (t) => [index("connections_college_idx").on(t.collegeId), index("connections_owner_idx").on(t.ownerId)],
 );
 
 // ---------------------------------------------------------------- enquiries
@@ -235,6 +241,10 @@ export const leads = app.table(
     index("leads_stage_idx").on(t.stageId),
     index("leads_owner_idx").on(t.ownerId),
     index("leads_created_idx").on(t.createdAt),
+    index("leads_source_idx").on(t.sourceId),
+    index("leads_program_idx").on(t.programId),
+    index("leads_batch_idx").on(t.batchId),
+    check("leads_amounts_check", sql`${t.courseFee} >= 0 and ${t.finalFee} >= 0 and ${t.discountValue} >= 0 and (${t.discountType} <> 'percent' or ${t.discountValue} <= 100)`),
   ],
 );
 
@@ -255,7 +265,13 @@ export const activities = app.table(
     done: boolean("done").notNull().default(false),
     createdAt: createdAt(),
   },
-  (t) => [index("activities_lead_idx").on(t.leadId), index("activities_starts_idx").on(t.startsAt)],
+  (t) => [
+    index("activities_lead_idx").on(t.leadId),
+    index("activities_starts_idx").on(t.startsAt),
+    index("activities_learner_idx").on(t.learnerId),
+    index("activities_user_idx").on(t.userId),
+    index("activities_type_idx").on(t.typeId),
+  ],
 );
 
 // ---------------------------------------------------------------- quotes
@@ -287,7 +303,13 @@ export const quotes = app.table(
     createdAt: createdAt(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("quotes_learner_idx").on(t.learnerId), index("quotes_lead_idx").on(t.leadId), index("quotes_owner_idx").on(t.ownerId), index("quotes_created_idx").on(t.createdAt)],
+  (t) => [
+    index("quotes_learner_idx").on(t.learnerId),
+    index("quotes_lead_idx").on(t.leadId),
+    index("quotes_owner_idx").on(t.ownerId),
+    index("quotes_created_idx").on(t.createdAt),
+    check("quotes_total_check", sql`${t.grandTotal} >= 0`),
+  ],
 );
 
 export const quoteItems = app.table(
@@ -307,7 +329,10 @@ export const quoteItems = app.table(
     taxAmount: numeric("tax_amount", { precision: 12, scale: 2 }).notNull().default("0"),
     total: numeric("total", { precision: 12, scale: 2 }).notNull().default("0"),
   },
-  (t) => [index("quote_items_quote_idx").on(t.quoteId)],
+  (t) => [
+    index("quote_items_quote_idx").on(t.quoteId),
+    check("quote_items_amounts_check", sql`${t.quantity} >= 1 and ${t.price} >= 0 and ${t.discountValue} >= 0 and ${t.taxPercent} between 0 and 100`),
+  ],
 );
 
 // ---------------------------------------------------------------- misc
