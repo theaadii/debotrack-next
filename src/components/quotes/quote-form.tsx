@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus, Trash2 } from "lucide-react";
-import { useActionState, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
 import { echoKey } from "@/components/forms";
@@ -9,11 +9,13 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { LearnerPicker, type PickedLearner } from "@/components/quotes/learner-picker";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { calcLine, calcQuote, quoteItem, type DiscountKind, type QuoteItemValues } from "@/lib/quote-calc";
 import { formatMoney, istDate } from "@/lib/utils";
 import type { Options } from "@/server/options";
 import { DateInput } from "@/components/ui/date-input";
+import { VersionField } from "@/components/version-field";
 
 export type { QuoteItemValues };
 
@@ -60,6 +62,7 @@ function QuoteFormBody({
   cancelHref,
   defaultValidDays,
   currentOwner,
+  version,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   options: Options;
@@ -71,8 +74,10 @@ function QuoteFormBody({
   defaultValidDays?: number;
   /** Editing: the saved owner (null = nobody), kept as a choice even when they are no longer active. Absent on a new quote. */
   currentOwner?: { id: number; name: string } | null;
+  /** Editing: the fingerprint of the saved values (server/version.ts). */
+  version?: string;
 }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const ref = useRef<HTMLFormElement>(null);
   const dirty = useFormBehaviour(ref, state, pending);
   const v = (k: keyof QuoteFormValues & string) => state.values?.[k] ?? (initial[k as keyof QuoteFormValues] as string) ?? "";
@@ -134,6 +139,7 @@ function QuoteFormBody({
       noValidate
     >
       <ErrorSummary state={summary ?? state} />
+      {version && <VersionField value={version} />}
       <input type="hidden" name="learner_id" value={kind === "learner" ? (learner?.id ?? "") : ""} />
       <input type="hidden" name="lead_id" value={initial.lead_id} />
       <input type="hidden" name="items_json" value={JSON.stringify(items.map((it) => ({ sku: it.sku, name: it.name, quantity: it.quantity, price: it.price, discountKind: it.discountKind, discountValue: it.discountValue, taxPercent: it.taxPercent })))} />

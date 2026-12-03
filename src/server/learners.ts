@@ -1,10 +1,10 @@
 import "server-only";
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { colleges, leads, learners, pipelineStages, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { istDay, leadScope, learnerScope } from "./scope";
-import { isoDate, num, oneOf, text } from "@/lib/list-params";
+import { isoDate, likeTerm, num, oneOf, text } from "@/lib/list-params";
 import { phoneSearch } from "@/lib/phone";
 
 /** `stageId`: learners with at least one lead in that status. */
@@ -16,7 +16,6 @@ const stageCount = (kind: "open" | "won" | "lost") =>
 const hasEnrolment = sql`exists (select 1 from ${leads} join ${pipelineStages} on ${pipelineStages.id} = ${leads.stageId} where ${leads.learnerId} = ${learners.id} and ${pipelineStages.kind} = 'won')`;
 /** Learners whose every enquiry is finished (enrolled or lost) sink to the bottom of the list. */
 const closed = sql`not exists (select 1 from ${leads} join ${pipelineStages} on ${pipelineStages.id} = ${leads.stageId} where ${leads.learnerId} = ${learners.id} and ${pipelineStages.kind} = 'open') and exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id})`;
-const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 /** The learner list's filters from the URL: shared by the page and its export, so an export matches the screen. */
 export function learnerFiltersFrom(sp: Record<string, string | string[] | undefined>): LearnerFilters & { sort: LearnerSort } {
@@ -45,7 +44,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   if (f.enrolment === "not") c.push(sql`not ${hasEnrolment}`);
   const q = f.q?.trim();
   if (q) {
-    const like = `%${esc(q)}%`;
+    const like = likeTerm(q);
     const digits = phoneSearch(q);
     c.push(
       or(
@@ -88,8 +87,8 @@ const select = {
   lostEnquiries: stageCount("lost"),
 };
 
-function base() {
-  return db.select(select).from(learners).leftJoin(colleges, eq(colleges.id, learners.collegeId)).leftJoin(users, eq(users.id, learners.ownerId));
+function base(q: DbOrTx = db) {
+  return q.select(select).from(learners).leftJoin(colleges, eq(colleges.id, learners.collegeId)).leftJoin(users, eq(users.id, learners.ownerId));
 }
 export type LearnerRow = Awaited<ReturnType<typeof base>>[number];
 
@@ -116,8 +115,8 @@ export async function allLearners(session: Session, f: LearnerFilters) {
   return base().where(and(...conditions(session, f))).orderBy(asc(learners.id));
 }
 
-export async function getLearner(session: Session, id: number) {
-  const [row] = await base().where(and(eq(learners.id, id), learnerScope(session))).limit(1);
+export async function getLearner(session: Session, id: number, q: DbOrTx = db) {
+  const [row] = await base(q).where(and(eq(learners.id, id), learnerScope(session))).limit(1);
   return row ?? null;
 }
 
@@ -130,8 +129,30 @@ export async function getLearnerLeads(learnerId: number) {
     .orderBy(desc(leads.createdAt));
 }
 
+export async function getCollege(id: number) {
+  const [row] = await db.select().from(colleges).where(eq(colleges.id, id)).limit(1);
+  return row ?? null;
+}
+
+/** Type-ahead for "which learner?" pickers: a handful of matches by name, phone or email. */
+export async function searchLearners(session: Session, q: string) {
+  const like = likeTerm(q);
+  const digits = phoneSearch(q);
+  return db
+    .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city })
+    .from(learners)
+    .where(
+      and(
+        learnerScope(session),
+        or(ilike(learners.name, like), sql`array_to_string(${learners.emailKeys}, ',') ilike ${like}`, digits ? sql`exists (select 1 from unnest(${learners.phoneKeys}) k where k like ${"%" + digits + "%"})` : undefined),
+      ),
+    )
+    .orderBy(asc(learners.name))
+    .limit(8);
+}
+
 export async function listColleges(q?: string) {
-  const like = q?.trim() ? `%${esc(q.trim())}%` : undefined;
+  const like = q?.trim() ? likeTerm(q.trim()) : undefined;
   return db
     .select({
       id: colleges.id,

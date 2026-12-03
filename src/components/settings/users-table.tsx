@@ -9,6 +9,7 @@ import { Button, ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { confirmDialog } from "@/components/ui/confirm";
+import { safely } from "@/lib/form-action";
 import type { BulkResult } from "@/lib/list-params";
 import { cn, formatDateTime } from "@/lib/utils";
 
@@ -32,7 +33,7 @@ function SignInSwitch({ row, meId, onChange }: { row: Row; meId: number; onChang
         const next = !on;
         setOn(next);
         start(async () => {
-          const res = await onChange(row.id, next);
+          const res = await safely(() => onChange(row.id, next));
           if (!res.ok) {
             setOn(!next);
             toast.error(res.error ?? "Could not change it.");
@@ -116,7 +117,7 @@ export function UsersTable({
     if (mode === "delete") {
       if (!(await confirmDialog({ title: `Delete ${label}?`, message: "They're signed out and can never sign in again. Their leads, learners and quotes stay, unassigned.", confirmLabel: "Delete", danger: true }))) return;
       start(async () => {
-        const res = await bulkDelete(ids);
+        const res = await safely(() => bulkDelete(ids));
         if (!res.ok) return void toast.error(res.error ?? "Could not delete.");
         toast.success(`${res.count} user${res.count === 1 ? "" : "s"} deleted.`);
         stop();
@@ -125,7 +126,7 @@ export function UsersTable({
     } else if (mode === "email") {
       if (!(await confirmDialog({ title: `Email login details to ${label}?`, message: "Each gets a new password by email; their current password stops working.", confirmLabel: "Send" }))) return;
       start(async () => {
-        const res = await bulkEmail(ids);
+        const res = await safely(() => bulkEmail(ids));
         if (!res.ok) return void toast.error(res.error ?? "Nothing was sent.");
         toast.success(`Login details sent to ${res.count} user${res.count === 1 ? "" : "s"}.`);
         if (res.error) toast.warning(res.error);

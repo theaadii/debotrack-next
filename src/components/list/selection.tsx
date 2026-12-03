@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useRef, useState, useTransition } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { flushSync } from "react-dom";
 import { CheckSquare, Pencil, Trash2, X } from "lucide-react";
@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { confirmDialog } from "@/components/ui/confirm";
+import { safely } from "@/lib/form-action";
 import type { BulkResult } from "@/lib/list-params";
 
 type Selection = {
@@ -136,6 +137,11 @@ export function BulkBar({
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
   const [opened, setOpened] = useState(0);
+  // Leaving the page (the route stays mounted) must not leave the dialog open behind it.
+  useEffect(() => {
+    const el = dialog.current;
+    return () => el?.close();
+  }, []);
   const ids = [...s.selected];
   const n = ids.length;
   const label = `${n} ${n === 1 ? noun.one : noun.many}`;
@@ -189,7 +195,7 @@ export function BulkBar({
           onClick={async () => {
             if (!(await confirmDialog({ title: `Delete ${label}?`, message: `${deleteWarning ? `${deleteWarning} ` : ""}This cannot be undone.`, confirmLabel: "Delete", danger: true }))) return;
             start(async () => {
-              done(await onDelete(ids), "delete");
+              done(await safely(() => onDelete(ids)), "delete");
             });
           }}
         >
@@ -216,7 +222,7 @@ export function BulkBar({
               }
               // The dialog stays open if the save is refused (e.g. a lost status without a reason), so nothing is retyped.
               start(async () => {
-                if (done(await onEdit(ids, patch), "update")) dialog.current?.close();
+                if (done(await safely(() => onEdit(ids, patch)), "update")) dialog.current?.close();
               });
             }}
           >

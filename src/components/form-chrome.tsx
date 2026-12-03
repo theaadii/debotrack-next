@@ -4,6 +4,7 @@ import { startTransition, useEffect, useRef, type FormEvent, type RefObject } fr
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { confirmLeave } from "@/components/ui/confirm";
+import { asLeft } from "@/components/list/remember-list";
 import type { FormState } from "@/lib/form-state";
 
 /**
@@ -131,9 +132,12 @@ export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty, inC
           href={cancelHref}
           variant="secondary"
           onClick={async (e: React.MouseEvent) => {
-            if (!dirty?.current) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return; // opening in a new tab
+            const unsaved = !!dirty?.current;
+            const to = asLeft(cancelHref); // a list comes back filtered the way it was left
+            if (!unsaved && to === cancelHref) return;
             e.preventDefault();
-            if (await confirmLeave()) router.push(cancelHref);
+            if (!unsaved || (await confirmLeave())) router.push(to);
           }}
         >
           Cancel

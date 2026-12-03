@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
-import { asc } from "drizzle-orm";
 import { Pencil, Plus, Trash2 } from "lucide-react";
-import { db } from "@/db";
-import { batches, programs } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { listProgramsAndBatches } from "@/server/programs";
 import { Badge, Card, CardTitle } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/page";
@@ -19,10 +17,7 @@ export const metadata: Metadata = { title: "Programs" };
 
 export default async function ProgramsPage() {
   const session = await requirePermission("programs.view");
-  const [progs, bats] = await Promise.all([
-    db.select().from(programs).orderBy(asc(programs.name)),
-    db.select().from(batches).orderBy(asc(batches.startDate), asc(batches.name)),
-  ]);
+  const { programs: progs, batches: bats } = await listProgramsAndBatches();
   const manage = session.can("programs.manage");
 
   return (

@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import type { ImportState } from "@/lib/import-state";
 import { normalizeHeader } from "@/lib/csv-schema";
+import { emailKey, phoneKey } from "@/lib/phone";
 import { blankish, optionalInt, str, tidy } from "@/lib/utils";
 import { collegeErrors, emailProblem, LIMITS, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
-import { importSpreadsheet } from "@/server/importer";
+import { importSpreadsheet, OUT_OF_TIME, TIME_BUDGET_MS } from "@/server/importer";
 import { ImportError, readSpreadsheet } from "@/server/spreadsheet";
 import { findCollegeByName, readCollegeId } from "@/server/learner-service";
 import { db } from "@/db";
@@ -65,6 +66,13 @@ const CONNECTION_COLS: Record<string, "name" | "designation" | "phone" | "email"
   schoolcollege: "institution", college: "institution", school: "institution", institution: "institution", institute: "institution", notes: "notes", note: "notes", remarks: "notes",
 };
 
+/** One key per contact (phone, email): a connection sharing any of them with a saved one is the same person. */
+function contactKey(name: string, collegeId: number | null, phone?: string | null, email?: string | null): string[] {
+  const who = `${tidy(name).toLowerCase()}|${collegeId ?? ""}`;
+  const p = phone ? phoneKey(phone) : null, e = email ? emailKey(email) : null;
+  return [p && `${who}|p${p}`, e && `${who}|e${e}`].filter((k): k is string => !!k);
+}
+
 export async function importConnectionsAction(_prev: ImportState, form: FormData): Promise<ImportState> {
   const session = await requireSession();
   if (!session.can("connections.manage")) return { error: "You don't have permission to import connections." };
@@ -77,7 +85,14 @@ export async function importConnectionsAction(_prev: ImportState, form: FormData
     if (!cols.includes("name")) return { error: "No “Name” column found. The first row must be the column titles." };
 
     const out = { created: 0, failed: [] as { row: number; reason: string }[] };
+    const saved = await db.select({ name: connections.name, collegeId: connections.collegeId, phone: connections.phone, email: connections.email }).from(connections);
+    const known = new Set(saved.flatMap((c) => contactKey(c.name, c.collegeId, c.phone, c.email)));
+    const stopAt = Date.now() + TIME_BUDGET_MS;
     for (let r = 1; r < grid.length; r++) {
+      if (Date.now() > stopAt) {
+        out.failed.push({ row: r + 1, reason: OUT_OF_TIME });
+        break;
+      }
       const v: Partial<Record<(typeof cols)[number] & string, string>> = {};
       cols.forEach((k, i) => k && (v[k] = k === "name" ? (grid[r]![i] ?? "").trim() : blankish((grid[r]![i] ?? "").trim())));
       if (Object.values(v).every((x) => !x)) continue;
@@ -89,7 +104,11 @@ export async function importConnectionsAction(_prev: ImportState, form: FormData
         if (bad) throw new ImportError(bad);
         const collegeId = await findCollegeByName(v.institution);
         if (v.institution && !collegeId) throw new ImportError(`“${v.institution}” is not in the college list. Add it under Schools & Colleges, then import this row again.`);
+        // The same file imported again: the same name at the same college with the same phone or email is already saved.
+        const key = contactKey(v.name, collegeId, v.phone, v.email);
+        if (key.some((k) => known.has(k))) throw new ImportError(`${v.name} is already saved with this phone or email.`);
         await db.insert(connections).values({ name: v.name, designation: v.designation || null, phone: v.phone || null, email: v.email || null, collegeId, notes: v.notes || null, ownerId: session.user.id });
+        key.forEach((k) => known.add(k));
         out.created++;
       } catch (e) {
         out.failed.push({ row: r + 1, reason: reason(e, "Could not import this row.") });
@@ -120,7 +139,12 @@ export async function importCollegesAction(_prev: ImportState, form: FormData): 
     if (!cols.includes("name")) return { error: "No “Name” column found. The first row must be the column titles." };
 
     const out = { created: 0, failed: [] as { row: number; reason: string }[] };
+    const stopAt = Date.now() + TIME_BUDGET_MS;
     for (let r = 1; r < grid.length; r++) {
+      if (Date.now() > stopAt) {
+        out.failed.push({ row: r + 1, reason: OUT_OF_TIME });
+        break;
+      }
       const v: Partial<Record<"name" | "city" | "website", string>> = {};
       cols.forEach((k, i) => k && (v[k] = k === "name" ? tidy(grid[r]![i] ?? "") : blankish(tidy(grid[r]![i] ?? ""))));
       if (Object.values(v).every((x) => !x)) continue;

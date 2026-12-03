@@ -9,6 +9,8 @@ import { PageHeader } from "@/components/ui/page";
 import { ActionForm } from "@/components/forms";
 import { LearnerFields } from "@/components/learners/learner-fields";
 import { updateLearnerAction } from "../../actions";
+import { VersionField } from "@/components/version-field";
+import { versionOf } from "@/server/version";
 
 export const metadata: Metadata = { title: "Edit learner" };
 
@@ -24,6 +26,7 @@ export default async function EditLearnerPage({ params }: PageProps<"/learners/[
       <PageHeader title={`Edit · ${learner.name}`} back={`/learners/${id}`} crumbs={[{ label: "Learners", href: "/learners" }, { label: learner.name, href: `/learners/${id}` }, { label: "Edit" }]} />
       <Card>
         <ActionForm action={updateLearnerAction.bind(null, id)} submitLabel="Save changes" cancelHref={`/learners/${id}`}>
+          <VersionField value={versionOf("learner", learner)} />
           <LearnerFields editingId={id}
             currentOwner={learner.ownerId && learner.owner ? { id: learner.ownerId, name: learner.owner } : null}
             colleges={options.colleges}

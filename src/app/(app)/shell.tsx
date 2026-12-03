@@ -1,14 +1,11 @@
 import { Suspense } from "react";
-import { cacheLife } from "next/cache";
 import Image from "next/image";
 import Form from "next/form";
 import Link from "next/link";
 import { MenuDetails } from "@/components/ui/menu-details";
 import { Search } from "lucide-react";
-import { eq } from "drizzle-orm";
-import { db } from "@/db";
-import { settings } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
+import { footerMessage } from "@/server/settings";
 import { NAV } from "@/components/shell/nav";
 import { NavLink } from "@/components/shell/nav-link";
 import { MobileMenu } from "@/components/shell/mobile-menu";
@@ -16,7 +13,6 @@ import { ThemeToggle } from "@/components/shell/theme-toggle";
 import { Clock, Greeting } from "@/components/shell/clock";
 import { NoticeWatcher } from "@/components/shell/notice-watcher";
 import { SessionKeepAlive } from "@/components/shell/session-keep-alive";
-import { logoutAction } from "../(auth)/actions";
 import { initials } from "@/lib/utils";
 
 const DEFAULT_FOOTER = "Ready to turn today's leads into admissions?";
@@ -139,7 +135,7 @@ async function AccountMenu() {
           <p className="mt-0.5 text-xs text-muted-foreground">{session.user.roleName}</p>
         </div>
         <Link href="/account" className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Account &amp; password</Link>
-        <form action={logoutAction}>
+        <form action="/logout" method="post">
           <button type="submit" className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted">Sign out</button>
         </form>
       </div>
@@ -148,16 +144,5 @@ async function AccountMenu() {
 }
 
 async function FooterGreeting() {
-  return <Greeting message={await footerMessage()} />;
-}
-
-/**
- * Cached so it can be prerendered into the static shell: nothing request-specific runs before this read, and an
- * uncached DB call during prerender fails the build (the pg pool's Vercel hook calls Date.now()). Refreshes hourly.
- */
-async function footerMessage() {
-  "use cache";
-  cacheLife("hours");
-  const [footer] = await db.select().from(settings).where(eq(settings.key, "footer_message")).limit(1);
-  return footer?.value ?? DEFAULT_FOOTER;
+  return <Greeting message={await footerMessage(DEFAULT_FOOTER)} />;
 }

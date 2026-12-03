@@ -15,7 +15,7 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
     group: "Learners & colleges",
     items: [
       { key: "learners.view", label: "View learners and colleges" },
-      { key: "learners.manage", label: "Add, edit and delete learners and colleges" },
+      { key: "learners.manage", label: "Add, edit, delete and export learners and colleges" },
     ],
   },
   {

@@ -2,10 +2,13 @@ import "server-only";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import { safeCell, unsafeCell } from "@/lib/csv-schema";
+import { unzipsWithin } from "@/lib/zip-size";
 
 // 4 MB, not 10: Vercel rejects any request body over 4.5 MB before it reaches the app.
 export const MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_ROWS = 10_000;
+// 10,000 rows of ordinary data open to well under this.
+const MAX_UNPACKED_BYTES = 40 * 1024 * 1024;
 
 /** A problem with the file or a row, worded for the person importing. Any other error stays out of the screen. */
 export class ImportError extends Error {}
@@ -37,9 +40,11 @@ export async function readSpreadsheet(file: File): Promise<string[][]> {
   let grid: string[][];
 
   if (name.endsWith(".xlsx")) {
+    const bytes = await file.arrayBuffer();
+    if (!unzipsWithin(Buffer.from(bytes), MAX_UNPACKED_BYTES)) throw new ImportError("That isn't a readable Excel (.xlsx) file, or it is far too large once opened.");
     const wb = new ExcelJS.Workbook();
     try {
-      await wb.xlsx.load((await file.arrayBuffer()) as ExcelJS.Buffer);
+      await wb.xlsx.load(bytes as ExcelJS.Buffer);
     } catch {
       throw new ImportError("That doesn't look like a valid Excel (.xlsx) file.");
     }

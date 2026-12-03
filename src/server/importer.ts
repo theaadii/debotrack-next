@@ -1,19 +1,23 @@
 import "server-only";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { batches, leadSources, leads, learners, pipelineStages, programs, roles, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { mapHeaders, type ColKey } from "@/lib/csv-schema";
 import { computeFinalFee, courseFeeFor, discountProblem, type DiscountType } from "@/lib/fees";
-import { keysFor, splitList } from "@/lib/phone";
+import { splitList } from "@/lib/phone";
 import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { blankish, isReferral, parseDay, parseExperience, parseId, parseKind, placeholderName } from "@/lib/utils";
 import { fromList } from "@/lib/education";
-import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner, placeFor } from "./learner-service";
-import { logSystemActivity, stageChange, stageChangeNote } from "./leads";
+import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner, insertLearner, placeFor } from "./learner-service";
+import { changeLead, insertLead, leadTitle, money, stageChange } from "./lead-service";
 import { ImportError } from "./spreadsheet";
 import { leadScope, learnerScope } from "./scope";
+
+/** An import stops here, with a message, rather than be cut off by the host with nothing to show for it. */
+export const TIME_BUDGET_MS = 240_000;
+export const OUT_OF_TIME = "Stopped here to stay within the server's time limit: this row and the ones after it were not read. Import the same file again; rows already added are skipped.";
 
 export type ImportOptions = {
   learnersOnly: boolean;
@@ -22,6 +26,8 @@ export type ImportOptions = {
   assign: string;
   /** "Same for every row": when set, replaces the file's own column. */
   all: { collegeId?: number; branch?: string; year?: number | null };
+  /** How long to keep reading rows (default 4 minutes). */
+  timeBudgetMs?: number;
 };
 
 export type ImportResult = {
@@ -36,7 +42,6 @@ export type ImportResult = {
 
 const lc = (s: string) => s.trim().toLowerCase();
 const saved = (s: string | null | undefined) => (s === null || s === undefined ? null : Number(s));
-const money = (n: number | null) => (n === null ? null : n.toFixed(2));
 
 /** A number cell such as "₹ 12,500" or "Rs. 5000/-". Anything unreadable stops the row rather than saving nothing. */
 function amount(raw: string, what: string): number {
@@ -91,7 +96,12 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   const scope = learnerScope(session);
   const wantsEnquiry = !opts.learnersOnly;
 
+  const stopAt = Date.now() + (opts.timeBudgetMs ?? TIME_BUDGET_MS);
   for (let r = 1; r < grid.length; r++) {
+    if (Date.now() > stopAt) {
+      result.failed.push({ row: r + 1, reason: OUT_OF_TIME });
+      break;
+    }
     const row = grid[r]!;
     const v: Partial<Record<ColKey, string>> = {};
     map.forEach((key, i) => {
@@ -172,12 +182,27 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       // Same rule as the lead form: a referral says who referred them; other sources keep nothing.
       const sourceId = source?.id ?? (lead ? lead.sourceId : opts.defaultSourceId);
       const referral = isReferral(sources.find((x) => x.id === sourceId)?.name);
-      const referredBy = wantsEnquiry && referral ? v.referred_by || lead?.referredBy || null : null;
+      // With the source unchanged, a saved name stays even if the source has since been renamed in Settings.
+      const referredBy = wantsEnquiry && referral ? v.referred_by || lead?.referredBy || null : lead && sourceId === lead.sourceId ? lead.referredBy : null;
       if (wantsEnquiry && referral && !referredBy && (!lead || sourceId !== lead.sourceId)) throw new ImportError("The source is Referral but the “Referred By” column is empty.");
       const refLong = tooLong(referredBy, LIMITS.short, "Referred By");
       if (refLong) throw new ImportError(refLong);
       const closeDate = parseDay(v.expected_close_date);
       if (wantsEnquiry && v.expected_close_date && !closeDate) throw new ImportError(`“${v.expected_close_date}” is not a date. Write it as dd-mm-yyyy.`);
+
+      const batchId = batch?.id ?? lead?.batchId ?? null;
+      const programId = batch?.programId ?? program?.id ?? lead?.programId ?? null;
+
+      // A file imported again: someone who already has a lead for this program and batch, whatever its status, is left alone.
+      if (existingId && wantsEnquiry && !lead) {
+        const [same] = await db
+          .select({ id: leads.id, stage: pipelineStages.name })
+          .from(leads)
+          .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
+          .where(and(eq(leads.learnerId, existingId), programId === null ? isNull(leads.programId) : eq(leads.programId, programId), batchId === null ? isNull(leads.batchId) : eq(leads.batchId, batchId)))
+          .limit(1);
+        if (same) throw new ImportError(`${existing?.name ?? "This learner"} already has a lead for ${batch ? "this batch" : program ? "this program" : "no particular program"} (#${same.id}, ${same.stage}). To change it, put its Lead ID in the file.`);
+      }
 
       // Who looks after this row. A new row takes a turn once, so "share equally" moves on by exactly one person;
       // an update keeps the lead's counsellor unless the file names another.
@@ -193,8 +218,6 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
 
       // ---------- the fee: from the batch, and a saved one only changes with the batch (or with the cells given)
       const batchChanged = !!batch && batch.id !== lead?.batchId;
-      const batchId = batch?.id ?? lead?.batchId ?? null;
-      const programId = batch?.programId ?? program?.id ?? lead?.programId ?? null;
       const batchFee = bats.find((b) => b.id === batchId)?.fee;
       let courseFee = courseFeeFor(lead && { batchId: lead.batchId, courseFee: saved(lead.courseFee) }, batchId, batchFee === undefined ? null : Number(batchFee));
       if (wantsEnquiry && !batchId && v.course_fee) courseFee = amount(v.course_fee, "Course Fee");
@@ -221,47 +244,33 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       }
       const finalFee = feeChanged ? computeFinalFee(courseFee, type, value) : saved(lead!.finalFee);
 
-      // ---------- the learner
-      let learnerId = existingId;
-      if (learnerId) {
+      // ---------- save: the learner and the lead together, or neither
+      const wrote = await db.transaction(async (tx) => {
+        let learnerId = existingId;
+        let filled = false;
         // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
-        if (await fillBlankDetails(learnerId, { ...place, city: v.city || null, phones, emails })) result.learnersUpdated++;
-      } else {
-        const [created] = await db
-          .insert(learners)
-          .values({ name, phones, emails, ...keysFor(phones, emails), ...place, city: v.city || null, ownerId })
-          .returning({ id: learners.id });
-        learnerId = created!.id;
-        result.learnersCreated++;
-      }
-      if (!wantsEnquiry) continue;
+        if (learnerId) filled = await fillBlankDetails(learnerId, { ...place, city: v.city || null, phones, emails }, false, tx);
+        else learnerId = await insertLearner(tx, { ...place, name, phones, emails, city: v.city || null, ownerId });
+        if (!wantsEnquiry) return { filled };
 
-      const programName = progs.find((p) => p.id === programId)?.name ?? null;
-      const autoTitle = batch ? `${programName} · ${batch.name}` : (programName ?? `${name} - Enquiry`);
-      const values = {
-        sourceId, referredBy, programId, batchId,
-        // A new batch renames the lead, unless the file gives it a different title of its own.
-        title: lead ? (v.title && v.title !== lead.title ? v.title : batchChanged ? autoTitle : lead.title) : v.title || autoTitle,
-        courseFee: money(courseFee), discountType: type, discountValue: money(value), finalFee: money(finalFee),
-        expectedCloseDate: closeDate ?? lead?.expectedCloseDate ?? null, remarks: v.remarks || lead?.remarks || null, ownerId,
-      };
-
-      if (lead) {
+        const programName = progs.find((p) => p.id === programId)?.name ?? null;
+        const autoTitle = leadTitle(programName, batch?.name ?? null, name);
+        const values = {
+          sourceId, referredBy, programId, batchId,
+          // A new batch renames the lead, unless the file gives it a different title of its own.
+          title: lead ? (v.title && v.title !== lead.title ? v.title : batchChanged ? autoTitle : lead.title) : v.title || autoTitle,
+          courseFee: money(courseFee), discountType: type, discountValue: money(value), finalFee: money(finalFee),
+          expectedCloseDate: closeDate ?? lead?.expectedCloseDate ?? null, remarks: v.remarks || lead?.remarks || null, ownerId,
+        };
         // Empty cells keep what is saved; close date and lost reason move only with a real status change.
-        const moved = stage && stage.id !== lead.stageId ? stage : null;
-        await db.update(leads).set({ ...values, ...(moved ? stageChange(moved, lead.lostReason) : {}), updatedAt: new Date() }).where(eq(leads.id, lead.id));
-        if (moved) await logSystemActivity(lead.id, session.user.id, "Status changed", `${stageChangeNote(stages.find((s) => s.id === lead!.stageId)!.name, moved, lead.lostReason)} (import)`);
-        const before = Number(lead.finalFee ?? lead.courseFee ?? 0);
-        const after = Number(finalFee ?? courseFee ?? 0);
-        if (before !== after) await logSystemActivity(lead.id, session.user.id, "Fee changed", `Final fee ${before} → ${after} (import)`);
-        if (lead.ownerId !== ownerId) await logSystemActivity(lead.id, session.user.id, "Counsellor changed", `${await nameOf(lead.ownerId)} → ${await nameOf(ownerId)} (import)`);
-        result.leadsUpdated++;
-      } else {
-        const [created] = await db.insert(leads).values({ ...values, ...stageChange(stage ?? firstOpen, null), learnerId }).returning({ id: leads.id });
-        await logSystemActivity(created!.id, session.user.id, "Lead imported");
-        await logSystemActivity(created!.id, session.user.id, "Counsellor assigned", await nameOf(ownerId));
-        result.leadsCreated++;
-      }
+        if (lead) await changeLead(tx, lead, { set: values, moveTo: stage, reason: lead.lostReason, actorId: session.user.id, note: " (import)" });
+        else await insertLead(tx, { ...values, ...stageChange(stage ?? firstOpen, null), learnerId }, { actorId: session.user.id, title: "Lead imported" });
+        return { filled };
+      });
+      // Counted only once saved.
+      if (wrote.filled) result.learnersUpdated++;
+      if (!existingId) result.learnersCreated++;
+      if (wantsEnquiry) result[lead ? "leadsUpdated" : "leadsCreated"]++;
     } catch (e) {
       // Only our own messages reach the screen; a database error can carry internals.
       if (!(e instanceof ImportError)) console.error("Import row failed", line, e);

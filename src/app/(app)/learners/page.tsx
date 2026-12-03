@@ -9,7 +9,7 @@ import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { pageFrom } from "@/lib/list-params";
+import { pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { STUDY_YEARS } from "@/lib/year";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { LearnersTabs } from "@/components/learners-tabs";
@@ -38,9 +38,9 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
   const [options, { rows, total }] = await Promise.all([getOptions(), listLearners(session, filters, page, pageSize)]);
   const manage = session.can("learners.manage");
 
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && k !== "import" && typeof v === "string" && v) query.set(k, v);
-  const hrefFor = (p: number) => `/learners?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  const query = filterQuery(sp);
+  query.delete("page");
+  const hrefFor = (p: number) => withQuery("/learners", query, { page: String(p) });
   clampPage(page, total, pageSize, hrefFor);
 
   const chips = buildChips("/learners", sp, [
@@ -95,7 +95,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                 <ImportForm action={importAction} mode="learners" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} branches={options.branches} />
               </Sheet>
             )}
-            <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>
+            {manage && <a href={`/api/export/learners?format=xlsx&${query}`} className={buttonStyles({ variant: "secondary" })}>Export</a>}
             {manage && <ButtonLink href="/learners/new"><Plus size={16} aria-hidden /> Add learner</ButtonLink>}
           </WhenSelecting>
         }

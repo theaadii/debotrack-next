@@ -1,11 +1,12 @@
 "use client";
 
-import { createContext, useActionState, useContext, useRef } from "react";
+import { createContext, useContext, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
 import { DuplicateDialog } from "@/components/learners/duplicate-dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { DateInput } from "@/components/ui/date-input";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 
 const Ctx = createContext<FormState>({});
@@ -36,7 +37,7 @@ type ActionFormProps = {
 };
 
 function ActionFormBody({ action, children, submitLabel = "Save", cancelHref, className, danger, resetOnSubmit }: ActionFormProps) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const ref = useRef<HTMLFormElement>(null);
   const dirty = useFormBehaviour(ref, state, pending);
   return (

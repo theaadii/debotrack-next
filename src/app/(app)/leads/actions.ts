@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, activityTypes, batches, leads, learners, pipelineStages, programs, leadSources, quotes, users } from "@/db/schema";
+import { activities, activityTypes, batches, leads, learners, pipelineStages, programs, leadSources, quotes } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { computeFinalFee, courseFeeFor, discountProblem, type DiscountType } from "@/lib/fees";
@@ -12,8 +12,10 @@ import { addedContacts, keysFor, splitList } from "@/lib/phone";
 import { isReferral, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { askAboutMatch, fillBlankDetails, ownerAllowed, readPlace } from "@/server/learner-service";
-import { getLead, logSystemActivity, stageChange, stageChangeNote } from "@/server/leads";
+import { askAboutMatch, fillBlankDetails, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
+import { changeLead, insertLead, leadTitle, logSystemActivity, money } from "@/server/lead-service";
+import { getLead } from "@/server/leads";
+import { isStale, STALE } from "@/server/version";
 import { learnerScope, leadScope } from "@/server/scope";
 
 type Errors = Record<string, string>;
@@ -27,18 +29,11 @@ function readLearner(form: FormData) {
   };
 }
 
-/** A user's name for the timeline ("Unassigned" for none). */
-async function userName(id: number | null) {
-  if (!id) return "Unassigned";
-  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1);
-  return u?.name ?? "Unassigned";
-}
-
 /**
  * The part of the form about the enquiry itself, checked against the database. `saved`: editing a lead, so its course
  * fee stays as saved unless a different batch is picked (a later batch price change doesn't touch it).
  */
-async function readEnquiry(form: FormData, errors: Errors, saved?: { batchId: number | null; courseFee: string | null }) {
+async function readEnquiry(form: FormData, errors: Errors, saved?: { batchId: number | null; courseFee: string | null; sourceId: number | null; referredBy: string | null }) {
   const programId = optionalInt(form, "program_id");
   const batchId = optionalInt(form, "batch_id");
 
@@ -82,7 +77,8 @@ async function readEnquiry(form: FormData, errors: Errors, saved?: { batchId: nu
   const sourceId = optionalInt(form, "source_id");
   const [source] = sourceId ? await db.select({ name: leadSources.name }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1) : [];
   if (sourceId && !source) errors.source_id = "That source no longer exists. Choose another.";
-  const referredBy = isReferral(source?.name) ? optional(form, "referred_by") : null;
+  // With the source untouched, what was saved stays: renaming "Referral" in Settings must not wipe who referred them.
+  const referredBy = isReferral(source?.name) ? optional(form, "referred_by") : saved && sourceId === saved.sourceId ? saved.referredBy : null;
   if (isReferral(source?.name) && !referredBy) errors.referred_by = "Enter who referred them.";
   const refLong = tooLong(referredBy, LIMITS.short, "The name");
   if (refLong) errors.referred_by = refLong;
@@ -102,8 +98,6 @@ async function readEnquiry(form: FormData, errors: Errors, saved?: { batchId: nu
     remarks,
   };
 }
-
-const money = (n: number | null) => (n === null ? null : n.toFixed(2));
 
 export async function createLeadAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
@@ -144,38 +138,27 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
     learnerId = match?.mergeInto ?? null;
   }
 
-  if (learnerId) {
+  const leadId = await db.transaction(async (tx) => {
+    let id = learnerId;
     // Either the person was shown who else has these contacts and chose, or nobody else has them: drop nothing typed.
-    await fillBlankDetails(learnerId, { ...place, city: learner.city, phones: learner.phones, emails: learner.emails }, true);
-  } else {
-    const [created] = await db
-      .insert(learners)
-      .values({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, city: learner.city, ownerId })
-      .returning({ id: learners.id });
-    learnerId = created!.id;
-  }
+    if (id) await fillBlankDetails(id, { ...place, city: learner.city, phones: learner.phones, emails: learner.emails }, true, tx);
+    else id = await insertLearner(tx, { ...place, name: learner.name, phones: learner.phones, emails: learner.emails, city: learner.city, ownerId });
 
-  const [{ name: learnerName } = { name: learner.name }] = await db.select({ name: learners.name }).from(learners).where(eq(learners.id, learnerId)).limit(1);
-  const title = enquiry.batchName ? `${enquiry.programName} · ${enquiry.batchName}` : (enquiry.programName ?? `${learnerName} - Enquiry`);
-
-  const [lead] = await db
-    .insert(leads)
-    .values({
-      learnerId, stageId: firstStage.id, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy,
-      programId: enquiry.programId, batchId: enquiry.batchId, title,
+    const [{ name: savedName } = { name: learner.name }] = await tx.select({ name: learners.name }).from(learners).where(eq(learners.id, id)).limit(1);
+    const lead = await insertLead(tx, {
+      learnerId: id, stageId: firstStage.id, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy,
+      programId: enquiry.programId, batchId: enquiry.batchId, title: leadTitle(enquiry.programName, enquiry.batchName, savedName),
       courseFee: money(enquiry.courseFee), discountType: enquiry.discountType, discountValue: money(enquiry.discountValue), finalFee: money(enquiry.finalFee),
       expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks,
-    })
-    .returning({ id: leads.id });
-
-  await logSystemActivity(lead!.id, session.user.id, "Lead created");
-  await logSystemActivity(lead!.id, session.user.id, "Counsellor assigned", await userName(ownerId));
-  if (learnerName.trim().toLowerCase() !== learner.name.trim().toLowerCase()) {
-    await logSystemActivity(lead!.id, session.user.id, "Linked to an existing learner", `The phone or email matched ${learnerName}. The name entered was "${learner.name}".`);
-  }
+    }, { actorId: session.user.id, title: "Lead created" });
+    if (savedName.trim().toLowerCase() !== learner.name.trim().toLowerCase()) {
+      await logSystemActivity(lead, session.user.id, "Linked to an existing learner", `The phone or email matched ${savedName}. The name entered was "${learner.name}".`, tx);
+    }
+    return lead;
+  });
   revalidatePath("/leads");
   revalidatePath("/dashboard");
-  redirect(`/leads/${lead!.id}?saved=created`);
+  redirect(`/leads/${leadId}?saved=created`);
 }
 
 export async function updateLeadAction(id: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -205,37 +188,38 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   if (match && "ask" in match) return match.ask;
   const learnerId = match?.mergeInto ?? current.learnerId;
 
-  // Only the newly typed contacts go with the lead: the old learner's own numbers stay theirs.
-  if (match) {
-    await fillBlankDetails(learnerId, { ...place, city: learner.city, ...added }, true);
-  } else {
-    await db
-      .update(learners)
-      .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, city: learner.city, updatedAt: new Date() })
-      .where(eq(learners.id, current.learnerId));
-  }
+  const refused = await db.transaction(async (tx) => {
+    // Hold both rows, then compare with what the form started from.
+    await tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for("update");
+    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, current.learnerId)).for("update");
+    const saved = await getLead(session, id, tx);
+    if (!saved) return "This lead no longer exists.";
+    if (isStale(form, "lead", saved)) return STALE;
 
-  const title = enquiry.batchName ? `${enquiry.programName} · ${enquiry.batchName}` : (enquiry.programName ?? `${learner.name} - Enquiry`);
-  await db.transaction(async (tx) => {
     if (match) {
+      // Only the newly typed contacts go with the lead: the old learner's own numbers stay theirs.
+      await fillBlankDetails(learnerId, { ...place, city: learner.city, ...added }, true, tx);
       await tx.update(activities).set({ learnerId }).where(eq(activities.leadId, id));
-      await tx.update(quotes).set({ learnerId }).where(and(eq(quotes.leadId, id), eq(quotes.learnerId, current.learnerId)));
+      await tx.update(quotes).set({ learnerId }).where(and(eq(quotes.leadId, id), eq(quotes.learnerId, saved.learnerId)));
+      await logSystemActivity(id, session.user.id, "Linked to an existing learner", "Moved to the learner who already had this phone or email.", tx);
+    } else {
+      await tx
+        .update(learners)
+        .set({ name: learner.name, phones: learner.phones, emails: learner.emails, ...keysFor(learner.phones, learner.emails), ...place, city: learner.city, updatedAt: new Date() })
+        .where(eq(learners.id, saved.learnerId));
     }
-    await tx
-    .update(leads)
-    .set({
-      learnerId, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy, programId: enquiry.programId, batchId: enquiry.batchId, title,
-      courseFee: money(enquiry.courseFee), discountType: enquiry.discountType, discountValue: money(enquiry.discountValue), finalFee: money(enquiry.finalFee),
-      expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks, updatedAt: new Date(),
-    })
-    .where(eq(leads.id, id));
+    await changeLead(tx, saved, {
+      actorId: session.user.id,
+      set: {
+        learnerId, sourceId: enquiry.sourceId, referredBy: enquiry.referredBy, programId: enquiry.programId, batchId: enquiry.batchId,
+        title: leadTitle(enquiry.programName, enquiry.batchName, learner.name),
+        courseFee: money(enquiry.courseFee), discountType: enquiry.discountType, discountValue: money(enquiry.discountValue), finalFee: money(enquiry.finalFee),
+        expectedCloseDate: enquiry.expectedCloseDate, ownerId, remarks: enquiry.remarks,
+      },
+    });
+    return null;
   });
-
-  const before = Number(current.finalFee ?? current.courseFee ?? 0);
-  const after = Number(enquiry.finalFee ?? enquiry.courseFee ?? 0);
-  if (learnerId !== current.learnerId) await logSystemActivity(id, session.user.id, "Linked to an existing learner", "Moved to the learner who already had this phone or email.");
-  if (before !== after) await logSystemActivity(id, session.user.id, "Fee changed", `Final fee ${before} → ${after}`);
-  if (ownerId !== current.ownerId) await logSystemActivity(id, session.user.id, "Counsellor changed", `${current.owner ?? "Unassigned"} → ${await userName(ownerId)}`);
+  if (refused) return { error: refused, values: echo(form) };
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
@@ -255,8 +239,7 @@ export async function changeStageAction(leadId: number, stageId: number, reason?
 
   const why = reason?.trim().slice(0, 500) || null;
   if (stage.kind === "lost" && !(why ?? lead.lostReason)) return { ok: false, error: `Give a reason for “${stage.name}”.` };
-  await db.update(leads).set({ ...stageChange(stage, why ?? lead.lostReason), updatedAt: new Date() }).where(eq(leads.id, leadId));
-  await logSystemActivity(leadId, session.user.id, "Status changed", stageChangeNote(lead.stage, stage, why));
+  await db.transaction((tx) => changeLead(tx, lead, { moveTo: stage, reason: why ?? lead.lostReason, actorId: session.user.id }));
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
@@ -348,7 +331,7 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (stageId && !stage) return { ok: false, error: "That status no longer exists." };
   if (stage?.kind === "lost" && !reason) return { ok: false, error: `Give a reason for “${stage.name}”.` };
   if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign leads." };
-  if (ownerId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.active, true))).limit(1))[0]) return { ok: false, error: "That counsellor isn't active." };
+  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: "That counsellor isn't active." };
   const [source] = sourceId ? await db.select({ name: leadSources.name }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1) : [];
   if (sourceId && !source) return { ok: false, error: "That source no longer exists." };
   if (isReferral(source?.name)) return { ok: false, error: "Referral needs the referrer's name on each lead. Set it one lead at a time." };
@@ -358,9 +341,8 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (batchId && !batch) return { ok: false, error: "That batch no longer exists." };
 
   const rows = await db
-    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, stage: pipelineStages.name, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee, batchId: leads.batchId })
+    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, sourceId: leads.sourceId, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee, batchId: leads.batchId })
     .from(leads)
-    .innerJoin(pipelineStages, eq(pipelineStages.id, leads.stageId))
     .innerJoin(learners, eq(learners.id, leads.learnerId))
     .where(and(inArray(leads.id, ids), leadScope(session)));
 
@@ -373,26 +355,15 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
     return { ok: false, error: `${names}: the fixed discount is more than the new batch fee. Change their discount first.` };
   }
 
-  const names = new Map((await db.select({ id: users.id, name: users.name }).from(users)).map((u) => [u.id, u.name]));
-  const nameOf = (id: number | null) => (id && names.get(id)) || "Unassigned";
   let changed = 0;
   await db.transaction(async (tx) => {
     for (const r of rows) {
       const set: Partial<typeof leads.$inferInsert> = {};
       if (ownerId !== undefined) set.ownerId = ownerId;
-      if (sourceId !== undefined) Object.assign(set, { sourceId, referredBy: null });
+      if (sourceId !== undefined && sourceId !== r.sourceId) Object.assign(set, { sourceId, referredBy: null });
       if (batch && r.batchId !== batch.id) Object.assign(set, { programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}` });
       if (repriced(r)) Object.assign(set, { courseFee: money(fee), finalFee: money(computeFinalFee(fee, r.discountType, r.discountValue === null ? null : Number(r.discountValue))) });
-      const moved = stage && stage.id !== r.stageId ? stage : null;
-      if (moved) Object.assign(set, stageChange(moved, reason || null));
-      if (Object.keys(set).length === 0) continue;
-      await tx.update(leads).set({ ...set, updatedAt: new Date() }).where(eq(leads.id, r.id));
-      changed++;
-      if (moved) await logSystemActivity(r.id, session.user.id, "Status changed", `${stageChangeNote(r.stage, moved, reason || null)} (bulk edit)`, tx);
-      const before = Number(r.finalFee ?? r.courseFee ?? 0);
-      const after = Number(set.finalFee ?? set.courseFee ?? before);
-      if (before !== after) await logSystemActivity(r.id, session.user.id, "Fee changed", `Final fee ${before} → ${after} (bulk edit)`, tx);
-      if (ownerId !== undefined && ownerId !== r.ownerId) await logSystemActivity(r.id, session.user.id, "Counsellor changed", `${nameOf(r.ownerId)} → ${nameOf(ownerId)} (bulk edit)`, tx);
+      if (await changeLead(tx, r, { set, moveTo: stage, reason: reason || null, actorId: session.user.id, note: " (bulk edit)" })) changed++;
     }
   });
   revalidatePath("/leads");

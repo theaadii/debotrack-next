@@ -1,12 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useActionState, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { keepValues } from "@/components/form-chrome";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Select } from "@/components/ui/field";
+import { useFormAction } from "@/lib/form-action";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
 import { STUDY_YEARS } from "@/lib/year";
@@ -125,7 +126,7 @@ function ImportFormBody({
 }) {
   // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
   const closeSheet = useCloseSheet();
-  const [state, formAction, pending] = useActionState<ImportState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<ImportState>(action);
   const [hasFile, setHasFile] = useState(false);
   // Start the picker afresh after every import, so the same file isn't sent twice by accident.
   const [seen, setSeen] = useState(state);

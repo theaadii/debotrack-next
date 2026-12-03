@@ -1,16 +1,16 @@
 import "server-only";
 import { istDay, istToday } from "./scope";
 import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { leads, learners, quoteItems, quotes, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
+import { likeTerm } from "@/lib/list-params";
 
 /** Roles that only see their own work only see the quotes they own. */
 export function quoteScope(session: Session): SQL | undefined {
   return session.user.viewScope === "own" ? eq(quotes.ownerId, session.user.id) : undefined;
 }
 
-const esc = (s: string) => s.replace(/[\\%_]/g, "\\$&");
 
 export const QUOTE_SORTS = ["newest", "oldest", "total_desc", "total_asc", "expiring"] as const;
 export type QuoteSort = (typeof QUOTE_SORTS)[number];
@@ -40,7 +40,7 @@ export async function listQuotes(session: Session, opts: QuoteFilters) {
   const where: (SQL | undefined)[] = [quoteScope(session)];
   const q = opts.q?.trim();
   if (q) {
-    const like = `%${esc(q)}%`;
+    const like = likeTerm(q);
     where.push(or(ilike(quotes.subject, like), ilike(learners.name, like), ilike(quotes.recipientName, like), sql`${quotes.id}::text = ${q.replace(/^Q-?0*/i, "")}`));
   }
   if (opts.kind) where.push(eq(quotes.recipientKind, opts.kind));
@@ -78,8 +78,8 @@ export async function listQuotes(session: Session, opts: QuoteFilters) {
 }
 
 /** One quote with everything the detail page, the edit form and the PDF need; null when it doesn't exist or isn't theirs. */
-export async function getQuote(session: Session, id: number) {
-  const [row] = await db
+export async function getQuote(session: Session, id: number, dbq: DbOrTx = db) {
+  const [row] = await dbq
     .select({
       q: quotes,
       learner: sql<string>`coalesce(${learners.name}, ${quotes.recipientName}, '')`,
@@ -96,7 +96,7 @@ export async function getQuote(session: Session, id: number) {
     .where(and(eq(quotes.id, id), quoteScope(session)))
     .limit(1);
   if (!row) return null;
-  const items = await db.select().from(quoteItems).where(eq(quoteItems.quoteId, id)).orderBy(asc(quoteItems.position), asc(quoteItems.id));
+  const items = await dbq.select().from(quoteItems).where(eq(quoteItems.quoteId, id)).orderBy(asc(quoteItems.position), asc(quoteItems.id));
   return { ...row.q, learner: row.learner, phones: row.phones, emails: row.emails, owner: row.owner, leadTitle: row.leadTitle, expired: row.expired, items };
 }
 

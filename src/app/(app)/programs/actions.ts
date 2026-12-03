@@ -5,16 +5,11 @@ import { redirect } from "next/navigation";
 import { and, eq, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { batches, leads, programs } from "@/db/schema";
-import { requireSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
 import { optional, optionalInt, optionalNumber, str } from "@/lib/utils";
-
-async function guard() {
-  const s = await requireSession();
-  if (!s.can("programs.manage")) redirect("/forbidden");
-  return s;
-}
+import { isStale, STALE } from "@/server/version";
 
 const done = (flash: string) => {
   revalidatePath("/programs");
@@ -23,7 +18,7 @@ const done = (flash: string) => {
 };
 
 export async function saveProgramAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  await guard();
+  await requirePermission("programs.manage");
   const name = str(form, "name");
   if (!name) return { fieldErrors: { name: "Enter the program name." }, values: echo(form) };
   const lenErr = tooLong(name, LIMITS.name, "The name") ?? null;
@@ -34,19 +29,24 @@ export async function saveProgramAction(id: number | null, _prev: FormState, for
   if (dup) return { fieldErrors: { name: "A program with this name already exists." }, values: echo(form) };
 
   const values = { name, description: optional(form, "description"), active: form.get("active") === "on" };
+  if (id) {
+    const [saved] = await db.select().from(programs).where(eq(programs.id, id)).limit(1);
+    if (!saved) return { error: "This program no longer exists.", values: echo(form) };
+    if (isStale(form, "program", saved)) return { error: STALE, values: echo(form) };
+  }
   if (id) await db.update(programs).set(values).where(eq(programs.id, id));
   else await db.insert(programs).values(values);
   return done(id ? "updated" : "created");
 }
 
 export async function deleteProgramAction(id: number) {
-  await guard();
+  await requirePermission("programs.manage");
   await db.delete(programs).where(eq(programs.id, id));
   return done("deleted");
 }
 
 export async function saveBatchAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  await guard();
+  await requirePermission("programs.manage");
   const errors: Record<string, string> = {};
   const programId = optionalInt(form, "program_id");
   const name = str(form, "name");
@@ -68,7 +68,9 @@ export async function saveBatchAction(id: number | null, _prev: FormState, form:
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
   // Leads keep their own program, so moving a batch would leave them pointing at two different programs.
-  const [current] = id ? await db.select({ programId: batches.programId }).from(batches).where(eq(batches.id, id)).limit(1) : [];
+  const [current] = id ? await db.select().from(batches).where(eq(batches.id, id)).limit(1) : [];
+  if (id && !current) return { error: "This batch no longer exists.", values: echo(form) };
+  if (current && isStale(form, "batch", current)) return { error: STALE, values: echo(form) };
   if (current && programId && current.programId !== programId) {
     const [used] = await db.select({ id: leads.id }).from(leads).where(eq(leads.batchId, id!)).limit(1);
     if (used) errors.program_id = "Leads use this batch, so it can't move to another program. Add a new batch there instead.";
@@ -80,13 +82,19 @@ export async function saveBatchAction(id: number | null, _prev: FormState, form:
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const values = { programId: programId!, name, fee: fee!.toFixed(2), seats, startDate: start, active: form.get("active") === "on" };
-  if (id) await db.update(batches).set(values).where(eq(batches.id, id));
-  else await db.insert(batches).values(values);
+  try {
+    if (id) await db.update(batches).set(values).where(eq(batches.id, id));
+    else await db.insert(batches).values(values);
+  } catch (e) {
+    // Two people saving the same name at once: the database lets only one through.
+    if ((e as { cause?: { code?: string } }).cause?.code !== "23505") throw e;
+    return { fieldErrors: { name: "This program already has a batch with that name." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  }
   return done(id ? "updated" : "created");
 }
 
 export async function deleteBatchAction(id: number) {
-  await guard();
+  await requirePermission("programs.manage");
   await db.delete(batches).where(eq(batches.id, id));
   return done("deleted");
 }

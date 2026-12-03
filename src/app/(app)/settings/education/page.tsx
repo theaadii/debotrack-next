@@ -1,9 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { asc } from "drizzle-orm";
-import { db } from "@/db";
-import { branches, degrees, designations } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { educationEntries } from "@/server/settings";
 import { PageHeader } from "@/components/ui/page";
 import { SortableListCard } from "@/components/settings/sortable-list";
 import { Flash } from "@/components/flash";
@@ -13,11 +11,7 @@ export const metadata: Metadata = { title: "Degrees, branches & designations" };
 
 export default async function EducationListsPage() {
   await requirePermission("settings.pipeline");
-  const [degreeRows, branchRows, roleRows] = await Promise.all([
-    db.select().from(degrees).orderBy(asc(degrees.sortOrder), asc(degrees.id)),
-    db.select().from(branches).orderBy(asc(branches.sortOrder), asc(branches.id)),
-    db.select().from(designations).orderBy(asc(designations.sortOrder), asc(designations.id)),
-  ]);
+  const [degreeRows, branchRows, roleRows] = await educationEntries();
   const note = "Records that have it keep it; it just isn't offered any more.";
 
   return (

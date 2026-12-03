@@ -24,6 +24,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
   if (!learner) notFound();
   const enquiries = await getLearnerLeads(id);
   const manage = session.can("learners.manage");
+  const mayDelete = manage && (session.user.viewScope === "all" || learner.ownerId === session.user.id);
 
   return (
     <>
@@ -38,7 +39,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
             {session.can("leads.create") && <ButtonLink href={`/leads/new?learner=${id}`}>Create lead</ButtonLink>}
             {session.can("quotes.create") && <ButtonLink href={`/quotes/new?learner=${id}`} variant="secondary">Create quote</ButtonLink>}
             {manage && <ButtonLink href={`/learners/${id}/edit`} variant="secondary">Edit</ButtonLink>}
-            {manage && (
+            {mayDelete && (
               <form action={deleteLearnerAction.bind(null, id)}>
                 <ConfirmButton message={`Delete ${learner.name} and all their leads and quotes? This cannot be undone.`} variant="danger-outline">Delete</ConfirmButton>
               </form>

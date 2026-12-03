@@ -3,7 +3,7 @@ import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, randomBytes } from "node:crypto";
-import { and, count, eq, gt, lt, sql } from "drizzle-orm";
+import { and, count, eq, gt, inArray, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { loginAttempts, roles, sessions, users } from "@/db/schema";
 import { hasPermission } from "./permissions";
@@ -148,20 +148,20 @@ type LoginResult = { ok: true } | { ok: false; error: string };
 
 /** Checks the credentials, with a lock-out after repeated failures (per email+IP, and per IP). */
 export async function attemptLogin(email: string, password: string): Promise<LoginResult> {
+  // On Vercel x-forwarded-for is set by the platform, so a caller can't choose their own address.
   const ip = await clientIp();
   const keys = [`${email.toLowerCase()}|${ip}`, `ip|${ip}`];
 
+  // Write the attempt down before counting: guesses sent all at once then see each other, instead of all reading the
+  // same old count and all getting through.
+  const mine = (await db.insert(loginAttempts).values(keys.map((key) => ({ key }))).returning({ id: loginAttempts.id })).map((r) => r.id);
   const since = sql`now() - make_interval(mins => ${WINDOW_MINUTES})`;
-  const [perPair] = await db
-    .select({ n: count() })
-    .from(loginAttempts)
-    .where(and(eq(loginAttempts.key, keys[0]!), gt(loginAttempts.createdAt, since)));
-  const [perIp] = await db
-    .select({ n: count() })
-    .from(loginAttempts)
-    .where(and(eq(loginAttempts.key, keys[1]!), gt(loginAttempts.createdAt, since)));
+  const recent = async (key: string) =>
+    (await db.select({ n: count() }).from(loginAttempts).where(and(eq(loginAttempts.key, key), gt(loginAttempts.createdAt, since))))[0]?.n ?? 0;
 
-  if ((perPair?.n ?? 0) >= MAX_FAILURES || (perIp?.n ?? 0) >= MAX_FAILURES * 4) {
+  if ((await recent(keys[0]!)) > MAX_FAILURES || (await recent(keys[1]!)) > MAX_FAILURES * 4) {
+    // A refused attempt doesn't make the wait longer.
+    await db.delete(loginAttempts).where(inArray(loginAttempts.id, mine));
     return { ok: false, error: `Too many attempts. Try again in ${WINDOW_MINUTES} minutes.` };
   }
 
@@ -174,12 +174,10 @@ export async function attemptLogin(email: string, password: string): Promise<Log
     .limit(1);
 
   // The Supabase project may hold other people's logins: only a login linked to an active user here gets in.
-  if (error || !data.user || !user || !user.active || user.authId !== data.user.id) {
-    await db.insert(loginAttempts).values(keys.map((key) => ({ key })));
-    return { ok: false, error: "Wrong email or password." };
-  }
+  if (error || !data.user || !user || !user.active || user.authId !== data.user.id) return { ok: false, error: "Wrong email or password." };
 
-  await db.delete(loginAttempts).where(eq(loginAttempts.key, keys[0]!));
+  // Signed in: forget this person's failures, and don't count this attempt against the address.
+  await db.delete(loginAttempts).where(or(eq(loginAttempts.key, keys[0]!), inArray(loginAttempts.id, mine)));
   await createSession(user.id);
   return { ok: true };
 }

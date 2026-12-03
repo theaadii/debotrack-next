@@ -7,19 +7,15 @@ import { db } from "@/db";
 import { connections, designations } from "@/db/schema";
 import { educationLists, readCollegeId } from "@/server/learner-service";
 import { fromList } from "@/lib/education";
-import { requireSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { optional, str } from "@/lib/utils";
+import { isStale, STALE } from "@/server/version";
+import { backToList } from "@/server/flash";
 import { emailProblem, lengthErrors, LIMITS, phoneProblem } from "@/lib/validate";
 
-async function guard() {
-  const s = await requireSession();
-  if (!s.can("connections.manage")) redirect("/forbidden");
-  return s;
-}
-
 export async function saveConnectionAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  const session = await guard();
+  const session = await requirePermission("connections.manage");
   const errors: Record<string, string> = {};
   const name = str(form, "name");
   const phone = optional(form, "phone");
@@ -38,16 +34,22 @@ export async function saveConnectionAction(id: number | null, _prev: FormState, 
   const hasBranch = roles.some((r) => r.hasBranch && r.name === designation);
   const branch = hasBranch ? fromList((await educationLists()).branches, optional(form, "branch")) : null;
   const values = { name, designation, branch, phone, email, collegeId, notes: optional(form, "notes") };
-  if (id) await db.update(connections).set(values).where(eq(connections.id, id));
-  else await db.insert(connections).values({ ...values, ownerId: session.user.id });
+  if (id) {
+    const [saved] = await db.select().from(connections).where(eq(connections.id, id)).limit(1);
+    if (!saved) return { error: "This connection no longer exists.", values: echo(form) };
+    if (isStale(form, "connection", saved)) return { error: STALE, values: echo(form) };
+    // The form had no Branch box (the role no longer asks for one): with the role unchanged, the saved branch stays.
+    if (!form.has("branch") && designation === saved.designation) values.branch = saved.branch;
+    await db.update(connections).set(values).where(eq(connections.id, id));
+  } else await db.insert(connections).values({ ...values, ownerId: session.user.id });
 
   revalidatePath("/connections");
   redirect(`/connections?saved=${id ? "updated" : "created"}`);
 }
 
 export async function deleteConnectionAction(id: number) {
-  await guard();
+  await requirePermission("connections.manage");
   await db.delete(connections).where(eq(connections.id, id));
   revalidatePath("/connections");
-  redirect("/connections?saved=deleted");
+  await backToList("/connections", "deleted");
 }

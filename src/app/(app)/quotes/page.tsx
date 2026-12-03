@@ -13,7 +13,7 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { ConfirmButton } from "@/components/confirm-button";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { getOptions } from "@/server/options";
-import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
@@ -44,10 +44,8 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
     { key: "from", label: "Created from", value: filters.from },
     { key: "to", label: "Created to", value: filters.to },
   ]);
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
-  const hrefFor = (p: number) => `/quotes?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
-  clampPage(page, total, pageSize, hrefFor);
+  const hrefFor = (p: number) => withQuery("/quotes", filterQuery(sp), { page: String(p) });
+  clampPage(page, total, pageSize, hrefFor, sp.saved);
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");

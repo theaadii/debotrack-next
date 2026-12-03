@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
-import { asc } from "drizzle-orm";
 import { Trash2 } from "lucide-react";
-import { db } from "@/db";
-import { activityTypes, leadSources } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { pipelineEntries } from "@/server/settings";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
@@ -29,10 +27,7 @@ function DateBox({ checked, label }: { checked?: boolean; label: string }) {
 
 export default async function PipelinePage() {
   await requirePermission("settings.pipeline");
-  const [sources, kinds] = await Promise.all([
-    db.select().from(leadSources).orderBy(asc(leadSources.name)),
-    db.select().from(activityTypes).orderBy(asc(activityTypes.id)),
-  ]);
+  const [sources, kinds] = await pipelineEntries();
 
   return (
     <>

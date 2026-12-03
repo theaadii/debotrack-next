@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ActionBar, ErrorSummary, keepValues, useFormBehaviour } from "@/components/form-chrome";
 import { MatchHint } from "@/components/learners/match-hint";
@@ -11,12 +11,14 @@ import { echoKey, FormStateProvider } from "@/components/forms";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { computeFinalFee, courseFeeFor } from "@/lib/fees";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { formatMoney, isReferral } from "@/lib/utils";
 import { CONTACT_HINT } from "@/components/learners/learner-fields";
 import type { Options } from "@/server/options";
 import { Blank } from "@/components/ui/blank";
 import { DateInput } from "@/components/ui/date-input";
+import { VersionField } from "@/components/version-field";
 
 export type LeadFormValues = Partial<Record<
   | "learner_id" | "name" | "phone" | "email" | "kind" | "college_id" | "company" | "work_designation" | "experience_years" | "branch" | "year" | "city" | "qualification"
@@ -43,6 +45,7 @@ function LeadFormBody({
   linkedLearner,
   learnerId,
   saved,
+  version,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
   options: Options;
@@ -57,8 +60,10 @@ function LeadFormBody({
   learnerId?: number;
   /** Editing: the lead's batch and course fee as saved. The fee stays until a different batch is picked. */
   saved?: { batchId: string; courseFee: number | null };
+  /** Editing: the fingerprint of the saved values (server/version.ts). */
+  version?: string;
 }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const ref = useRef<HTMLFormElement>(null);
   const dirty = useFormBehaviour(ref, state, pending);
   const v = (k: keyof LeadFormValues) => state.values?.[k] ?? initial[k] ?? "";
@@ -98,6 +103,7 @@ function LeadFormBody({
     <FormStateProvider value={state}>
     <form ref={ref} action={formAction} onSubmit={keepValues(formAction)} className="space-y-4" noValidate>
       <ErrorSummary state={state} />
+      {version && <VersionField value={version} />}
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_300px]">
       <div className="max-w-3xl space-y-4">
       {initial.learner_id && <input type="hidden" name="learner_id" value={initial.learner_id} />}

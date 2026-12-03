@@ -1,8 +1,6 @@
 import type { Metadata } from "next";
-import { asc } from "drizzle-orm";
-import { db } from "@/db";
-import { programs } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { programNames } from "@/server/programs";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { ActionForm } from "@/components/forms";
@@ -13,7 +11,7 @@ export const metadata: Metadata = { title: "Add batch" };
 
 export default async function NewBatchPage({ searchParams }: PageProps<"/programs/batches/new">) {
   await requirePermission("programs.manage");
-  const progs = await db.select({ id: programs.id, name: programs.name }).from(programs).orderBy(asc(programs.name));
+  const progs = await programNames();
   const pre = (await searchParams).program;
   return (
     <>

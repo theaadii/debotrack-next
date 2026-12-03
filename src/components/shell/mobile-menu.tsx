@@ -20,8 +20,13 @@ export function MobileMenu({ children }: { children: React.ReactNode }) {
       setOpen(false);
       trigger.current?.focus();
     };
+    const onBack = () => setOpen(false);
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    window.addEventListener("popstate", onBack);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      window.removeEventListener("popstate", onBack);
+    };
   }, [open]);
 
   return (

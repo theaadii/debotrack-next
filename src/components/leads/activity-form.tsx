@@ -1,12 +1,13 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary, keepValues } from "@/components/form-chrome";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { useCloseSheet } from "@/components/ui/sheet";
+import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { DateInput } from "@/components/ui/date-input";
 
@@ -19,7 +20,7 @@ export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody
 }
 
 function ActivityFormBody({ action, types }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[] }) {
-  const [state, formAction, pending] = useActionState<FormState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<FormState>(action);
   const [typeId, setTypeId] = useState(String(types[0]?.id ?? ""));
   const planned = types.find((t) => String(t.id) === typeId)?.hasDate ?? false;
   const handled = useRef(state);

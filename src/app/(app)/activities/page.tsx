@@ -1,30 +1,19 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { count, desc, eq, sql } from "drizzle-orm";
-import { db } from "@/db";
-import { activities, activityTypes, leads, learners, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { ACTIVITY_TABS as TABS, listActivities, type ActivityTab } from "@/server/activities";
 import { Badge, Card } from "@/components/ui/card";
 import { EmptyState, PageHeader, Pagination } from "@/components/ui/page";
 import { PageSizeSelect } from "@/components/list/page-size-select";
 import { pageFrom } from "@/lib/list-params";
 import { clampPage, getPageSize } from "@/server/page-size";
 import { formatDate, niceName } from "@/lib/utils";
-import { TZ } from "@/server/scope";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
 import { Check, RotateCcw } from "lucide-react";
 import { toggleActivityAction } from "../leads/actions";
 
 export const metadata: Metadata = { title: "Activities" };
-
-const TABS = [
-  { key: "today", label: "Today" },
-  { key: "overdue", label: "Overdue" },
-  { key: "upcoming", label: "Upcoming" },
-  { key: "done", label: "Done" },
-  { key: "all", label: "All" },
-] as const;
 
 export default async function ActivitiesPage({ searchParams }: PageProps<"/activities">) {
   const session = await requirePermission("leads.view");
@@ -33,39 +22,8 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
   const raw = sp.tab;
   const page = pageFrom(sp.page);
   const pageSize = await getPageSize();
-  const tab = TABS.some((t) => t.key === raw) ? (raw as (typeof TABS)[number]["key"]) : "today";
-
-  const day = sql`(${activities.startsAt} at time zone ${TZ})::date`;
-  const today = sql`(now() at time zone ${TZ})::date`;
-  // Planned = logged by a person with a date (an activity kind "with a date" in Settings).
-  const planned = sql`${activities.type} = 'user' and ${activities.startsAt} is not null`;
-  const where =
-    tab === "today" ? sql`${planned} and not ${activities.done} and ${day} = ${today}`
-    : tab === "overdue" ? sql`${planned} and not ${activities.done} and ${activities.startsAt} < now() and ${day} < ${today}`
-    : tab === "upcoming" ? sql`${planned} and not ${activities.done} and ${day} > ${today}`
-    : tab === "done" ? sql`${planned} and ${activities.done}`
-    : planned;
-
-  const own = session.user.viewScope === "own" ? sql`and (${leads.ownerId} = ${session.user.id} or ${activities.userId} = ${session.user.id})` : sql``;
-
-  const cond = sql`${where} ${own}`;
-
-  const listing = db
-    .select({ id: activities.id, kind: activityTypes.name, title: activities.title, comment: activities.comment, startsAt: activities.startsAt, done: activities.done, leadId: leads.id, learner: learners.name, user: users.name })
-    .from(activities)
-    .leftJoin(leads, eq(leads.id, activities.leadId))
-    .leftJoin(learners, eq(learners.id, sql`coalesce(${activities.learnerId}, ${leads.learnerId})`))
-    .leftJoin(users, eq(users.id, activities.userId))
-    .leftJoin(activityTypes, eq(activityTypes.id, activities.typeId))
-    .where(cond)
-    .orderBy(tab === "done" || tab === "all" ? desc(activities.startsAt) : sql`${activities.startsAt} asc`, desc(activities.id))
-    .limit(pageSize)
-    .offset((page - 1) * pageSize);
-  // The count needs leads too: "own work only" looks at the lead's owner.
-  const [rows, [{ total } = { total: 0 }]] = await Promise.all([
-    listing,
-    db.select({ total: count() }).from(activities).leftJoin(leads, eq(leads.id, activities.leadId)).where(cond),
-  ]);
+  const tab = TABS.some((t) => t.key === raw) ? (raw as ActivityTab) : "today";
+  const { rows, total } = await listActivities(session, tab, page, pageSize);
   const hrefFor = (p: number) => `/activities?tab=${tab}&page=${p}`;
   clampPage(page, total, pageSize, hrefFor);
 

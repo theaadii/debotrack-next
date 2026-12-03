@@ -10,7 +10,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, Select } from "@/components/ui/field";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { text, pageFrom } from "@/lib/list-params";
+import { text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
@@ -43,13 +43,9 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
 
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && k !== "select" && k !== "import" && typeof v === "string" && v) query.set(k, v);
-  const withParams = (extra: Record<string, string>) => {
-    const p = new URLSearchParams(query);
-    for (const [k, v] of Object.entries(extra)) p.set(k, v);
-    return `/leads?${p}`;
-  };
+  const query = filterQuery(sp);
+  query.delete("page");
+  const withParams = (extra: Record<string, string>) => withQuery("/leads", query, extra);
   if (!board) clampPage(page, total, pageSize, (p) => withParams({ page: String(p) }));
   const exportQuery = new URLSearchParams(query);
   exportQuery.delete("view");

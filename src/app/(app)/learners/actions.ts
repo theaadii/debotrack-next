@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, leads, learners, quotes, users } from "@/db/schema";
+import { colleges, leads, learners, quotes } from "@/db/schema";
 import { requireSession, type Session } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { addedContacts, keysFor, splitList } from "@/lib/phone";
@@ -12,9 +12,11 @@ import { optional, optionalInt, tidy, str } from "@/lib/utils";
 import { collegeErrors, learnerErrors } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { askAboutMatch, fillBlankDetails, findCollegeByName, ownerAllowed, readPlace } from "@/server/learner-service";
-import { learnerScope } from "@/server/scope";
-import { redirectWithError } from "@/server/flash";
+import { askAboutMatch, fillBlankDetails, findCollegeByName, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
+import { learnerScope, ownedLearnerScope } from "@/server/scope";
+import { getLearner } from "@/server/learners";
+import { isStale, STALE } from "@/server/version";
+import { backToList, redirectWithError } from "@/server/flash";
 
 function read(form: FormData) {
   return {
@@ -47,12 +49,9 @@ export async function createLearnerAction(_prev: FormState, form: FormData): Pro
     revalidatePath("/learners");
     redirect(`/learners/${match.mergeInto}?saved=updated`);
   }
-  const [row] = await db
-    .insert(learners)
-    .values({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ownerId })
-    .returning({ id: learners.id });
+  const id = await insertLearner(db, { ...place, name: l.name, phones: l.phones, emails: l.emails, city: l.city, ownerId });
   revalidatePath("/learners");
-  redirect(`/learners/${row!.id}?saved=created`);
+  redirect(`/learners/${id}?saved=created`);
 }
 
 export async function updateLearnerAction(id: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -72,10 +71,19 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
   const added = addedContacts(l.phones, l.emails, cur);
   const match = await askAboutMatch(form, added.phones, added.emails, { scope: learnerScope(session), exceptId: id, separate: "Save it on this learner as well; both keep it." });
   if (match && "ask" in match) return match.ask;
-  await db
-    .update(learners)
-    .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
-    .where(eq(learners.id, id));
+  const refused = await db.transaction(async (tx) => {
+    // Hold the row, then compare with what the form started from.
+    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, id)).for("update");
+    const saved = await getLearner(session, id, tx);
+    if (!saved) return "This learner no longer exists.";
+    if (isStale(form, "learner", saved)) return STALE;
+    await tx
+      .update(learners)
+      .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
+      .where(eq(learners.id, id));
+    return null;
+  });
+  if (refused) return { error: refused, values: echo(form) };
   revalidatePath("/learners");
   revalidatePath(`/learners/${id}`);
   redirect(`/learners/${id}?saved=updated`);
@@ -86,6 +94,11 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
  * them, and with "own" scope none may belong to another counsellor. Returns why not, or null.
  */
 async function deleteBlocked(session: Session, ids: number[]): Promise<string | null> {
+  const mine = ownedLearnerScope(session);
+  if (mine) {
+    const selected = await db.select({ ownerId: learners.ownerId }).from(learners).where(and(inArray(learners.id, ids), learnerScope(session)));
+    if (selected.some((l) => l.ownerId !== session.user.id)) return "Only the counsellor who looks after a learner, or an administrator, can delete them.";
+  }
   const [theirLeads, theirQuotes] = await Promise.all([
     db.select({ ownerId: leads.ownerId }).from(leads).where(inArray(leads.learnerId, ids)),
     db.select({ ownerId: quotes.ownerId }).from(quotes).where(inArray(quotes.learnerId, ids)),
@@ -103,7 +116,7 @@ export async function deleteLearnerAction(id: number) {
   if (!session.can("learners.manage")) redirect("/forbidden");
   const blocked = await deleteBlocked(session, [id]);
   if (blocked) await redirectWithError(`/learners/${id}`, blocked);
-  await db.delete(learners).where(and(eq(learners.id, id), learnerScope(session)));
+  await db.delete(learners).where(and(eq(learners.id, id), ownedLearnerScope(session)));
   revalidatePath("/learners");
   revalidatePath("/leads");
   revalidatePath("/quotes");
@@ -135,6 +148,9 @@ export async function updateCollegeAction(id: number, _prev: FormState, form: Fo
   if (Object.keys(ce).length) return { fieldErrors: ce, values: echo(form) };
   const same = await findCollegeByName(c.name);
   if (same && same !== id) return { fieldErrors: { name: "Another college already has this name." }, values: echo(form) };
+  const [saved] = await db.select().from(colleges).where(eq(colleges.id, id)).limit(1);
+  if (!saved) return { error: "This college no longer exists.", values: echo(form) };
+  if (isStale(form, "college", saved)) return { error: STALE, values: echo(form) };
   await db.update(colleges).set(c).where(eq(colleges.id, id));
   revalidatePath("/colleges");
   redirect("/colleges?saved=updated");
@@ -146,7 +162,7 @@ export async function deleteCollegeAction(id: number) {
   await db.delete(colleges).where(eq(colleges.id, id));
   revalidatePath("/colleges");
   revalidatePath("/learners");
-  redirect("/colleges?saved=deleted");
+  await backToList("/colleges", "deleted");
 }
 
 // ---------------------------------------------------------------- bulk (select mode on the Learners list)
@@ -158,7 +174,7 @@ export async function bulkDeleteLearnersAction(rawIds: unknown): Promise<BulkRes
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   const blocked = await deleteBlocked(session, ids);
   if (blocked) return { ok: false, error: blocked };
-  const gone = await db.delete(learners).where(and(inArray(learners.id, ids), learnerScope(session))).returning({ id: learners.id });
+  const gone = await db.delete(learners).where(and(inArray(learners.id, ids), ownedLearnerScope(session))).returning({ id: learners.id });
   revalidatePath("/learners");
   revalidatePath("/leads");
   revalidatePath("/quotes");
@@ -178,7 +194,7 @@ export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Pro
   const city = typeof p.city === "string" ? tidy(p.city).slice(0, 200) || undefined : undefined;
   if (Number.isNaN(ownerId) || Number.isNaN(collegeId) || (p.year !== undefined && p.year !== "" && year === null)) return { ok: false, error: "Some of the values aren't valid." };
   if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign learners." };
-  if (ownerId && !(await db.select({ id: users.id }).from(users).where(and(eq(users.id, ownerId), eq(users.active, true))).limit(1))[0]) return { ok: false, error: "That counsellor isn't active." };
+  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: "That counsellor isn't active." };
   if (collegeId && !(await db.select({ id: colleges.id }).from(colleges).where(eq(colleges.id, collegeId)).limit(1))[0]) return { ok: false, error: "That college is no longer in the list." };
 
   const scope = and(inArray(learners.id, ids), learnerScope(session));

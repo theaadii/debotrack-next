@@ -17,8 +17,11 @@ export type Duplicate = {
   separate: string;
 };
 
+/** The names password boxes use. What was typed in them is never put back into the page. */
+const SECRETS = new Set(["password", "current", "confirm"]);
+
 export function echo(form: FormData): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [k, v] of form.entries()) if (typeof v === "string" && !k.startsWith("$")) out[k] = v;
+  for (const [k, v] of form.entries()) if (typeof v === "string" && !k.startsWith("$") && !SECRETS.has(k)) out[k] = v;
   return out;
 }

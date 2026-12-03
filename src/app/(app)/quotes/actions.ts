@@ -11,8 +11,10 @@ import { echo, type FormState } from "@/lib/form-state";
 import { calcLine, calcQuote, round2 } from "@/lib/quote-calc";
 import { optional, optionalInt, str, tidy } from "@/lib/utils";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
-import { logSystemActivity } from "@/server/leads";
-import { quoteScope } from "@/server/quotes";
+import { logSystemActivity } from "@/server/lead-service";
+import { getQuote, quoteScope } from "@/server/quotes";
+import { isStale, STALE } from "@/server/version";
+import { backToList } from "@/server/flash";
 import { leadScope, learnerScope } from "@/server/scope";
 
 const MAX_ITEMS = 50;
@@ -209,7 +211,12 @@ export async function updateQuoteAction(id: number, _prev: FormState, form: Form
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
   const t = p.totals;
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    // Hold the row, then compare with what the form started from.
+    await tx.select({ id: quotes.id }).from(quotes).where(eq(quotes.id, id)).for("update");
+    const saved = await getQuote(session, id, tx);
+    if (!saved) return "This quote no longer exists.";
+    if (isStale(form, "quote", saved)) return STALE;
     await tx
       .update(quotes)
       .set({
@@ -219,7 +226,9 @@ export async function updateQuoteAction(id: number, _prev: FormState, form: Form
       })
       .where(eq(quotes.id, id));
     await saveItems(tx, id, p.items);
+    return null;
   });
+  if (refused) return { error: refused, values: echo(form) };
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -234,5 +243,5 @@ export async function deleteQuoteAction(id: number) {
   if (q) await db.delete(quotes).where(eq(quotes.id, id));
   revalidatePath("/quotes");
   if (q?.leadId) revalidatePath(`/leads/${q.leadId}`);
-  redirect("/quotes?saved=deleted");
+  await backToList("/quotes", "deleted");
 }

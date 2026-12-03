@@ -38,13 +38,17 @@ export function Sheet({
   const router = useRouter();
   const pathname = usePathname();
 
+  // The cleanup also runs when the page is left (it stays mounted, hidden): a modal must not stay open behind it.
   useEffect(() => {
-    if (initialOpen) dialog.current?.showModal();
+    const el = dialog.current;
+    if (initialOpen) el?.showModal();
+    return () => el?.close();
   }, [initialOpen]);
 
   const close = () => dialog.current?.close();
   const onClose = () => {
-    if (!openParam) return;
+    // Open again already (the close event arrives late): leave the URL alone.
+    if (!openParam || dialog.current?.open) return;
     const params = new URLSearchParams(window.location.search);
     if (!params.has(openParam)) return;
     params.delete(openParam);

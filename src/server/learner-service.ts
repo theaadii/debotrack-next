@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
-import { db } from "@/db";
+import { db, type DbOrTx } from "@/db";
 import { branches, colleges, degrees, leads, learners, users } from "@/db/schema";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
 import { echo, type FormState } from "@/lib/form-state";
@@ -142,13 +142,22 @@ export async function askAboutMatch(
   return { ask: { values: echo(form), duplicate: { matches, seen, merge: mine.size ? opts.merge : undefined, separate: opts.separate } } };
 }
 
+/** Every new learner goes through here, so the keys used to recognise them are always set. */
+export async function insertLearner(
+  q: DbOrTx,
+  learner: Place & { name: string; phones: string[]; emails: string[]; city: string | null; ownerId: number | null },
+): Promise<number> {
+  const [row] = await q.insert(learners).values({ ...learner, ...keysFor(learner.phones, learner.emails) }).returning({ id: learners.id });
+  return row!.id;
+}
+
 /**
  * Fills details on an existing learner only where they are still blank, and only the fields of the type they already
  * are (a saved student never gets a company, a saved professional never gets a college). New phones / emails are added.
  * Returns true when anything changed. `shared`: the person chose "keep separate", so add contacts others have too.
  */
-export async function fillBlankDetails(learnerId: number, details: Partial<Omit<Place, "kind">> & { city?: string | null; phones?: string[]; emails?: string[] }, shared = false): Promise<boolean> {
-  const [cur] = await db.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
+export async function fillBlankDetails(learnerId: number, details: Partial<Omit<Place, "kind">> & { city?: string | null; phones?: string[]; emails?: string[] }, shared = false, q: DbOrTx = db): Promise<boolean> {
+  const [cur] = await q.select().from(learners).where(eq(learners.id, learnerId)).limit(1);
   if (!cur) return false;
   const patch: Partial<typeof learners.$inferInsert> = {};
   const fields = cur.kind === "student" ? (["collegeId", "branch", "year", "qualification"] as const) : (["company", "workDesignation", "experienceYears"] as const);
@@ -158,7 +167,7 @@ export async function fillBlankDetails(learnerId: number, details: Partial<Omit<
   // another learner already has is left out unless `shared`, so an import never spreads one contact over two learners.
   const { phoneKeys: wantP, emailKeys: wantE } = keysFor(details.phones ?? [], details.emails ?? []);
   const others = !shared && (wantP.length || wantE.length)
-    ? await db.select({ p: learners.phoneKeys, e: learners.emailKeys }).from(learners).where(and(ne(learners.id, learnerId), sql`(${learners.phoneKeys} && ${textArray(wantP)} or ${learners.emailKeys} && ${textArray(wantE)})`))
+    ? await q.select({ p: learners.phoneKeys, e: learners.emailKeys }).from(learners).where(and(ne(learners.id, learnerId), sql`(${learners.phoneKeys} && ${textArray(wantP)} or ${learners.emailKeys} && ${textArray(wantE)})`))
     : [];
   const pk = new Set([...cur.phoneKeys, ...others.flatMap((o) => o.p)]), ek = new Set([...cur.emailKeys, ...others.flatMap((o) => o.e)]);
   const newPhones = (details.phones ?? []).filter((p) => { const k = phoneKey(p); return !!k && !pk.has(k) && !!pk.add(k); });
@@ -168,6 +177,6 @@ export async function fillBlankDetails(learnerId: number, details: Partial<Omit<
     Object.assign(patch, { phones, emails, ...keysFor(phones, emails) });
   }
   if (Object.keys(patch).length === 0) return false;
-  await db.update(learners).set({ ...patch, updatedAt: new Date() }).where(eq(learners.id, learnerId));
+  await q.update(learners).set({ ...patch, updatedAt: new Date() }).where(eq(learners.id, learnerId));
   return true;
 }
