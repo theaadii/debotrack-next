@@ -56,14 +56,31 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
 
 export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
 
+/** The one Super Admin's level. Higher numbers rank lower; a user manages only people at their own level or below. */
+export const SUPER_LEVEL = 1;
+
 export type AccessInfo = {
   permissionType: "all" | "custom";
   permissions: string[];
+  level: number;
 };
 
-/** Users and roles decide who can do what, so only a full-access administrator may touch them, whatever a role has stored. */
-const ADMIN_ONLY = ["settings.users", "settings.roles"];
-
 export function hasPermission(access: AccessInfo, key: string): boolean {
-  return access.permissionType === "all" || (!ADMIN_ONLY.includes(key) && access.permissions.includes(key));
+  // Roles and permissions: the Super Admin alone, not even another full-access administrator.
+  if (key === "settings.roles") return access.permissionType === "all" && access.level === SUPER_LEVEL;
+  // Managing users is for full-access roles only, whatever a role has stored.
+  return access.permissionType === "all" || (key !== "settings.users" && access.permissions.includes(key));
+}
+
+/**
+ * Why someone at level `me` can't save a user (now at level `now`; undefined for a new user) with a role of `level`, or null.
+ * `otherSupers`: how many other people already hold the Super Admin level. You manage only people at your level or below,
+ * and the Super Admin is one person who stays.
+ */
+export function rankProblem(me: number, now: number | undefined, level: number, otherSupers: number): string | null {
+  if (now !== undefined && now < me) return "This person ranks above you, so only someone at their level or above can change them.";
+  if (level < me) return "You can't give a role that ranks above your own.";
+  if (now === SUPER_LEVEL && level !== SUPER_LEVEL) return "The Super Admin can't be moved to another role.";
+  if (level === SUPER_LEVEL && otherSupers > 0) return "There is only one Super Admin.";
+  return null;
 }

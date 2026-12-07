@@ -27,7 +27,7 @@ export type LeadFilters = {
   sort?: LeadSort;
 };
 
-export const LEAD_SORTS = ["newest", "oldest", "fee_desc", "fee_asc", "name", "enrolled_new", "enrolled_old"] as const;
+export const LEAD_SORTS = ["newest", "oldest", "fee_desc", "fee_asc", "name", "csv_code", "enrolled_new", "enrolled_old"] as const;
 export type LeadSort = (typeof LEAD_SORTS)[number];
 
 /** The lead list's filters from the URL: shared by the page and its export, so an export matches the screen. */
@@ -47,6 +47,8 @@ function leadOrder(sort?: LeadSort) {
     case "fee_desc": return [sql`${feeExpr} desc nulls last`, desc(leads.id)];
     case "fee_asc": return [sql`${feeExpr} asc nulls last`, desc(leads.id)];
     case "name": return [asc(learners.name), asc(leads.id)];
+    // By the learner's CSV code; learners added by hand (no code) after them.
+    case "csv_code": return [sql`lower(${learners.csvCode}) asc nulls last`, asc(learners.name), asc(leads.id)];
     case "enrolled_new": return [sql`${leads.closedAt} desc nulls last`, desc(leads.id)];
     case "enrolled_old": return [sql`${leads.closedAt} asc nulls last`, asc(leads.id)];
     // Default: open enquiries first (newest on top), finished ones (won / lost) after them.
@@ -119,6 +121,8 @@ export const leadRowSelect = {
   workDesignation: learners.workDesignation,
   experienceYears: learners.experienceYears,
   kind: learners.kind,
+  csvTitle: learners.csvTitle,
+  csvCode: learners.csvCode,
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
   stageId: pipelineStages.id,
   stage: pipelineStages.name,

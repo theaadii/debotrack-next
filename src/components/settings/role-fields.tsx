@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { FormGrid, SelectField, TextField, AreaField } from "@/components/forms";
-import { PERMISSION_GROUPS } from "@/lib/permissions";
+import { PERMISSION_GROUPS, SUPER_LEVEL } from "@/lib/permissions";
 
-export function RoleFields({ d }: { d?: { name?: string; description?: string | null; permissionType?: string; viewScope?: string; permissions?: string[] } }) {
+export function RoleFields({ d }: { d?: { name?: string; description?: string | null; permissionType?: string; viewScope?: string; permissions?: string[]; level?: number } }) {
+  const isSuper = d?.level === SUPER_LEVEL;
   const [type, setType] = useState(d?.permissionType ?? "custom");
   const [chosen, setChosen] = useState(() => new Set(d?.permissions ?? []));
   const full = type === "all";
@@ -23,9 +24,10 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
     <div className="space-y-5">
       <FormGrid>
         <TextField name="name" label="Role name" required defaultValue={d?.name} />
-        <SelectField name="view_scope" label="Which leads and learners can they see?" emptyLabel={null} defaultValue={d?.viewScope ?? "all"} options={[{ value: "all", label: "Everyone's" }, { value: "own", label: "Only their own" }]} />
+        <TextField name="level" label="Level" type="number" min={2} max={99} required={!isSuper} disabled={isSuper} defaultValue={isSuper ? SUPER_LEVEL : (d?.level ?? 3)} hint={isSuper ? "The Super Admin is level 1 and can't change." : "Lower numbers rank higher (Administrator 2, Counsellor 3). A person manages only people at their own level or below."} />
+        <SelectField name="view_scope" label="Which leads and learners can they see?" emptyLabel={null} disabled={isSuper} defaultValue={d?.viewScope ?? "all"} options={[{ value: "all", label: "Everyone's" }, { value: "own", label: "Only their own" }]} />
         <AreaField name="description" label="Description" defaultValue={d?.description} className="md:col-span-2" />
-        <SelectField name="permission_type" label="Access" emptyLabel={null} defaultValue={type} onChange={(e) => setType(e.target.value)} className="md:col-span-2" hint="“Full access” ignores the checkboxes below: it is for administrators." options={[{ value: "custom", label: "Only what is ticked below" }, { value: "all", label: "Full access (administrator)" }]} />
+        <SelectField name="permission_type" label="Access" emptyLabel={null} disabled={isSuper} defaultValue={type} onChange={(e) => setType(e.target.value)} className="md:col-span-2" hint="“Full access” ignores the checkboxes below: it is for administrators." options={[{ value: "custom", label: "Only what is ticked below" }, { value: "all", label: "Full access (administrator)" }]} />
       </FormGrid>
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-bold">Permissions</legend>

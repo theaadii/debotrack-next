@@ -19,13 +19,13 @@ export async function getUser(id: number) {
   return row ?? null;
 }
 
-export const roleNames = () => db.select({ id: roles.id, name: roles.name }).from(roles).orderBy(asc(roles.name));
+export const roleNames = () => db.select({ id: roles.id, name: roles.name, level: roles.level }).from(roles).orderBy(asc(roles.level), asc(roles.name));
 
 export function listRoles() {
   return db
-    .select({ id: roles.id, name: roles.name, description: roles.description, type: roles.permissionType, scope: roles.viewScope, count: roles.permissions, members: sql<number>`(select count(*)::int from ${users} where ${users}.role_id = ${roles}.id)` })
+    .select({ id: roles.id, name: roles.name, description: roles.description, type: roles.permissionType, scope: roles.viewScope, level: roles.level, count: roles.permissions, members: sql<number>`(select count(*)::int from ${users} where ${users}.role_id = ${roles}.id)` })
     .from(roles)
-    .orderBy(asc(roles.name));
+    .orderBy(asc(roles.level), asc(roles.name));
 }
 
 export async function getRole(id: number) {

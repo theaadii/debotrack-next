@@ -10,6 +10,7 @@ import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/
 import { parseYear } from "@/lib/year";
 import { blankish, isReferral, parseDay, parseExperience, parseId, parseKind, placeholderName } from "@/lib/utils";
 import { fromList } from "@/lib/education";
+import { SUPER_LEVEL } from "@/lib/permissions";
 import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner, insertLearner, placeFor } from "./learner-service";
 import { changeLead, insertLead, leadTitle, money, stageChange } from "./lead-service";
 import { ImportError } from "./spreadsheet";
@@ -22,10 +23,12 @@ export const OUT_OF_TIME = "Stopped here to stay within the server's time limit:
 export type ImportOptions = {
   learnersOnly: boolean;
   defaultSourceId: number | null;
-  /** "me", "round_robin", or a user id as text */
+  /** "me", "round_robin" (between counsellors), "round_robin_all" (everyone but the Super Admin), or a user id as text */
   assign: string;
-  /** "Same for every row": when set, replaces the file's own column. */
-  all: { collegeId?: number; branch?: string; year?: number | null };
+  /** "Same for every row": when set, replaces the file's own column. A batch is only meaningful with its program. */
+  all: { collegeId?: number; branch?: string; year?: number | null; programId?: number; batchId?: number };
+  /** The CSV these rows come from: new learners are tagged with it. */
+  csv?: { title: string; code: string };
   /** How long to keep reading rows (default 4 minutes). */
   timeBudgetMs?: number;
 };
@@ -66,7 +69,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   const [sources, stages, people, progs, bats] = await Promise.all([
     db.select().from(leadSources),
     db.select().from(pipelineStages).orderBy(asc(pipelineStages.sortOrder)),
-    db.select({ id: users.id, name: users.name, email: users.email, scope: roles.viewScope }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.active, true)),
+    db.select({ id: users.id, name: users.name, email: users.email, scope: roles.viewScope, level: roles.level }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.active, true)),
     db.select().from(programs),
     db.select().from(batches),
   ]);
@@ -75,10 +78,14 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   if (!firstOpen) throw new ImportError("No pipeline status is set up.");
   const counsellors = people.filter((p) => p.scope === "own");
   const pool = counsellors.length ? counsellors : people.filter((p) => p.id === session.user.id);
+  // Everyone but the Super Admin: administrators and counsellors alike, and any role added later.
+  const everyone = people.filter((p) => p.level > SUPER_LEVEL);
+  const poolAll = everyone.length ? everyone : pool;
   let turn = 0;
   const ownerFor = (): number => {
     if (session.user.viewScope === "own" || opts.assign === "me") return session.user.id;
     if (opts.assign === "round_robin") return pool[turn++ % pool.length]!.id;
+    if (opts.assign === "round_robin_all") return poolAll[turn++ % poolAll.length]!.id;
     const id = Number(opts.assign);
     return people.some((p) => p.id === id) ? id : session.user.id;
   };
@@ -162,16 +169,19 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
           : placeFor("student", { collegeId, branch: fromList(lists.branches, opts.all.branch || v.branch), year: opts.all.year ?? parseYear(v.year), qualification: fromList(lists.degrees, v.qualification) });
 
       // ---------- check the enquiry's details first, so a bad row creates nothing
-      const program = wantsEnquiry && v.program ? byName(progs, v.program) : undefined;
-      if (wantsEnquiry && v.program && !program) throw new ImportError(`Unknown program “${v.program}”.`);
-      let matches = wantsEnquiry && v.batch ? bats.filter((b) => lc(b.name) === lc(v.batch!) && (!program || b.programId === program.id)) : [];
-      if (wantsEnquiry && v.batch && matches.length === 0) throw new ImportError(`Unknown batch “${v.batch}”.`);
+      // "Same for every row" wins over the file's Program / Batch columns; a program picked there with no batch leaves Batch to the file.
+      const allProgram = wantsEnquiry && opts.all.programId ? progs.find((p) => p.id === opts.all.programId) : undefined;
+      const allBatch = allProgram && opts.all.batchId ? bats.find((b) => b.id === opts.all.batchId && b.programId === allProgram.id) : undefined;
+      const program = allProgram ?? (wantsEnquiry && v.program ? byName(progs, v.program) : undefined);
+      if (wantsEnquiry && !allProgram && v.program && !program) throw new ImportError(`Unknown program “${v.program}”.`);
+      let matches = allBatch ? [allBatch] : wantsEnquiry && v.batch ? bats.filter((b) => lc(b.name) === lc(v.batch!) && (!program || b.programId === program.id)) : [];
+      if (wantsEnquiry && !allBatch && v.batch && matches.length === 0) throw new ImportError(`Unknown batch “${v.batch}”.`);
       // Batch names repeat between programs: an update can tell from the lead's own, a new row has to say.
       if (matches.length > 1 && lead) {
         const current = matches.find((b) => b.id === lead!.batchId);
         matches = current ? [current] : matches.filter((b) => b.programId === lead!.programId);
       }
-      if (wantsEnquiry && v.batch && matches.length !== 1) throw new ImportError(`More than one program has a batch “${v.batch}”. Fill the Program column.`);
+      if (wantsEnquiry && !allBatch && v.batch && matches.length !== 1) throw new ImportError(`More than one program has a batch “${v.batch}”. Fill the Program column.`);
       const batch = matches[0];
       if (lead?.batchId && program && !batch && bats.find((b) => b.id === lead!.batchId)?.programId !== program.id) throw new ImportError(`The lead's batch isn't in “${program.name}”. Fill the Batch column too.`);
 
@@ -250,7 +260,7 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
         let filled = false;
         // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
         if (learnerId) filled = await fillBlankDetails(learnerId, { ...place, city: v.city || null, phones, emails }, false, tx);
-        else learnerId = await insertLearner(tx, { ...place, name, phones, emails, city: v.city || null, ownerId });
+        else learnerId = await insertLearner(tx, { ...place, name, phones, emails, city: v.city || null, ownerId, csvTitle: opts.csv?.title ?? null, csvCode: opts.csv?.code ?? null });
         if (!wantsEnquiry) return { filled };
 
         const programName = progs.find((p) => p.id === programId)?.name ?? null;

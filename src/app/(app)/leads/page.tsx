@@ -22,6 +22,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
+import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
 import { DateInput } from "@/components/ui/date-input";
 import { clampPage, getPageSize } from "@/server/page-size";
@@ -107,7 +108,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             {session.can("leads.import") && (
               <Sheet label="Import" title="Import leads" openParam="import" initialOpen={text(sp.import) === "1"}>
                 <p className="mb-4 text-sm text-muted-foreground">Each row becomes a lead. A learner already saved is matched by phone or email; if they already have an open lead, the row is skipped.</p>
-                <ImportForm action={importAction} mode="leads" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} branches={options.branches} />
+                <ImportForm action={importAction} mode="leads" sources={options.sources} counsellors={options.counsellors} colleges={options.colleges} canAssign={allScope} meId={session.user.id} branches={options.branches} programs={options.programs.map((p) => ({ id: p.id, name: p.name, batches: p.batches.map((b) => ({ id: b.id, name: b.name })) }))} />
               </Sheet>
             )}
             {session.can("leads.export") && (
@@ -131,7 +132,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           basePath="/leads"
           hidden={board ? { view: "board" } : undefined}
           search={{ value: filters.q, placeholder: "Search name, phone, email, college…" }}
-          sort={{ value: sort, options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "fee_desc", label: "Fee: high to low" }, { value: "fee_asc", label: "Fee: low to high" }, { value: "name", label: "Learner A to Z" }] }}
+          sort={{ value: sort, options: [{ value: "newest", label: "Newest first" }, { value: "oldest", label: "Oldest first" }, { value: "fee_desc", label: "Fee: high to low" }, { value: "fee_asc", label: "Fee: low to high" }, { value: "name", label: "Learner A to Z" }, { value: "csv_code", label: "CSV code" }] }}
           chips={chips}
           pageSize={board ? undefined : pageSize}
           extra={
@@ -227,7 +228,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Lead date</Th>
+                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Lead date</Th>
                 </tr>
               </thead>
               <tbody>
@@ -258,6 +259,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         </p>
                       ) : <Blank />}
                     </Td>
+                    <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td className="whitespace-nowrap">{r.owner ?? <Blank />}</Td>}
                     <Td className="text-right tabular-nums">{formatMoney(r.finalFee ?? r.courseFee)}</Td>
                     <Td className="whitespace-nowrap">{formatDate(r.createdAt)}</Td>

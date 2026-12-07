@@ -27,6 +27,7 @@ export type SessionUser = {
   permissionType: "all" | "custom";
   permissions: string[];
   viewScope: "all" | "own";
+  level: number;
 };
 
 export type Session = { user: SessionUser; can: (key: string) => boolean };
@@ -53,6 +54,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
       permissionType: roles.permissionType,
       permissions: roles.permissions,
       viewScope: roles.viewScope,
+      level: roles.level,
     })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
@@ -70,6 +72,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
     permissionType: row.permissionType,
     permissions: row.permissions,
     viewScope: row.viewScope,
+    level: row.level,
   };
   return { user, can: (key) => hasPermission(user, key) };
 });

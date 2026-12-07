@@ -56,6 +56,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
           <dl className="divide-y divide-border">
             <LearnerRows l={learner} />
             <Row label="Counsellor">{learner.owner}</Row>
+            <Row label="CSV">{learner.csvCode ? <><span className="font-semibold">{learner.csvCode}</span>{learner.csvTitle && <span className="text-muted-foreground"> · {learner.csvTitle}</span>}</> : "No CSV"}</Row>
             <Row label="Added">{formatDate(learner.createdAt)}</Row>
           </dl>
         </Card>

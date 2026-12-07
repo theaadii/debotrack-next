@@ -12,7 +12,8 @@ import { importSpreadsheet, OUT_OF_TIME, TIME_BUDGET_MS } from "@/server/importe
 import { ImportError, readSpreadsheet } from "@/server/spreadsheet";
 import { findCollegeByName, readCollegeId } from "@/server/learner-service";
 import { db } from "@/db";
-import { colleges, connections } from "@/db/schema";
+import { batches, colleges, connections, learners, programs } from "@/db/schema";
+import { and, eq, sql } from "drizzle-orm";
 
 function fileFrom(form: FormData): File | string {
   const f = form.get("file");
@@ -42,13 +43,35 @@ export async function importAction(_prev: ImportState, form: FormData): Promise<
   const allCollegeId = await readCollegeId(form, "all_college_id", bad);
   if (bad.all_college_id) return { error: bad.all_college_id };
 
+  // The CSV's title and code are both required. A code means one file: reusing one is refused unless the title is the same too
+  // (the same file continued, e.g. after rows were skipped), so the code always tells where a learner came from.
+  const csvTitle = tidy(str(form, "csv_title")), csvCode = tidy(str(form, "csv_code"));
+  if (!csvTitle) return { error: "Enter a title for this CSV." };
+  if (!csvCode) return { error: "Enter a code for this CSV." };
+  const tooBig = tooLong(csvTitle, LIMITS.short, "The CSV title") ?? tooLong(csvCode, 40, "The CSV code");
+  if (tooBig) return { error: tooBig };
+  const [used] = await db.select({ title: learners.csvTitle }).from(learners).where(sql`lower(${learners.csvCode}) = lower(${csvCode})`).limit(1);
+  if (used && used.title?.toLowerCase() !== csvTitle.toLowerCase()) return { error: `The code “${csvCode}” is already used by the CSV “${used.title}”. Use another code, or keep that exact title to continue the same CSV.` };
+
+  // "Same for every row" program, and optionally one of its batches.
+  const programId = optionalInt(form, "all_program_id"), batchId = optionalInt(form, "all_batch_id");
+  if (!learnersOnly && programId) {
+    const [p] = await db.select({ id: programs.id }).from(programs).where(eq(programs.id, programId)).limit(1);
+    if (!p) return { error: "That program no longer exists." };
+    if (batchId) {
+      const [b] = await db.select({ id: batches.id }).from(batches).where(and(eq(batches.id, batchId), eq(batches.programId, programId))).limit(1);
+      if (!b) return { error: "That batch isn't in the chosen program." };
+    }
+  }
+
   try {
     const grid = await readSpreadsheet(file);
     const result = await importSpreadsheet(session, grid, {
       learnersOnly,
       defaultSourceId: optionalInt(form, "default_source_id"),
       assign: str(form, "assign") || "me",
-      all: { collegeId: allCollegeId ?? undefined, branch: str(form, "all_branch") || undefined, year: yearRaw ? parseYear(yearRaw) : undefined },
+      all: { collegeId: allCollegeId ?? undefined, branch: str(form, "all_branch") || undefined, year: yearRaw ? parseYear(yearRaw) : undefined, ...(!learnersOnly && programId ? { programId, batchId: batchId ?? undefined } : {}) },
+      csv: { title: csvTitle, code: csvCode },
     });
     revalidatePath("/leads");
     revalidatePath("/learners");

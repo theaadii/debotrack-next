@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db";
 import * as s from "@/db/schema";
 import type { Session } from "@/lib/auth";
@@ -96,5 +96,44 @@ describe("stale save check", () => {
     expect(isStale(opened, "college", { ...college })).toBe(false);
     expect(isStale(opened, "college", { ...college, city: "Pune" })).toBe(true);
     expect(isStale(new FormData(), "college", college)).toBe(false);
+  });
+});
+
+describe("import options", () => {
+  const PEOPLE = ["Learner Name", "Phone"];
+  const byName = (name: string) => db.select().from(s.learners).where(eq(s.learners.name, name));
+
+  it("shares rows equally among everyone except the Super Admin", async () => {
+    const [superRole] = await db.insert(s.roles).values({ name: "Super Admin", permissionType: "all", level: 1 }).returning();
+    const [boss] = await db.insert(s.users).values({ name: "Boss", email: "boss@x.test", roleId: superRole!.id }).returning();
+    await db.update(s.roles).set({ level: 2 }).where(eq(s.roles.name, "Admin"));
+    const rows = Array.from({ length: 6 }, (_, i) => [`Share ${i}`, `900000010${i}`]);
+
+    const r = await importSpreadsheet(admin, [PEOPLE, ...rows], { ...OPTS, learnersOnly: true, assign: "round_robin_all" });
+    expect(r).toMatchObject({ learnersCreated: 6, failed: [] });
+    const owners = (await db.select({ o: s.learners.ownerId }).from(s.learners).where(like(s.learners.name, "Share %"))).map((x) => x.o);
+    expect(owners).not.toContain(boss!.id);
+    for (const who of [admin, asha, ravi]) expect(owners.filter((o) => o === who.user.id)).toHaveLength(2);
+  });
+
+  it("takes the program, and optionally its batch, from 'same for every row' over the file's columns", async () => {
+    const [web] = await db.select().from(s.programs);
+    const [feb] = await db.select().from(s.batches).where(eq(s.batches.name, "Feb"));
+    await importSpreadsheet(admin, [PEOPLE, ["Pia", "9111111111"]], { ...OPTS, all: { programId: web!.id, batchId: feb!.id } });
+    const [pia] = await byName("Pia");
+    expect((await db.select().from(s.leads).where(eq(s.leads.learnerId, pia!.id)))[0]).toMatchObject({ title: "Web · Feb", courseFee: "1500.00" });
+
+    // A program alone leaves the batch to the file.
+    await importSpreadsheet(admin, [[...PEOPLE, "Batch"], ["Raj", "9222222222", "Jan"]], { ...OPTS, all: { programId: web!.id } });
+    const [raj] = await byName("Raj");
+    expect((await db.select().from(s.leads).where(eq(s.leads.learnerId, raj!.id)))[0]).toMatchObject({ title: "Web · Jan" });
+  });
+
+  it("tags new learners with the CSV, and a learner already saved keeps the first one", async () => {
+    await importSpreadsheet(admin, [PEOPLE, ["Csv One", "9333333333"]], { ...OPTS, learnersOnly: true, csv: { title: "a", code: "A1" } });
+    await importSpreadsheet(admin, [PEOPLE, ["Csv One", "9333333333"], ["Csv Two", "9444444444"]], { ...OPTS, learnersOnly: true, csv: { title: "b", code: "B1" } });
+    expect((await byName("Csv One"))[0]).toMatchObject({ csvTitle: "a", csvCode: "A1" });
+    expect((await byName("Csv Two"))[0]).toMatchObject({ csvTitle: "b", csvCode: "B1" });
+    expect((await byName("Pia"))[0]).toMatchObject({ csvCode: null });
   });
 });

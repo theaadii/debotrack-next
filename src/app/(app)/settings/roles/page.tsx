@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
+import { SUPER_LEVEL } from "@/lib/permissions";
 import { listRoles } from "@/server/settings";
 import { Badge, Card } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export default async function RolesPage() {
       <Card className="p-0">
         <div className="px-1 pb-2 md:px-2">
           <Table>
-            <thead><tr><Th className="w-12">Sr</Th><Th>Role</Th><Th>Access</Th><Th>Sees</Th><Th className="text-right">Users</Th><Th className="text-right">Actions</Th></tr></thead>
+            <thead><tr><Th className="w-12">Sr</Th><Th>Role</Th><Th>Level</Th><Th>Access</Th><Th>Sees</Th><Th className="text-right">Users</Th><Th className="text-right">Actions</Th></tr></thead>
             <tbody>
               {rows.map((r, i) => (
                 <tr key={r.id}><Td className="tabular-nums text-muted-foreground">{i + 1}</Td>
@@ -31,13 +32,14 @@ export default async function RolesPage() {
                     <Link href={`/settings/roles/${r.id}/edit`} className="font-semibold text-brand hover:underline">{r.name}</Link>
                     {r.description && <p className="text-xs text-muted-foreground">{r.description}</p>}
                   </Td>
+                  <Td className="tabular-nums">{r.level}</Td>
                   <Td>{r.type === "all" ? <Badge tone="brand">Full access</Badge> : <Badge tone="neutral">{r.count.length} permissions</Badge>}</Td>
                   <Td>{r.scope === "own" ? "Only their own" : "Everyone's"}</Td>
                   <Td className="text-right tabular-nums">{r.members}</Td>
                   <Td>
                     <div className="flex justify-end">
                       <form action={deleteRoleAction.bind(null, r.id)}>
-                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`} disabled={r.members > 0} title={r.members > 0 ? "Move its users to another role first" : undefined}><Trash2 size={16} /></ConfirmButton>
+                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`} disabled={r.members > 0 || r.level === SUPER_LEVEL} title={r.level === SUPER_LEVEL ? "The Super Admin role can't be deleted" : r.members > 0 ? "Move its users to another role first" : undefined}><Trash2 size={16} /></ConfirmButton>
                       </form>
                     </div>
                   </Td>

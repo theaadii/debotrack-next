@@ -2,14 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { randomBytes } from "node:crypto";
 import { activityTypes, branches, connections, degrees, designations, leadSources, learners, roles, sessions, users } from "@/db/schema";
-import { passwordProblem, requirePermission, requireSession } from "@/lib/auth";
+import { passwordProblem, requirePermission, requireSession, type Session } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
-import { ALL_PERMISSIONS } from "@/lib/permissions";
+import { ALL_PERMISSIONS, rankProblem, SUPER_LEVEL } from "@/lib/permissions";
 import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
@@ -23,8 +23,21 @@ import { bulkIds, type BulkResult } from "@/lib/list-params";
 const back = (path: string, { error }: { error: string }) => redirectWithError(path, error);
 
 // ------------------------------------------------------------------ users
+/** Whether any of these users ranks above `me` (a smaller level number): only they, or someone above, may change them. */
+async function ranksAbove(me: Session, ids: number[]) {
+  const [r] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(inArray(users.id, ids), lt(roles.level, me.user.level)));
+  return (r?.n ?? 0) > 0;
+}
+
+/** Why `me` can't save user `id` (null: a new one) with a role of `level`, or null when it's fine. The Super Admin is one person, and stays. */
+async function hierarchyProblem(me: Session, id: number | null, level: number): Promise<string | null> {
+  const now = id ? (await db.select({ level: roles.level }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1))[0]?.level : undefined;
+  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.level, SUPER_LEVEL), id ? ne(users.id, id) : undefined));
+  return rankProblem(me.user.level, now, level, n);
+}
+
 export async function saveUserAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  await requirePermission("settings.users");
+  const me = await requirePermission("settings.users");
   const errors: Record<string, string> = {};
   const name = tidy(str(form, "name"));
   const email = str(form, "email").toLowerCase();
@@ -47,14 +60,18 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
   }
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
 
+  const [chosen] = await db.select({ level: roles.level, type: roles.permissionType }).from(roles).where(eq(roles.id, roleId!)).limit(1);
+  if (!chosen) return { fieldErrors: { role_id: "Choose a role." }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
+  const ranked = await hierarchyProblem(me, id, chosen.level);
+  if (ranked) return { error: ranked, values: { ...echo(form), password: "" } };
+
   if (id) {
     const [cur] = await db.select({ name: users.name, email: users.email, roleId: users.roleId, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
     if (!cur) return { error: "This user no longer exists." };
     if (isStale(form, "user", cur)) return { error: STALE, values: { ...echo(form), password: "" } };
     const active = cur.active;
     // Never leave the system without an active administrator.
-    const [role] = await db.select({ type: roles.permissionType }).from(roles).where(eq(roles.id, roleId!)).limit(1);
-    if (active && role?.type !== "all") {
+    if (active && chosen.type !== "all") {
       if ((await otherActiveAdmins([id])) === 0) return { error: "This is the only active administrator, so it must stay an active administrator.", values: { ...echo(form), password: "" } };
     }
     let authId = cur.authId ?? null;
@@ -110,6 +127,7 @@ export async function setUserActiveAction(id: number, active: boolean): Promise<
   if (!me.can("settings.users")) return { ok: false, error: "You don't have permission to change users." };
   const [u] = await db.select({ id: users.id, name: users.name, type: roles.permissionType }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1);
   if (!u) return { ok: false, error: "This user no longer exists." };
+  if (await ranksAbove(me, [id])) return { ok: false, error: "This person ranks above you, so you can't change them." };
   if (!active && id === me.user.id) return { ok: false, error: "You can't turn off your own sign-in." };
   if (!active && u.type === "all" && (await otherActiveAdmins([id])) === 0) return { ok: false, error: "This is the only active administrator, so their sign-in must stay on." };
   await db.transaction(async (tx) => {
@@ -130,6 +148,7 @@ export async function bulkDeleteUsersAction(rawIds: unknown): Promise<BulkResult
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   if (ids.includes(me.user.id)) return { ok: false, error: "You can't delete your own account. Untick yourself." };
+  if (await ranksAbove(me, ids)) return { ok: false, error: "Someone selected ranks above you, so you can't delete them." };
   if ((await otherActiveAdmins(ids)) === 0) return { ok: false, error: "That would leave no active administrator. Keep at least one." };
   const gone = await db.delete(users).where(inArray(users.id, ids)).returning({ authId: users.authId });
   for (const g of gone) if (g.authId) await deleteLogin(g.authId);
@@ -167,6 +186,7 @@ export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<BulkR
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   if (ids.includes(me.user.id)) return { ok: false, error: "That would replace your own password. Untick yourself." };
+  if (await ranksAbove(me, ids)) return { ok: false, error: "Someone selected ranks above you, so you can't change their password." };
   const problems: string[] = [];
   let sent = 0;
   for (const id of ids) {
@@ -189,16 +209,21 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
   const [dup] = await db.select({ id: roles.id }).from(roles).where(and(sql`lower(${roles.name}) = lower(${name})`, id ? ne(roles.id, id) : undefined)).limit(1);
   if (dup) return { fieldErrors: { name: "A role with this name already exists." }, values: echo(form) };
 
-  const permissionType = str(form, "permission_type") === "all" ? "all" : "custom";
+  const [saved] = id ? await db.select().from(roles).where(eq(roles.id, id)).limit(1) : [];
+  if (id && !saved) return { error: "This role no longer exists.", values: echo(form) };
+  if (saved && isStale(form, "role", saved)) return { error: STALE, values: echo(form) };
+  // The Super Admin role is fixed: level 1 and full access. Every other role takes level 2 or more.
+  const isSuper = saved?.level === SUPER_LEVEL;
+  const level = isSuper ? SUPER_LEVEL : (optionalInt(form, "level") ?? 0);
+  if (!isSuper && !(level >= 2 && level <= 99)) return { fieldErrors: { level: "Enter a level from 2 to 99 (1 is the Super Admin)." }, error: "Please fix the highlighted fields.", values: echo(form) };
+
+  const permissionType = isSuper || str(form, "permission_type") === "all" ? "all" : "custom";
   const permissions = form.getAll("permissions").filter((p): p is string => typeof p === "string" && ALL_PERMISSIONS.includes(p));
-  const viewScope = str(form, "view_scope") === "own" ? "own" : "all";
+  const viewScope = isSuper || str(form, "view_scope") !== "own" ? "all" : "own";
   if (permissionType === "custom" && permissions.length === 0) return { error: "Tick at least one permission, or choose Full access. A role with nothing ticked can't open anything.", values: echo(form) };
-  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? [] : permissions, viewScope } as const;
+  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? [] : permissions, viewScope, level } as const;
 
   if (id) {
-    const [saved] = await db.select().from(roles).where(eq(roles.id, id)).limit(1);
-    if (!saved) return { error: "This role no longer exists.", values: echo(form) };
-    if (isStale(form, "role", saved)) return { error: STALE, values: echo(form) };
     if (permissionType !== "all") {
       const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.permissionType, "all"), eq(users.active, true), ne(roles.id, id)));
       if (saved.permissionType === "all" && n === 0) return { error: "This role is the only way to have an administrator, so it must keep full access.", values: echo(form) };
@@ -213,6 +238,8 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
 
 export async function deleteRoleAction(id: number) {
   await requirePermission("settings.roles");
+  const [role] = await db.select({ level: roles.level }).from(roles).where(eq(roles.id, id)).limit(1);
+  if (role?.level === SUPER_LEVEL) await back("/settings/roles", { error: "The Super Admin role can't be deleted." });
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).where(eq(users.roleId, id));
   if (n > 0) await back("/settings/roles", { error: `${n} user(s) still have this role. Move them to another role first.` });
   await db.delete(roles).where(eq(roles.id, id));

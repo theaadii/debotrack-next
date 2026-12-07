@@ -21,6 +21,7 @@ import { QuickLook } from "@/components/quick-look";
 import { Sheet } from "@/components/ui/sheet";
 import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
+import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
 import { DateInput } from "@/components/ui/date-input";
@@ -106,7 +107,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
         <FilterBar
           basePath="/learners"
           search={{ value: filters.q, placeholder: "Search name, phone, email, college, branch…" }}
-          sort={{ value: sort, options: [{ value: "newest", label: "Newest added" }, { value: "oldest", label: "Oldest added" }, { value: "name_asc", label: "Name A to Z" }, { value: "name_desc", label: "Name Z to A" }] }}
+          sort={{ value: sort, options: [{ value: "newest", label: "Newest added" }, { value: "oldest", label: "Oldest added" }, { value: "name_asc", label: "Name A to Z" }, { value: "name_desc", label: "Name Z to A" }, { value: "csv_code", label: "CSV code" }] }}
           chips={chips}
           pageSize={pageSize}
           end={manage ? <SelectToggle /> : undefined}
@@ -158,7 +159,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
-                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
+                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -187,6 +188,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                         </>
                       ) : <Blank />}
                     </Td>
+                    <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td>{r.owner ?? <Blank />}</Td>}
                     <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>
                     {session.can("leads.create") && (

@@ -145,7 +145,7 @@ export async function askAboutMatch(
 /** Every new learner goes through here, so the keys used to recognise them are always set. */
 export async function insertLearner(
   q: DbOrTx,
-  learner: Place & { name: string; phones: string[]; emails: string[]; city: string | null; ownerId: number | null },
+  learner: Place & { name: string; phones: string[]; emails: string[]; city: string | null; ownerId: number | null; csvTitle?: string | null; csvCode?: string | null },
 ): Promise<number> {
   const [row] = await q.insert(learners).values({ ...learner, ...keysFor(learner.phones, learner.emails) }).returning({ id: learners.id });
   return row!.id;

@@ -11,6 +11,11 @@ export function DetailRow({ label, children }: { label: string; children: React.
   );
 }
 
+/** The CSV a learner was imported from: its code (the title on hover), or "No CSV" for one added by hand. */
+export function CsvCell({ code, title }: { code: string | null; title: string | null }) {
+  return code ? <span className="whitespace-nowrap font-semibold tabular-nums" title={title ?? undefined}>{code}</span> : <span className="whitespace-nowrap text-xs text-muted-foreground">No CSV</span>;
+}
+
 type L = {
   phones: string[]; emails: string[]; kind: "student" | "professional"; college: string | null; city: string | null;
   branch: string | null; year: number | null; qualification: string | null; workDesignation: string | null; experienceYears: number | null;

@@ -9,7 +9,7 @@ import { phoneSearch } from "@/lib/phone";
 
 /** `stageId`: learners with at least one lead in that status. */
 export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; stageId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
-export const LEARNER_SORTS = ["newest", "oldest", "name_asc", "name_desc"] as const;
+export const LEARNER_SORTS = ["newest", "oldest", "name_asc", "name_desc", "csv_code"] as const;
 export type LearnerSort = (typeof LEARNER_SORTS)[number];
 const stageCount = (kind: "open" | "won" | "lost") =>
   sql<number>`(select count(*)::int from ${leads} join ${pipelineStages} on ${pipelineStages.id} = ${leads.stageId} where ${leads.learnerId} = ${learners.id} and ${pipelineStages.kind} = ${kind})`;
@@ -76,6 +76,8 @@ const select = {
   company: learners.company,
   workDesignation: learners.workDesignation,
   experienceYears: learners.experienceYears,
+  csvTitle: learners.csvTitle,
+  csvCode: learners.csvCode,
   /** Where they study or work: the college for a student, the company for a working professional. */
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
   ownerId: learners.ownerId,
@@ -97,6 +99,8 @@ function learnerOrder(sort?: LearnerSort) {
     case "oldest": return [asc(learners.createdAt), asc(learners.id)];
     case "name_asc": return [asc(learners.name), asc(learners.id)];
     case "name_desc": return [desc(learners.name), desc(learners.id)];
+    // By the CSV's code; learners added by hand (no code) after them.
+    case "csv_code": return [sql`lower(${learners.csvCode}) asc nulls last`, asc(learners.name), asc(learners.id)];
     // Default: newest first, with learners whose enquiries are all finished (enrolled / lost) at the end.
     default: return [sql`(${closed})`, desc(learners.createdAt), desc(learners.id)];
   }

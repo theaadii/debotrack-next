@@ -10,7 +10,7 @@ const FIELDS = {
   lead: ["learner", "phones", "emails", "kind", "collegeId", "company", "workDesignation", "experienceYears", "branch", "year", "city", "qualification", "sourceId", "referredBy", "ownerId", "expectedCloseDate", "programId", "batchId", "courseFee", "discountType", "discountValue", "remarks"],
   learner: ["name", "phones", "emails", "kind", "collegeId", "company", "workDesignation", "experienceYears", "branch", "year", "city", "qualification", "ownerId"],
   quote: ["subject", "description", "expiredAt", "ownerId", "leadId", "learnerId", "recipientKind", "recipientName", "recipientContact", "billingAddress", "adjustmentAmount", "items"],
-  role: ["name", "description", "permissionType", "permissions", "viewScope"],
+  role: ["name", "description", "permissionType", "permissions", "viewScope", "level"],
   user: ["name", "email", "roleId"],
   program: ["name", "description", "active"],
   batch: ["programId", "name", "fee", "seats", "startDate", "active"],

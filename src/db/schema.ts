@@ -31,8 +31,10 @@ export const roles = app.table("roles", {
   permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
   /** "own" = the user only sees learners / enquiries assigned to them. */
   viewScope: text("view_scope", { enum: ["all", "own"] }).notNull().default("all"),
+  /** Rank in the hierarchy: 1 = Super Admin (exactly one user), then Administrator 2, Counsellor 3, and any later rows. A user can only manage people at their own level or below. */
+  level: smallint("level").notNull().default(3),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
 export const users = app.table(
   "users",
@@ -48,7 +50,7 @@ export const users = app.table(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("users_email_key").on(sql`lower(${t.email})`), index("users_role_idx").on(t.roleId)],
-);
+).enableRLS();
 
 export const sessions = app.table(
   "sessions",
@@ -62,7 +64,7 @@ export const sessions = app.table(
     createdAt: createdAt(),
   },
   (t) => [index("sessions_user_idx").on(t.userId), index("sessions_expires_idx").on(t.expiresAt)],
-);
+).enableRLS();
 
 export const loginAttempts = app.table(
   "login_attempts",
@@ -72,7 +74,7 @@ export const loginAttempts = app.table(
     createdAt: createdAt(),
   },
   (t) => [index("login_attempts_key_idx").on(t.key, t.createdAt)],
-);
+).enableRLS();
 
 // ---------------------------------------------------------------- reference data
 /** The fixed set of pipeline statuses. Changed only by a database migration, never from the app. */
@@ -85,15 +87,15 @@ export const pipelineStages = app.table("pipeline_stages", {
   kind: stageKind("kind").notNull().default("open"),
   sortOrder: integer("sort_order").notNull().default(0),
   probability: smallint("probability").notNull().default(0),
-});
+}).enableRLS();
 
-export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique() });
+export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique() }).enableRLS();
 /** What a counsellor can log on a lead (Note, Call…); editable in Settings. `hasDate`: it is planned for a date and time. */
 export const activityTypes = app.table("activity_types", {
   id: id(),
   name: text("name").notNull().unique(),
   hasDate: boolean("has_date").notNull().default(false),
-});
+}).enableRLS();
 
 export const programs = app.table("programs", {
   id: id(),
@@ -101,7 +103,7 @@ export const programs = app.table("programs", {
   description: text("description"),
   active: boolean("active").notNull().default(true),
   createdAt: createdAt(),
-});
+}).enableRLS();
 
 export const batches = app.table(
   "batches",
@@ -120,7 +122,7 @@ export const batches = app.table(
     uniqueIndex("batches_program_name_key").on(t.programId, sql`lower(${t.name})`),
     check("batches_amounts_check", sql`${t.fee} >= 0 and ${t.seats} >= 0`),
   ],
-);
+).enableRLS();
 
 // ---------------------------------------------------------------- people
 /** Schools and colleges: the fixed list students pick from (working professionals type a company instead). */
@@ -134,18 +136,18 @@ export const colleges = app.table(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("colleges_name_key").on(sql`lower(${t.name})`)],
-);
+).enableRLS();
 
 /** The Degree / Course and Branch / Stream choices for students, edited under Settings. Learners keep the text itself. */
-export const degrees = app.table("degrees", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]);
-export const branches = app.table("branches", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]);
+export const degrees = app.table("degrees", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]).enableRLS();
+export const branches = app.table("branches", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]).enableRLS();
 
 /** A connection's role at an institution (HOD, Principal, TPO…), edited under Settings. `hasBranch`: the role belongs to one branch (HOD, Faculty). */
 export const designations = app.table(
   "designations",
   { id: id(), name: text("name").notNull(), hasBranch: boolean("has_branch").notNull().default(false), sortOrder: integer("sort_order").notNull().default(0) },
   (t) => [uniqueIndex("designations_name_key").on(sql`lower(${t.name})`)],
-);
+).enableRLS();
 
 /** Students and working professionals (what the old CRM called "persons"). */
 export const learners = app.table(
@@ -171,6 +173,9 @@ export const learners = app.table(
     year: smallint("year"),
     qualification: text("qualification"),
     city: text("city"),
+    /** The CSV import that created this learner (its title, and the unique code typed for it). Both null: added by hand. */
+    csvTitle: text("csv_title"),
+    csvCode: text("csv_code"),
     kind: text("kind", { enum: ["student", "professional"] }).notNull().default("student"),
     ownerId: integer("owner_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
@@ -179,6 +184,7 @@ export const learners = app.table(
   (t) => [
     index("learners_college_idx").on(t.collegeId),
     index("learners_owner_idx").on(t.ownerId),
+    index("learners_csv_code_idx").on(sql`lower(${t.csvCode})`),
     index("learners_phone_keys_idx").using("gin", t.phoneKeys),
     index("learners_email_keys_idx").using("gin", t.emailKeys),
     index("learners_name_idx").on(sql`lower(${t.name})`),
@@ -188,7 +194,7 @@ export const learners = app.table(
       sql`(${t.kind} = 'student' and ${t.company} is null and ${t.designation} is null and ${t.workDesignation} is null and ${t.experienceYears} is null) or (${t.kind} = 'professional' and ${t.collegeId} is null and ${t.branch} is null and ${t.year} is null and ${t.qualification} is null)`,
     ),
   ],
-);
+).enableRLS();
 
 /** Contacts we have made at institutions: HOD, Principal, TPO… (the old "Contact Book"). */
 export const connections = app.table(
@@ -207,7 +213,7 @@ export const connections = app.table(
     createdAt: createdAt(),
   },
   (t) => [index("connections_college_idx").on(t.collegeId), index("connections_owner_idx").on(t.ownerId)],
-);
+).enableRLS();
 
 // ---------------------------------------------------------------- enquiries
 export const leads = app.table(
@@ -246,7 +252,7 @@ export const leads = app.table(
     index("leads_batch_idx").on(t.batchId),
     check("leads_amounts_check", sql`${t.courseFee} >= 0 and ${t.finalFee} >= 0 and ${t.discountValue} >= 0 and (${t.discountType} <> 'percent' or ${t.discountValue} <= 100)`),
   ],
-);
+).enableRLS();
 
 export const activities = app.table(
   "activities",
@@ -272,7 +278,7 @@ export const activities = app.table(
     index("activities_user_idx").on(t.userId),
     index("activities_type_idx").on(t.typeId),
   ],
-);
+).enableRLS();
 
 // ---------------------------------------------------------------- quotes
 export type QuoteAddress = { address?: string; city?: string; state?: string; postcode?: string; country?: string };
@@ -310,7 +316,7 @@ export const quotes = app.table(
     index("quotes_created_idx").on(t.createdAt),
     check("quotes_total_check", sql`${t.grandTotal} >= 0`),
   ],
-);
+).enableRLS();
 
 export const quoteItems = app.table(
   "quote_items",
@@ -333,7 +339,7 @@ export const quoteItems = app.table(
     index("quote_items_quote_idx").on(t.quoteId),
     check("quote_items_amounts_check", sql`${t.quantity} >= 1 and ${t.price} >= 0 and ${t.discountValue} >= 0 and ${t.taxPercent} between 0 and 100`),
   ],
-);
+).enableRLS();
 
 // ---------------------------------------------------------------- misc
 /** At most one row (id = 1): a planned shutdown of the server that counsellors are warned about. */
@@ -341,9 +347,9 @@ export const serverNotice = app.table("server_notice", {
   id: integer("id").primaryKey(),
   at: timestamp("at", { withTimezone: true }).notNull(),
   message: text("message"),
-});
+}).enableRLS();
 
 export const settings = app.table("settings", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
-});
+}).enableRLS();

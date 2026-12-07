@@ -6,6 +6,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { DEFAULT_BRANCHES, DEFAULT_DEGREES } from "../lib/education";
+import { SUPER_LEVEL } from "../lib/permissions";
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -35,8 +36,9 @@ const isEmpty = async (table: PgTable) => (await db.select({ n: count() }).from(
 async function main() {
   if (await isEmpty(s.roles)) {
     await db.insert(s.roles).values([
-      { name: "Administrator", description: "Full access", permissionType: "all", permissions: [], viewScope: "all" },
-      { name: "Counsellor", description: "Works the leads assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own" },
+      { name: "Super Admin", description: "Full access, and the only one who can change roles and permissions", permissionType: "all", permissions: [], viewScope: "all", level: SUPER_LEVEL },
+      { name: "Administrator", description: "Full access", permissionType: "all", permissions: [], viewScope: "all", level: 2 },
+      { name: "Counsellor", description: "Works the leads assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own", level: 3 },
     ]);
   }
 
@@ -56,8 +58,8 @@ async function main() {
   await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's leads into admissions?" }).onConflictDoNothing();
 
   if (await isEmpty(s.users)) {
-    const [admin] = await db.select().from(s.roles).where(eq(s.roles.permissionType, "all")).limit(1);
-    if (!admin) throw new Error("There is no full-access role to give the first administrator.");
+    const [admin] = await db.select().from(s.roles).where(eq(s.roles.level, SUPER_LEVEL)).limit(1);
+    if (!admin) throw new Error("There is no Super Admin role to give the first administrator.");
     await db.insert(s.users).values({ name: "Administrator", email: process.env.SEED_ADMIN_EMAIL || "admin@example.com", roleId: admin.id });
   }
 
