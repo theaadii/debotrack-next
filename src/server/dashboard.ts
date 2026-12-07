@@ -78,7 +78,7 @@ export async function getDashboard(session: Session, days: number) {
       (select count(*) from app.leads l where l.batch_id = b.id) as enquiries,
       (select count(*) from app.leads l join app.pipeline_stages s on s.id = l.stage_id where l.batch_id = b.id and s.kind = 'won') as enrolled
     from app.batches b join app.programs p on p.id = b.program_id
-    where b.active and (b.start_date is null or b.start_date >= (${today} - 45))
+    where p.status = 'active' and (b.start_date is null or b.start_date >= (${today} - 45))
     order by b.start_date nulls last, b.name limit 6`);
 
   const counsellorsQ = own ? Promise.resolve([]) : run(sql`

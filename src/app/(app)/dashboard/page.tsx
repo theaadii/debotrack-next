@@ -175,7 +175,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{f.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {f.learner ? niceName(f.learner) : "Unknown"} · <span>{f.type}</span>
+                        {f.learner ? niceName(f.learner) : "N/A"} · <span>{f.type}</span>
                       </p>
                     </div>
                   </li>
@@ -233,7 +233,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   <li key={b.id} className="py-2.5 text-sm">
                     <p className="truncate font-semibold">{b.program} · {b.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {b.startDate ? `Starts ${formatDate(b.startDate)}` : "Start date not set"}
+                      {b.startDate ? `Starts ${formatDate(b.startDate)}` : "Starts N/A"}
                       {" · "}{b.enrolled}{b.seats ? ` / ${b.seats}` : ""} enrolled, {b.enquiries} leads
                     </p>
                   </li>

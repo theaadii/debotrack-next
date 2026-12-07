@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, eq, inArray } from "drizzle-orm";
+import { and, asc, count, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { collegeDegrees, colleges, connections, degrees, leads, learners } from "@/db/schema";
 import type { Session } from "@/lib/auth";
@@ -8,13 +8,15 @@ import { learnerScope, leadScope } from "@/server/scope";
 /** Every degree on offer, in the Settings order. */
 export const allDegrees = () => db.select({ id: degrees.id, name: degrees.name }).from(degrees).orderBy(asc(degrees.sortOrder), asc(degrees.name));
 
-/** The degrees each of these colleges offers, as degree ids by college id. */
-export async function degreeIdsByCollege(collegeIds: number[]) {
-  const map = new Map<number, number[]>();
-  if (collegeIds.length === 0) return map;
-  const rows = await db.select().from(collegeDegrees).where(inArray(collegeDegrees.collegeId, collegeIds));
-  for (const r of rows) map.set(r.collegeId, [...(map.get(r.collegeId) ?? []), r.degreeId]);
-  return map;
+/** Everything the "Map" popup needs: every college, and the degree ids each one offers (by college id). */
+export async function collegesForMapping() {
+  const [list, rows] = await Promise.all([
+    db.select({ id: colleges.id, name: colleges.name, city: colleges.city }).from(colleges).orderBy(asc(colleges.name)),
+    db.select().from(collegeDegrees),
+  ]);
+  const offered: Record<number, number[]> = {};
+  for (const r of rows) (offered[r.collegeId] ??= []).push(r.degreeId);
+  return { colleges: list, offered };
 }
 
 /** A college's own page: its details, the degrees it offers, its connections, and how many students and leads it has brought. */

@@ -116,7 +116,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                     <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * pageSize + i + 1}</Td>
                       <Td>
                         <Link href={`/quotes/${r.id}`} className="font-semibold hover:text-brand hover:underline">{r.subject}</Link>
-                        <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{r.owner ? ` · ${r.owner}` : ""}</p>
+                        <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{` · ${r.owner ?? "N/A"}`}</p>
                       </Td>
                       <Td>
                         <div className="flex items-center gap-3">

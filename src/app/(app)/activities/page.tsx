@@ -51,7 +51,7 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
                   <p className={`font-semibold ${a.done ? "line-through opacity-60" : ""}`}>{a.title}</p>
                   <p className="text-xs text-muted-foreground">
                     {a.learner ? (a.leadId ? <Link href={`/leads/${a.leadId}`} className="text-brand hover:underline">{niceName(a.learner)}</Link> : niceName(a.learner)) : <Blank />}
-                    {a.user ? ` · ${a.user}` : ""}
+                    {` · ${a.user ?? "N/A"}`}
                   </p>
                   {a.comment && <p className="text-xs text-muted-foreground">{a.comment}</p>}
                 </div>

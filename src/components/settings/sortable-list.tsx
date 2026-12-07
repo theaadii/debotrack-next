@@ -27,6 +27,7 @@ export function SortableListCard({
   reorder,
   deleteNote,
   flag,
+  action,
 }: {
   title: string;
   hint: string;
@@ -37,6 +38,8 @@ export function SortableListCard({
   reorder: (ids: number[]) => Promise<{ ok: boolean; error?: string }>;
   deleteNote: string;
   flag?: { label: string; hint: string };
+  /** Shown at the card's top right (e.g. a "Map" button). */
+  action?: React.ReactNode;
 }) {
   const [rows, setRows] = useState(initial);
   // A new list from the server (after a save, an add or a delete) replaces the local order.
@@ -77,7 +80,10 @@ export function SortableListCard({
   return (
     <FreshOnVisit>
     <Card>
-      <CardTitle className="mb-1">{title}</CardTitle>
+      <div className="mb-1 flex items-start justify-between gap-2">
+        <CardTitle>{title}</CardTitle>
+        {action}
+      </div>
       <p className="mb-3 text-xs text-muted-foreground">{hint} Drag ⋮⋮ to change the order everyone sees.</p>
       <ul
         className="thin-scroll max-h-[28rem] space-y-1.5 overflow-y-auto py-1 pr-1"

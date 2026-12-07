@@ -56,7 +56,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     { key: "stage", label: "Status", value: options.stages.find((x) => x.id === filters.stageId)?.name },
     { key: "source", label: "Source", value: options.sources.find((x) => x.id === filters.sourceId)?.name },
     { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
-    { key: "program", label: "Program", value: options.programs.find((x) => x.id === filters.programId)?.name },
+    { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
     { key: "min_fee", label: "Fee from", value: filters.minFee ? formatMoney(filters.minFee) : undefined },
     { key: "max_fee", label: "Fee up to", value: filters.maxFee ? formatMoney(filters.maxFee) : undefined },
@@ -152,7 +152,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           <FilterField label="Program">
             <Select name="program" defaultValue={sp.program as string} className="w-full">
               <option value="">All programs</option>
-              {options.programs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {options.allPrograms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </Select>
           </FilterField>
           <FilterField label="Source">
@@ -211,7 +211,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         <Link href={`/leads/${r.id}`} className="block truncate text-sm font-semibold hover:underline">{niceName(r.learner)}</Link>
                         <p className="truncate text-xs text-muted-foreground">{[r.program, r.batch].filter(Boolean).join(" · ") || r.title}</p>
                         <p className="mt-1 flex justify-between text-xs text-muted-foreground">
-                          <span>{r.owner ?? "Unassigned"}</span>
+                          <span>{r.owner ?? "N/A"}</span>
                           <span className="font-semibold text-foreground">{formatMoney(r.finalFee ?? r.courseFee)}</span>
                         </p>
                         {canEdit && <div className="mt-2"><StageSelect key={`${r.id}:${r.stageId}`} leadId={r.id} stageId={r.stageId} stages={stages} /></div>}
@@ -245,7 +245,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       >
                         <div className="min-w-0">
                           <Link href={`/leads/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.learner)}</Link>
-                          <p className="max-w-56 truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ")}</p>
+                          <p className="max-w-56 truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ") || "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>

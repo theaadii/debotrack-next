@@ -10,6 +10,7 @@ import { echo, type FormState } from "@/lib/form-state";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
 import { optional, optionalInt, optionalNumber, str } from "@/lib/utils";
 import { isStale, STALE } from "@/server/version";
+import { isProgramStatus } from "@/lib/program-status";
 
 const done = (flash: string) => {
   revalidatePath("/programs");
@@ -28,7 +29,9 @@ export async function saveProgramAction(id: number | null, _prev: FormState, for
   const [dup] = await db.select({ id: programs.id }).from(programs).where(and(sql`lower(${programs.name}) = lower(${name})`, id ? ne(programs.id, id) : undefined)).limit(1);
   if (dup) return { fieldErrors: { name: "A program with this name already exists." }, values: echo(form) };
 
-  const values = { name, description: optional(form, "description"), active: form.get("active") === "on" };
+  const status = str(form, "status");
+  if (!isProgramStatus(status)) return { fieldErrors: { status: "Choose a status." }, values: echo(form) };
+  const values = { name, description: optional(form, "description"), status };
   if (id) {
     const [saved] = await db.select().from(programs).where(eq(programs.id, id)).limit(1);
     if (!saved) return { error: "This program no longer exists.", values: echo(form) };
@@ -37,6 +40,17 @@ export async function saveProgramAction(id: number | null, _prev: FormState, for
   if (id) await db.update(programs).set(values).where(eq(programs.id, id));
   else await db.insert(programs).values(values);
   return done(id ? "updated" : "created");
+}
+
+/** The status dropdown on a program's card. */
+export async function setProgramStatusAction(id: number, status: unknown): Promise<{ ok: boolean; error?: string }> {
+  await requirePermission("programs.manage");
+  if (!isProgramStatus(status)) return { ok: false, error: "Choose a status." };
+  const [row] = await db.update(programs).set({ status }).where(eq(programs.id, id)).returning({ id: programs.id });
+  if (!row) return { ok: false, error: "This program no longer exists." };
+  revalidatePath("/programs");
+  revalidatePath("/leads");
+  return { ok: true };
 }
 
 export async function deleteProgramAction(id: number) {
@@ -81,7 +95,7 @@ export async function saveBatchAction(id: number | null, _prev: FormState, form:
   }
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  const values = { programId: programId!, name, fee: fee!.toFixed(2), seats, startDate: start, active: form.get("active") === "on" };
+  const values = { programId: programId!, name, fee: fee!.toFixed(2), seats, startDate: start };
   try {
     if (id) await db.update(batches).set(values).where(eq(batches.id, id));
     else await db.insert(batches).values(values);

@@ -15,6 +15,7 @@ import {
   check,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
+import { PROGRAM_STATUSES } from "../lib/program-status";
 
 /** Everything lives in its own "app" schema, so it can share a PostgreSQL database with other software. */
 export const app = pgSchema("app");
@@ -81,6 +82,8 @@ export const loginAttempts = app.table(
 /** The fixed set of pipeline statuses. Changed only by a database migration, never from the app. */
 export const stageName = app.enum("stage_name", ["New", "In Progress", "Won", "Lost"]);
 export const stageKind = app.enum("stage_kind", ["open", "won", "lost"]);
+/** Where a program stands: active ones (and their open batches) are offered to new leads; completed and inactive ones are not. */
+export const programStatus = app.enum("program_status", PROGRAM_STATUSES);
 
 export const pipelineStages = app.table("pipeline_stages", {
   id: id(),
@@ -102,7 +105,7 @@ export const programs = app.table("programs", {
   id: id(),
   name: text("name").notNull().unique(),
   description: text("description"),
-  active: boolean("active").notNull().default(true),
+  status: programStatus("status").notNull().default("active"),
   createdAt: createdAt(),
 }).enableRLS();
 

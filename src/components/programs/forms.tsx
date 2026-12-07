@@ -1,15 +1,12 @@
-import { AreaField, CheckboxField, FormGrid, SelectField, TextField, DateField } from "@/components/forms";
+import { AreaField, FormGrid, SelectField, TextField, DateField } from "@/components/forms";
+import { PROGRAM_STATUSES, PROGRAM_STATUS_LABEL, type ProgramStatus } from "@/lib/program-status";
 
-const ActiveBox = ({ defaultChecked, label }: { defaultChecked: boolean; label: string }) => (
-  <CheckboxField name="active" label={label} defaultChecked={defaultChecked} className="flex items-center gap-2 pt-7 text-sm font-semibold" />
-);
-
-export function ProgramFields({ d }: { d?: { name?: string; description?: string | null; active?: boolean } }) {
+export function ProgramFields({ d }: { d?: { name?: string; description?: string | null; status?: ProgramStatus } }) {
   return (
     <FormGrid>
       <TextField name="name" label="Program name" required defaultValue={d?.name} className="md:col-span-2" />
       <AreaField name="description" label="Description" defaultValue={d?.description} className="md:col-span-2" />
-      <ActiveBox defaultChecked={d?.active ?? true} label="Active (offered to new leads)" />
+      <SelectField name="status" label="Status" emptyLabel={null} searchable={false} defaultValue={d?.status ?? "active"} options={PROGRAM_STATUSES.map((s) => ({ value: s, label: PROGRAM_STATUS_LABEL[s] }))} hint="Only active programs, and all their batches, are offered to new leads. Completed and inactive programs close their batches." />
     </FormGrid>
   );
 }
@@ -19,7 +16,7 @@ export function BatchFields({
   d,
 }: {
   programs: { id: number; name: string }[];
-  d?: { program_id?: string; name?: string; start_date?: string | null; fee?: string; seats?: string; active?: boolean };
+  d?: { program_id?: string; name?: string; start_date?: string | null; fee?: string; seats?: string };
 }) {
   return (
     <FormGrid>
@@ -28,7 +25,6 @@ export function BatchFields({
       <DateField name="start_date" label="Start date" defaultValue={d?.start_date} />
       <TextField name="fee" label="Course fee (₹)" type="number" min="0" step="any" inputMode="decimal" required defaultValue={d?.fee} hint="Shown on leads for this batch; counsellors can only add a discount." />
       <TextField name="seats" label="Seats" type="number" min="0" defaultValue={d?.seats} />
-      <ActiveBox defaultChecked={d?.active ?? true} label="Open for new leads" />
     </FormGrid>
   );
 }

@@ -31,7 +31,7 @@ export default async function RolesPage() {
                 <tr key={r.id}><Td className="tabular-nums text-muted-foreground">{i + 1}</Td>
                   <Td>
                     <Link href={`/settings/roles/${r.id}/edit`} className="hover:opacity-80" aria-label={`Edit ${r.name}`}><RoleBadge name={r.name} level={r.level} /></Link>
-                    {r.description && <p className="text-xs text-muted-foreground">{r.description}</p>}
+                    <p className="text-xs text-muted-foreground">{r.description ?? "N/A"}</p>
                   </Td>
                   <Td className="tabular-nums">{r.level}</Td>
                   <Td>{r.type === "all" ? <Badge tone="neutral">Full access</Badge> : <Badge tone="muted">{r.count.length} permissions</Badge>}</Td>

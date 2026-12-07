@@ -31,7 +31,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
 
   const manage = session.can("connections.manage");
   const groups = new Map<string, typeof rows>();
-  for (const r of rows) groups.set(r.institution ?? "No institution", [...(groups.get(r.institution ?? "No institution") ?? []), r]);
+  for (const r of rows) groups.set(r.institution ?? "N/A", [...(groups.get(r.institution ?? "N/A") ?? []), r]);
 
   return (
     <>
@@ -68,11 +68,11 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         {manage ? <Link href={`/connections/${p.id}/edit`} className="font-semibold text-brand hover:underline">{p.name}</Link> : <span className="font-semibold">{p.name}</span>}
-                        {p.designation && <Badge tone="neutral">{p.branch ? `${p.designation} · ${p.branch}` : p.designation}</Badge>}
+                        {p.designation ? <Badge tone="neutral">{p.branch ? `${p.designation} · ${p.branch}` : p.designation}</Badge> : <Badge tone="muted">N/A</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground">
-                        {p.phone && <a href={`tel:${p.phone}`} className="mr-3 hover:underline">{p.phone}</a>}
-                        {p.email && <a href={`mailto:${p.email}`} className="hover:underline">{p.email}</a>}
+                        {p.phone ? <a href={`tel:${p.phone}`} className="mr-3 hover:underline">{p.phone}</a> : <span className="mr-3">N/A</span>}
+                        {p.email ? <a href={`mailto:${p.email}`} className="hover:underline">{p.email}</a> : <span>N/A</span>}
                       </p>
                       {p.notes && <p className="mt-0.5 text-xs text-muted-foreground">{p.notes}</p>}
                     </div>

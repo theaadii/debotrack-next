@@ -22,6 +22,7 @@ export function Sheet({
   position = "bottom",
   openParam,
   initialOpen = false,
+  onClosed,
   children,
 }: {
   label: React.ReactNode;
@@ -30,6 +31,8 @@ export function Sheet({
   position?: "bottom" | "center";
   openParam?: string;
   initialOpen?: boolean;
+  /** Runs whenever the popup closes (✕, Esc, outside click or a Cancel/Save inside): reset what it showed. */
+  onClosed?: () => void;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -47,6 +50,7 @@ export function Sheet({
 
   const close = () => dialog.current?.close();
   const onClose = () => {
+    if (!dialog.current?.open) onClosed?.();
     // Open again already (the close event arrives late): leave the URL alone.
     if (!openParam || dialog.current?.open) return;
     const params = new URLSearchParams(window.location.search);

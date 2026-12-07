@@ -25,7 +25,7 @@ export async function buildLeadsExport(session: Session, filters: LeadFilters): 
     headers: keys.map(label),
     rows: rows.map((r) => {
       const by: Record<ColKey, Cell> = {
-        lead_id: r.id, name: r.learner, phone: r.phones.join(", "), email: r.emails.join(", "), college: r.college ?? NA, branch: r.branch ?? NA,
+        lead_id: r.id, name: r.learner, phone: r.phones.join(", ") || NA, email: r.emails.join(", ") || NA, college: r.college ?? NA, branch: r.branch ?? NA,
         year: r.year ? yearLabel(r.year) : NA, title: r.title, source: r.source ?? NA, referred_by: r.referredBy ?? NA,
         kind: r.kind === "professional" ? "Working professional" : "Student", work_designation: r.workDesignation ?? NA, experience: experienceText(r.experienceYears),
         stage: r.stage, counsellor: r.owner ?? NA, course_fee: r.courseFee === null ? NA : Number(r.courseFee), expected_close_date: formatDate(r.expectedCloseDate),
@@ -43,7 +43,7 @@ export async function buildLearnersExport(session: Session, filters: LearnerFilt
   const rows = await allLearners(session, filters);
   return {
     headers: ["Learner Name", "Phone", "Email", "School / College / Company", "Branch / Stream", "Year of Study", "City", "Degree / Course", "Work Designation", "Years of Experience", "Type", "Counsellor", "Leads", "Added On"],
-    rows: rows.map((r) => [r.name, r.phones.join(", "), r.emails.join(", "), r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.workDesignation ?? NA, experienceText(r.experienceYears), r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, formatDate(r.createdAt)]),
+    rows: rows.map((r) => [r.name, r.phones.join(", ") || NA, r.emails.join(", ") || NA, r.college ?? NA, r.branch ?? NA, r.year ? yearLabel(r.year) : NA, r.city ?? NA, r.qualification ?? NA, r.workDesignation ?? NA, experienceText(r.experienceYears), r.kind === "professional" ? "Working professional" : "Student", r.owner ?? NA, r.enquiries, formatDate(r.createdAt)]),
   };
 }
 

@@ -31,7 +31,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
   const revenue = rows.reduce((sum, r) => sum + Number(r.finalFee ?? r.courseFee ?? 0), 0);
   const chips = buildChips("/enrollments", sp, [
     { key: "q", label: "Search", value: q },
-    { key: "program", label: "Program", value: options.programs.find((x) => x.id === filters.programId)?.name },
+    { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
     { key: "owner", label: "Counsellor", value: options.counsellors.find((x) => x.id === filters.ownerId)?.name },
     { key: "from", label: "Enrolled from", value: filters.enrolledFrom },
@@ -66,7 +66,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
           <FilterField label="Program">
             <Select name="program" defaultValue={sp.program as string} className="w-full">
               <option value="">All programs</option>
-              {options.programs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {options.allPrograms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </Select>
           </FilterField>
           <FilterField label="College">
@@ -113,7 +113,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
                       >
                         <div className="min-w-0">
                           <p className="font-semibold">{niceName(r.learner)}</p>
-                          <p className="text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ")}</p>
+                          <p className="text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ") || "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>

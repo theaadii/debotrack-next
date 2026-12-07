@@ -51,8 +51,7 @@ export function YearUpdateList({ rows, apply }: { rows: Row[]; apply: (mode: "up
     <Card className="p-0">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border p-3 md:p-4">
         <div className="flex items-center gap-2">
-          <Button type="button" variant="secondary" size="sm" onClick={() => setPicked(new Set(rows.map((r) => r.id)))} disabled={all || pending}>Select all</Button>
-          <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set())} disabled={picked.size === 0 || pending}>Deselect all</Button>
+          <Button type="button" variant="secondary" size="sm" onClick={() => setPicked(all ? new Set() : new Set(rows.map((r) => r.id)))} disabled={pending}>{all ? "Deselect all" : "Select all"}</Button>
           <span className="text-sm text-muted-foreground" aria-live="polite">{ids.length} of {rows.length} selected</span>
         </div>
         <div className="flex items-center gap-2">

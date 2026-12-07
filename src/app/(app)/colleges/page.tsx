@@ -56,7 +56,7 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
                     </Td>
                     <Td>{c.city ?? <Blank />}</Td>
                     <Td>{c.website ?? <Blank />}</Td>
-                    <Td className="text-right tabular-nums"><Link href={`/learners?college=${c.id}`} className="hover:underline">{c.learners}</Link></Td>
+                    <Td className="text-right tabular-nums">{c.learners > 0 ? <Link href={`/learners?college=${c.id}`} className="hover:underline">{c.learners}</Link> : <Blank />}</Td>
                     {manage && (
                       <Td>
                         <div className="flex items-center justify-end gap-1">

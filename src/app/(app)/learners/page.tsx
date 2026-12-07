@@ -176,7 +176,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                       >
                         <div className="min-w-0">
                           <Link href={`/learners/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.name)}</Link>
-                          <p className="truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.emails[0]].filter(Boolean).join(" · ") || "No contact"}</p>
+                          <p className="truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.emails[0]].filter(Boolean).join(" · ") || "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>

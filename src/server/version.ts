@@ -12,8 +12,8 @@ const FIELDS = {
   quote: ["subject", "description", "expiredAt", "ownerId", "leadId", "learnerId", "recipientKind", "recipientName", "recipientContact", "billingAddress", "adjustmentAmount", "items"],
   role: ["name", "description", "permissionType", "permissions", "viewScope", "level"],
   user: ["name", "email", "roleId"],
-  program: ["name", "description", "active"],
-  batch: ["programId", "name", "fee", "seats", "startDate", "active"],
+  program: ["name", "description", "status"],
+  batch: ["programId", "name", "fee", "seats", "startDate"],
   college: ["name", "city", "website"],
   connection: ["name", "designation", "branch", "phone", "email", "collegeId", "notes"],
 } as const;

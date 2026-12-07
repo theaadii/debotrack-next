@@ -25,7 +25,7 @@ export default async function EditBatchPage({ params }: PageProps<"/programs/bat
       <Card className="max-w-2xl">
         <ActionForm action={saveBatchAction.bind(null, id)} submitLabel="Save changes" cancelHref="/programs">
           <VersionField value={versionOf("batch", b)} />
-          <BatchFields programs={progs} d={{ program_id: String(b.programId), name: b.name, start_date: b.startDate, fee: String(Number(b.fee)), seats: b.seats === null ? "" : String(b.seats), active: b.active }} />
+          <BatchFields programs={progs} d={{ program_id: String(b.programId), name: b.name, start_date: b.startDate, fee: String(Number(b.fee)), seats: b.seats === null ? "" : String(b.seats) }} />
         </ActionForm>
       </Card>
     </>

@@ -49,7 +49,7 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
       <Suspense><Flash /></Suspense>
       <PageHeader
         title={c.name}
-        subtitle={c.city ?? undefined}
+        subtitle={c.city ?? "N/A"}
         back="/colleges"
         crumbs={[{ label: "Learners", href: "/learners" }, { label: "Schools & Colleges", href: "/colleges" }, { label: c.name }]}
         actions={manage ? <ButtonLink href={`/colleges/${id}/edit`} variant="secondary">Edit</ButtonLink> : undefined}
@@ -75,10 +75,10 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
             <Card className="p-0">
               <div className="flex items-baseline justify-between gap-2 p-4 pb-2 md:p-5 md:pb-2">
                 <CardTitle>Connections</CardTitle>
-                <span className="text-sm text-muted-foreground">{p.connections.length} in total</span>
+                <span className="text-sm text-muted-foreground">{p.connections.length ? `${p.connections.length} in total` : "N/A"}</span>
               </div>
               {p.connections.length === 0 ? (
-                <EmptyState title="No connections yet" hint="People you know here (HOD, TPO, Principal…) show up once they are added under Connections." />
+                <EmptyState title="N/A" hint="People you know here (HOD, TPO, Principal…) show up once they are added under Connections." />
               ) : (
                 <div className="px-1 pb-3 md:px-2">
                   <Table>
@@ -110,7 +110,7 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
                 <div key={t.label} className="flex items-baseline justify-between gap-3 py-2 text-sm">
                   <dt className="text-muted-foreground">{t.label}</dt>
                   <dd className="text-lg font-bold tabular-nums">
-                    {t.value === null ? <Blank /> : t.href && t.value > 0 ? <Link href={t.href} className="hover:underline">{t.value}</Link> : t.value}
+                    {!t.value ? <Blank /> : t.href ? <Link href={t.href} className="hover:underline">{t.value}</Link> : t.value}
                   </dd>
                 </div>
               ))}
@@ -118,15 +118,15 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
           </Card>
 
           <Card className="p-0">
-            <div className="flex flex-wrap items-center justify-between gap-2 p-4 pb-2 md:p-5 md:pb-2">
-              <div className="flex items-baseline gap-2">
+            <div className="flex flex-wrap items-start justify-between gap-2 p-4 pb-2 md:p-5 md:pb-2">
+              <div>
                 <CardTitle>Degrees offered</CardTitle>
-                <span className="text-sm text-muted-foreground">{p.degrees.length} in total</span>
+                <p className="text-sm text-muted-foreground">{p.degrees.length ? `${p.degrees.length} in total` : "N/A"}</p>
               </div>
               {mayMap && <MapDegrees collegeName={c.name} degrees={choices} selected={p.degrees.map((d) => d.id)} save={mapDegreesAction.bind(null, id)} />}
             </div>
             {p.degrees.length === 0 ? (
-              <EmptyState title="No degrees mapped yet" hint={mayMap ? "Use “Map degrees” to choose the degrees this college offers." : "Nobody has chosen the degrees this college offers yet."} />
+              <EmptyState title="N/A" hint={mayMap ? "Use “Map degrees” to choose the degrees this college offers." : "Nobody has chosen the degrees this college offers yet."} />
             ) : (
               <div className="px-1 pb-3 md:px-2">
                 <Table>
