@@ -153,7 +153,7 @@ export async function updateCollegeAction(id: number, _prev: FormState, form: Fo
   if (isStale(form, "college", saved)) return { error: STALE, values: echo(form) };
   await db.update(colleges).set(c).where(eq(colleges.id, id));
   revalidatePath("/colleges");
-  redirect("/colleges?saved=updated");
+  redirect(`/colleges/${id}?saved=updated`);
 }
 
 export async function deleteCollegeAction(id: number) {

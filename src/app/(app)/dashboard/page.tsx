@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
 import { getDashboard } from "@/server/dashboard";
+import { rolloverDue } from "@/server/year-rollover";
 import { Card, CardTitle } from "@/components/ui/card";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
 import { formatDate, formatMoney, niceName, niceTitle } from "@/lib/utils";
@@ -25,7 +27,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   }
   const raw = Number((await searchParams).days);
   const days = (PERIODS as readonly number[]).includes(raw) ? raw : 30;
-  const d = await getDashboard(session, days);
+  const [d, yearsDue] = await Promise.all([getDashboard(session, days), rolloverDue(session)]);
   const totalOpen = d.stages.reduce((n, s) => n + s.count, 0);
 
   const stats = [
@@ -57,6 +59,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </nav>
         }
       />
+
+      {yearsDue !== null && (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-brand-tint">
+          <div>
+            <p className="font-bold">Update Year of study?</p>
+            <p className="text-sm text-muted-foreground">It&apos;s the yearly update: {yearsDue} student{yearsDue === 1 ? "" : "s"} can move up a year.</p>
+          </div>
+          <ButtonLink href="/learners/year-update">Review students</ButtonLink>
+        </Card>
+      )}
 
       <Card className="mb-4 p-0">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[inherit] bg-border md:grid-cols-3 xl:grid-cols-6" aria-label="Key numbers">

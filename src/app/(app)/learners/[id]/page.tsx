@@ -12,7 +12,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, initials, parseId, niceName, niceTitle } from "@/lib/utils";
 import { deleteLearnerAction } from "../actions";
-import { DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
+import { CsvCell, DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 
 export const metadata: Metadata = { title: "Learner" };
 
@@ -56,7 +56,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
           <dl className="divide-y divide-border">
             <LearnerRows l={learner} />
             <Row label="Counsellor">{learner.owner}</Row>
-            <Row label="CSV">{learner.csvCode ? <><span className="font-semibold">{learner.csvCode}</span>{learner.csvTitle && <span className="text-muted-foreground"> · {learner.csvTitle}</span>}</> : "No CSV"}</Row>
+            <Row label="CSV"><CsvCell code={learner.csvCode} title={learner.csvTitle} /></Row>
             <Row label="Added">{formatDate(learner.createdAt)}</Row>
           </dl>
         </Card>

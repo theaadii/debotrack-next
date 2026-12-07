@@ -8,7 +8,7 @@ import { activityTypes, branches, degrees, designations, leadSources, roles, set
 
 export function listUsers() {
   return db
-    .select({ id: users.id, name: users.name, email: users.email, active: users.active, lastLoginAt: users.lastLoginAt, role: roles.name })
+    .select({ id: users.id, name: users.name, email: users.email, active: users.active, lastLoginAt: users.lastLoginAt, role: roles.name, roleLevel: roles.level })
     .from(users)
     .innerJoin(roles, eq(roles.id, users.roleId))
     .orderBy(asc(users.name));

@@ -6,6 +6,8 @@ import type { Session } from "@/lib/auth";
 import { importSpreadsheet, type ImportOptions } from "./importer";
 import { learnerScope, ownedLearnerScope } from "./scope";
 import { isStale, versionOf } from "./version";
+import { applyRollover, rolloverDue, rolloverList } from "./year-rollover";
+import { getCollegeProfile } from "./colleges";
 
 vi.mock("@/db", async () => ({ db: await (await import("@/test/pg")).testDb() }));
 
@@ -135,5 +137,85 @@ describe("import options", () => {
     expect((await byName("Csv One"))[0]).toMatchObject({ csvTitle: "a", csvCode: "A1" });
     expect((await byName("Csv Two"))[0]).toMatchObject({ csvTitle: "b", csvCode: "B1" });
     expect((await byName("Pia"))[0]).toMatchObject({ csvCode: null });
+  });
+});
+
+describe("year-of-study roll-over", () => {
+  const boss = { user: { id: 1, viewScope: "all", level: 2 }, can: () => true } as unknown as Session;
+  const counsellor = { user: { id: 2, viewScope: "all", level: 3 }, can: () => true } as unknown as Session;
+  const IN_WINDOW = new Date("2026-06-20T10:00:00+05:30");
+  const before = new Date("2026-05-01T10:00:00+05:30");
+  const yearOf = async (name: string) => (await db.select({ year: s.learners.year, rolled: s.learners.yearRolledIn }).from(s.learners).where(eq(s.learners.name, name)))[0]!;
+
+  beforeAll(async () => {
+    await db.insert(s.learners).values([
+      { name: "RO second", year: 2, createdAt: before },
+      { name: "RO third", year: 3, createdAt: before },
+      { name: "RO fourth", year: 4, createdAt: before },
+      { name: "RO graduate", year: 6, createdAt: before },
+      { name: "RO no year", createdAt: before },
+      { name: "RO new", year: 1, createdAt: new Date("2026-06-18T10:00:00+05:30") },
+    ]);
+  });
+
+  it("offers only students with a year who were added before the window opened", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: IN_WINDOW });
+    try {
+      const names = (await rolloverList(boss)).filter((r) => r.name.startsWith("RO ")).map((r) => r.name);
+      expect(names).toEqual(["RO second", "RO third", "RO fourth"]);
+      expect(await rolloverDue(boss)).toBeGreaterThanOrEqual(3);
+      expect(await rolloverDue(counsellor)).toBeNull(); // below Administrator level
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("moves students up, finishes the 4th year as Graduate, and never moves anyone twice", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: IN_WINDOW });
+    try {
+      const all = (await rolloverList(boss)).filter((r) => r.name.startsWith("RO ")).map((r) => r.id);
+      expect(await applyRollover(boss, all, "up")).toMatchObject({ ok: true, count: 3 });
+      expect(await yearOf("RO second")).toEqual({ year: 3, rolled: 2026 });
+      expect(await yearOf("RO third")).toMatchObject({ year: 4 });
+      expect(await yearOf("RO fourth")).toMatchObject({ year: 6 });
+      expect(await yearOf("RO graduate")).toEqual({ year: 6, rolled: null });
+      expect(await applyRollover(boss, all, "up")).toMatchObject({ ok: true, count: 0 });
+      expect(await yearOf("RO second")).toMatchObject({ year: 3 });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("'keep' leaves the year alone but stops asking; outside the window or below Administrator it refuses", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: IN_WINDOW });
+    try {
+      const [fresh] = await db.insert(s.learners).values({ name: "RO keep", year: 2, createdAt: before }).returning();
+      expect(await applyRollover(counsellor, [fresh!.id], "up")).toMatchObject({ ok: false });
+      expect(await applyRollover(boss, [fresh!.id], "keep")).toMatchObject({ ok: true, count: 1 });
+      expect(await yearOf("RO keep")).toEqual({ year: 2, rolled: 2026 });
+    } finally { vi.useRealTimers(); }
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-07T10:00:00+05:30") });
+    try {
+      expect(await rolloverDue(boss)).toBeNull();
+      expect(await applyRollover(boss, [1], "up")).toMatchObject({ ok: false });
+    } finally { vi.useRealTimers(); }
+  });
+});
+
+describe("college page data", () => {
+  it("lists the degrees a college offers (many to many) with its students, leads and connections", async () => {
+    const admin2 = { user: { id: 1, viewScope: "all", level: 2 }, can: () => true } as unknown as Session;
+    const [c1, c2] = await db.insert(s.colleges).values([{ name: "Profile College" }, { name: "Other College" }]).returning();
+    const [d1, d2] = await db.insert(s.degrees).values([{ name: "Profile BE", sortOrder: 1 }, { name: "Profile MCA", sortOrder: 2 }]).returning();
+    await db.insert(s.collegeDegrees).values([{ collegeId: c1!.id, degreeId: d1!.id }, { collegeId: c1!.id, degreeId: d2!.id }, { collegeId: c2!.id, degreeId: d1!.id }]);
+    await db.insert(s.connections).values({ name: "Prof Rao", designation: "HOD", collegeId: c1!.id });
+    await db.insert(s.learners).values([{ name: "PC one", collegeId: c1!.id }, { name: "PC two", collegeId: c1!.id }]);
+    const p = await getCollegeProfile(admin2, c1!.id);
+    expect(p!.degrees.map((d) => d.name)).toEqual(["Profile BE", "Profile MCA"]);
+    expect(p).toMatchObject({ students: 2, leads: 0 });
+    expect(p!.connections!.map((n) => n.name)).toEqual(["Prof Rao"]);
+    // Contacts and lead counts follow their own permissions, not just learners.view.
+    const learnersOnly = { user: { id: 1, viewScope: "all", level: 2 }, can: (k: string) => k === "learners.view" } as unknown as Session;
+    expect(await getCollegeProfile(learnersOnly, c1!.id)).toMatchObject({ connections: null, leads: null, students: 2 });
+    // Deleting a degree drops only its mapping.
+    await db.delete(s.degrees).where(eq(s.degrees.id, d1!.id));
+    expect((await getCollegeProfile(admin2, c1!.id))!.degrees.map((d) => d.name)).toEqual(["Profile MCA"]);
+    expect(await getCollegeProfile(admin2, 999999)).toBeNull();
   });
 });

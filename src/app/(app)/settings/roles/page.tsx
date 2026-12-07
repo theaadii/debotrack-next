@@ -6,6 +6,7 @@ import { requirePermission } from "@/lib/auth";
 import { SUPER_LEVEL } from "@/lib/permissions";
 import { listRoles } from "@/server/settings";
 import { Badge, Card } from "@/components/ui/card";
+import { RoleBadge } from "@/components/role-badge";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -29,11 +30,11 @@ export default async function RolesPage() {
               {rows.map((r, i) => (
                 <tr key={r.id}><Td className="tabular-nums text-muted-foreground">{i + 1}</Td>
                   <Td>
-                    <Link href={`/settings/roles/${r.id}/edit`} className="font-semibold text-brand hover:underline">{r.name}</Link>
+                    <Link href={`/settings/roles/${r.id}/edit`} className="hover:opacity-80" aria-label={`Edit ${r.name}`}><RoleBadge name={r.name} level={r.level} /></Link>
                     {r.description && <p className="text-xs text-muted-foreground">{r.description}</p>}
                   </Td>
                   <Td className="tabular-nums">{r.level}</Td>
-                  <Td>{r.type === "all" ? <Badge tone="brand">Full access</Badge> : <Badge tone="neutral">{r.count.length} permissions</Badge>}</Td>
+                  <Td>{r.type === "all" ? <Badge tone="neutral">Full access</Badge> : <Badge tone="muted">{r.count.length} permissions</Badge>}</Td>
                   <Td>{r.scope === "own" ? "Only their own" : "Everyone's"}</Td>
                   <Td className="text-right tabular-nums">{r.members}</Td>
                   <Td>

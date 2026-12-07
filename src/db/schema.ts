@@ -10,6 +10,7 @@ import {
   smallint,
   uuid,
   index,
+  primaryKey,
   uniqueIndex,
   check,
 } from "drizzle-orm/pg-core";
@@ -140,6 +141,15 @@ export const colleges = app.table(
 
 /** The Degree / Course and Branch / Stream choices for students, edited under Settings. Learners keep the text itself. */
 export const degrees = app.table("degrees", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("degrees_name_key").on(sql`lower(${t.name})`)]).enableRLS();
+/** Which degrees a college offers: a college has many degrees and a degree many colleges. Edited under Settings and on the college's page. */
+export const collegeDegrees = app.table(
+  "college_degrees",
+  {
+    collegeId: integer("college_id").notNull().references(() => colleges.id, { onDelete: "cascade" }),
+    degreeId: integer("degree_id").notNull().references(() => degrees.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.collegeId, t.degreeId] }), index("college_degrees_degree_idx").on(t.degreeId)],
+).enableRLS();
 export const branches = app.table("branches", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("branches_name_key").on(sql`lower(${t.name})`)]).enableRLS();
 
 /** A connection's role at an institution (HOD, Principal, TPO…), edited under Settings. `hasBranch`: the role belongs to one branch (HOD, Faculty). */
@@ -171,6 +181,8 @@ export const learners = app.table(
     /** Students only: branch / stream, year of study and degree / course. */
     branch: text("branch"),
     year: smallint("year"),
+    /** The calendar year whose June roll-over already looked at this student (moved up, or kept as is). Null: never. */
+    yearRolledIn: smallint("year_rolled_in"),
     qualification: text("qualification"),
     city: text("city"),
     /** The CSV import that created this learner (its title, and the unique code typed for it). Both null: added by hand. */

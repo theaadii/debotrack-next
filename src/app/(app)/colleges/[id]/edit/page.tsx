@@ -20,9 +20,9 @@ export default async function EditCollegePage({ params }: PageProps<"/colleges/[
   if (!c) notFound();
   return (
     <>
-      <PageHeader title={`Edit · ${c.name}`} crumbs={[{ label: "Learners", href: "/learners" }, { label: "Schools & Colleges", href: "/colleges" }, { label: c.name }]} />
+      <PageHeader title={`Edit · ${c.name}`} crumbs={[{ label: "Learners", href: "/learners" }, { label: "Schools & Colleges", href: "/colleges" }, { label: c.name, href: `/colleges/${id}` }, { label: "Edit" }]} />
       <Card className="max-w-2xl">
-        <ActionForm action={updateCollegeAction.bind(null, id)} submitLabel="Save changes" cancelHref="/colleges">
+        <ActionForm action={updateCollegeAction.bind(null, id)} submitLabel="Save changes" cancelHref={`/colleges/${id}`}>
           <VersionField value={versionOf("college", c)} />
           <FormGrid>
             <TextField name="name" label="Name" required defaultValue={c.name} className="md:col-span-2" />

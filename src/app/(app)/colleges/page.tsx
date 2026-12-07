@@ -52,7 +52,7 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
                 {rows.map((c, i) => (
                   <tr key={c.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{i + 1}</Td>
                     <Td>
-                      {manage ? <Link href={`/colleges/${c.id}/edit`} className="font-semibold text-brand hover:underline">{c.name}</Link> : <span className="font-semibold">{c.name}</span>}
+                      <Link href={`/colleges/${c.id}`} className="font-semibold text-brand hover:underline">{c.name}</Link>
                     </Td>
                     <Td>{c.city ?? <Blank />}</Td>
                     <Td>{c.website ?? <Blank />}</Td>

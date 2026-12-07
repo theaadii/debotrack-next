@@ -13,7 +13,8 @@ import { ALL_PERMISSIONS, rankProblem, SUPER_LEVEL } from "@/lib/permissions";
 import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
-import { emailConfigured, sendEmail } from "@/server/email";
+import { emailConfigured } from "@/server/email";
+import { sendCredentials } from "@/server/credentials-email";
 import { redirectWithError } from "@/server/flash";
 import { isStale, STALE } from "@/server/version";
 import { listKey } from "@/lib/education";
@@ -65,6 +66,7 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
   const ranked = await hierarchyProblem(me, id, chosen.level);
   if (ranked) return { error: ranked, values: { ...echo(form), password: "" } };
 
+  let mailed: "created" | "reset" | null = null;
   if (id) {
     const [cur] = await db.select({ name: users.name, email: users.email, roleId: users.roleId, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
     if (!cur) return { error: "This user no longer exists." };
@@ -97,6 +99,8 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
       else if (email !== cur.email) await updateLogin(authId, { email: cur.email });
       throw e;
     }
+    // A password someone else set is told to its owner; one you set for yourself needs no email.
+    if (password && id !== me.user.id) mailed = "reset";
   } else {
     const made = await createLogin(email, password);
     if (!made.ok) return { fieldErrors: { email: made.error }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
@@ -106,8 +110,15 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
       await deleteLogin(made.id); // don't leave an orphan login behind
       throw e;
     }
+    mailed = "created";
   }
   revalidatePath("/settings/users");
+  if (mailed && emailConfigured()) {
+    // The user is saved either way; if the email fails the administrator has to pass the password on by hand.
+    const sent = await sendCredentials({ name, email, password }, mailed);
+    if (!sent.ok) return redirectWithError("/settings/users", `Saved, but the login email wasn't sent (${sent.error}) Tell them their password yourself.`);
+    redirect("/settings/users?saved=sent");
+  }
   redirect("/settings/users?saved=saved");
 }
 
@@ -169,11 +180,7 @@ async function sendLoginDetails(id: number): Promise<string | null> {
   const err = await updateLogin(u.authId, { password });
   if (err) return `${u.name}: could not set a new password (${err}).`;
   await db.delete(sessions).where(eq(sessions.userId, id));
-  const sent = await sendEmail({
-    to: u.email,
-    subject: "Your deboTrack login",
-    text: `Hi ${u.name},\n\nHere are your deboTrack login details:\n\nEmail: ${u.email}\nPassword: ${password}\n\nThis replaces your previous password. Keep it private.\n`,
-  });
+  const sent = await sendCredentials({ name: u.name, email: u.email, password }, "reset");
   // The password is already changed; it is never put in a URL or a log, so the administrator sets one by hand.
   return sent.ok ? null : `${u.name}: the password was changed but the email failed (${sent.error}); set a new password on their edit page.`;
 }

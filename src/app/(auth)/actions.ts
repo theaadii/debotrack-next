@@ -1,6 +1,5 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -9,6 +8,7 @@ import { sessions, users } from "@/db/schema";
 import { attemptLogin, passwordProblem } from "@/lib/auth";
 import { supabaseAdmin, supabaseAnon, updateLogin } from "@/lib/supabase";
 import { fromEmailLink } from "@/lib/reset-token";
+import { siteUrl } from "@/lib/site-url";
 
 export type LoginState = { error?: string; email?: string };
 
@@ -25,17 +25,6 @@ export async function loginAction(_prev: LoginState, form: FormData): Promise<Lo
 }
 
 export type ResetState = { error?: string; email?: string; done?: boolean; fieldErrors?: Record<string, string> };
-
-/**
- * This site's address, for links in e-mails. On a deployment it comes from the settings, never from the request, whose
- * headers the sender controls.
- */
-async function siteUrl() {
-  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/+$/, "");
-  if (process.env.VERCEL_PROJECT_PRODUCTION_URL) return `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`;
-  const h = await headers();
-  return `${h.get("x-forwarded-proto") ?? "http"}://${h.get("host")}`;
-}
 
 /** Sends the reset e-mail. Always answers the same, so it can't be used to find out who has an account. */
 export async function forgotPasswordAction(_prev: ResetState, form: FormData): Promise<ResetState> {

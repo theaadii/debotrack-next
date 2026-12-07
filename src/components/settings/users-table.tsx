@@ -6,14 +6,15 @@ import { useRouter } from "next/navigation";
 import { Mail, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Badge, Card } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { RoleBadge } from "@/components/role-badge";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { confirmDialog } from "@/components/ui/confirm";
 import { safely } from "@/lib/form-action";
 import type { BulkResult } from "@/lib/list-params";
 import { cn, formatDateTime } from "@/lib/utils";
 
-type Row = { id: number; name: string; email: string; role: string; active: boolean; lastLoginAt: Date | null };
+type Row = { id: number; name: string; email: string; role: string; roleLevel: number; active: boolean; lastLoginAt: Date | null };
 type Mode = "email" | "delete";
 
 /** On / off switch for "can sign in". */
@@ -195,7 +196,7 @@ export function UsersTable({
                     </Td>
                     <Td>{mode ? <span className="font-semibold">{u.name}</span> : <Link href={`/settings/users/${u.id}/edit`} className="font-semibold text-brand hover:underline">{u.name}</Link>}</Td>
                     <Td>{u.email}</Td>
-                    <Td>{u.role === "Administrator" ? <Badge tone="brand">{u.role}</Badge> : u.role}</Td>
+                    <Td><RoleBadge name={u.role} level={u.roleLevel} /></Td>
                     <Td><SignInSwitch key={`${u.id}:${u.active}`} row={u} meId={meId} onChange={setActive} /></Td>
                     <Td>{formatDateTime(u.lastLoginAt)}</Td>
                     <Td className="text-right">

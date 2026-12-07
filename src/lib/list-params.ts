@@ -30,10 +30,13 @@ export const pageSizeFrom = (v: unknown): number => PAGE_SIZES.find((n) => Strin
 /** What a bulk action (select mode) answers: how many rows it changed, or why it refused. */
 export type BulkResult = { ok: boolean; error?: string; count?: number };
 
-/** Ids sent by a bulk action from the browser: unique positive integers that fit the database, at most 500. */
+/** The most ids one bulk action takes; a longer selection is sent in pieces of this size. */
+export const MAX_BULK = 500;
+
+/** Ids sent by a bulk action from the browser: unique positive integers that fit the database, at most MAX_BULK. */
 export function bulkIds(raw: unknown): number[] {
   if (!Array.isArray(raw)) return [];
-  return [...new Set(raw.filter((x): x is number => Number.isInteger(x) && x > 0 && x < 2 ** 31))].slice(0, 500);
+  return [...new Set(raw.filter((x): x is number => Number.isInteger(x) && x > 0 && x < 2 ** 31))].slice(0, MAX_BULK);
 }
 
 /** A bulk-edit field: undefined = leave unchanged, "" = clear (null), digits = that id, anything else = NaN (reject). */
