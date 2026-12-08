@@ -10,9 +10,9 @@ import { emailProblem, LIMITS, listProblem, phoneProblem, tooLong } from "@/lib/
 import { parseYear } from "@/lib/year";
 import { blankish, isReferral, parseDay, parseExperience, parseId, parseKind, placeholderName } from "@/lib/utils";
 import { fromList } from "@/lib/education";
-import { SUPER_LEVEL } from "@/lib/permissions";
+import { canBeCounsellor } from "@/lib/permissions";
 import { educationLists, fillBlankDetails, findCollegeByName, findExistingLearner, insertLearner, placeFor } from "./learner-service";
-import { changeLead, insertLead, leadTitle, money, stageChange } from "./lead-service";
+import { changeLead, insertLead, leadTitle, lockLearnersThenLeads, money, stageChange } from "./lead-service";
 import { ImportError } from "./spreadsheet";
 import { leadScope, learnerScope } from "./scope";
 
@@ -23,7 +23,7 @@ export const OUT_OF_TIME = "Stopped here to stay within the server's time limit:
 export type ImportOptions = {
   learnersOnly: boolean;
   defaultSourceId: number | null;
-  /** "me", "round_robin" (between counsellors), "round_robin_all" (everyone but the Super Admin), or a user id as text */
+  /** "me", "round_robin" (between counsellors), "round_robin_all" (every administrator and counsellor), or a user id as text */
   assign: string;
   /** "Same for every row": when set, replaces the file's own column. A batch is only meaningful with its program. */
   all: { collegeId?: number; branch?: string; year?: number | null; programId?: number; batchId?: number };
@@ -76,18 +76,19 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
   const byName = <T extends { name: string }>(list: T[], v: string) => list.find((x) => lc(x.name) === lc(v));
   const firstOpen = stages.find((s) => s.kind === "open");
   if (!firstOpen) throw new ImportError("No pipeline status is set up.");
-  const counsellors = people.filter((p) => p.scope === "own");
-  const pool = counsellors.length ? counsellors : people.filter((p) => p.id === session.user.id);
-  // Everyone but the Super Admin: administrators and counsellors alike, and any role added later.
-  const everyone = people.filter((p) => p.level > SUPER_LEVEL);
-  const poolAll = everyone.length ? everyone : pool;
+  // Only Administrators and Counsellors (level 2 or 3): never the Super Admin or a custom role.
+  const eligible = people.filter((p) => canBeCounsellor(p.level));
+  const counsellors = eligible.filter((p) => p.scope === "own");
+  // The person importing, unless they can't be a counsellor: then unassigned.
+  const me = eligible.some((p) => p.id === session.user.id) ? session.user.id : null;
+  const pool = counsellors.length ? counsellors : eligible.filter((p) => p.id === me);
   let turn = 0;
-  const ownerFor = (): number => {
-    if (session.user.viewScope === "own" || opts.assign === "me") return session.user.id;
-    if (opts.assign === "round_robin") return pool[turn++ % pool.length]!.id;
-    if (opts.assign === "round_robin_all") return poolAll[turn++ % poolAll.length]!.id;
+  const ownerFor = (): number | null => {
+    if (session.user.viewScope === "own" || opts.assign === "me") return me;
+    if (opts.assign === "round_robin") return pool.length ? pool[turn++ % pool.length]!.id : me;
+    if (opts.assign === "round_robin_all") return eligible.length ? eligible[turn++ % eligible.length]!.id : me;
     const id = Number(opts.assign);
-    return people.some((p) => p.id === id) ? id : session.user.id;
+    return eligible.some((p) => p.id === id) ? id : me;
   };
   const nameOf = async (id: number | null) =>
     (id && (people.find((p) => p.id === id)?.name ?? (await db.select({ name: users.name }).from(users).where(eq(users.id, id)).limit(1))[0]?.name)) || "Unassigned";
@@ -217,12 +218,13 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       // Who looks after this row. A new row takes a turn once, so "share equally" moves on by exactly one person;
       // an update keeps the lead's counsellor unless the file names another.
       const assigned = lead ? null : ownerFor();
-      let ownerId = lead ? lead.ownerId : assigned;
+      let ownerId: number | null = lead ? lead.ownerId : assigned;
       // An exported file names whoever has the lead (even if their sign-in is now off, or someone shares the name): no change.
       if (wantsEnquiry && v.counsellor && session.user.viewScope === "all" && !(lead && lc(v.counsellor) === lc(await nameOf(lead.ownerId)))) {
         const hits = people.filter((x) => lc(x.name) === lc(v.counsellor!) || lc(x.email) === lc(v.counsellor!));
         if (hits.length > 1) throw new ImportError(`More than one user is called “${v.counsellor}”. Use their email instead.`);
         if (!hits[0]) throw new ImportError(`Unknown counsellor “${v.counsellor}”.`);
+        if (!canBeCounsellor(hits[0].level)) throw new ImportError(`“${v.counsellor}” isn't an Administrator or Counsellor, so can't be a counsellor.`);
         ownerId = hits[0].id;
       }
 
@@ -258,6 +260,8 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       const wrote = await db.transaction(async (tx) => {
         let learnerId = existingId;
         let filled = false;
+        // Learner first, then the lead (see lockLearnersThenLeads).
+        if (learnerId) await lockLearnersThenLeads(tx, [learnerId], lead ? [lead.id] : []);
         // Blank details are filled in and new phones / emails added; nothing saved is overwritten.
         if (learnerId) filled = await fillBlankDetails(learnerId, { ...place, city: v.city || null, phones, emails }, false, tx);
         else learnerId = await insertLearner(tx, { ...place, name, phones, emails, city: v.city || null, ownerId, csvTitle: opts.csv?.title ?? null, csvCode: opts.csv?.code ?? null });

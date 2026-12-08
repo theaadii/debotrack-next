@@ -54,7 +54,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   return (
     <>
       <PageHeader title="Create quote" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Quotes", href: "/quotes" }, { label: "Create" }]} />
-      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} submitLabel="Save quote" defaultValidDays={30} cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
+      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} meId={session.user.id} submitLabel="Save quote" defaultValidDays={30} cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
     </>
   );
 }

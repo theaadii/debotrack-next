@@ -61,6 +61,8 @@ export const SUPER_LEVEL = 1;
 /** The seeded Administrator and Counsellor roles' levels. */
 export const ADMIN_LEVEL = 2;
 export const COUNSELLOR_LEVEL = 3;
+/** Only an Administrator or a Counsellor can be a lead / learner / quote's counsellor: not the Super Admin, not a custom role. */
+export const canBeCounsellor = (level: number) => level === ADMIN_LEVEL || level === COUNSELLOR_LEVEL;
 /** The lowest rank (highest number) a role can be given. */
 export const MAX_LEVEL = 99;
 

@@ -12,6 +12,7 @@ import { calcLine, calcQuote, round2 } from "@/lib/quote-calc";
 import { optional, optionalInt, str, tidy } from "@/lib/utils";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
 import { logSystemActivity } from "@/server/lead-service";
+import { defaultOwner, OWNER_PROBLEM, ownerAllowed } from "@/server/learner-service";
 import { getQuote, quoteScope } from "@/server/quotes";
 import { isStale, STALE } from "@/server/version";
 import { backToList } from "@/server/flash";
@@ -175,8 +176,9 @@ export async function createQuoteAction(_prev: FormState, form: FormData): Promi
   const { leadId } = rcpt;
   if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  // Counsellors who only see their own work always own what they create.
-  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
+  // Counsellors who only see their own work always own what they create. Nobody picked: the creator, but never someone who can't be a counsellor (then unassigned).
+  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? defaultOwner(session)) : defaultOwner(session);
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
   const t = p.totals;
 
   const id = await db.transaction(async (tx) => {
@@ -208,7 +210,9 @@ export async function updateQuoteAction(id: number, _prev: FormState, form: Form
   const { leadId } = rcpt;
   if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
+  // Blank keeps the saved counsellor, which is refused when that person can't be a counsellor (level 1 or 4+): someone else must be chosen.
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
+  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
   const t = p.totals;
 
   const refused = await db.transaction(async (tx) => {

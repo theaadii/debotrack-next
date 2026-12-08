@@ -19,7 +19,7 @@ export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody
   return <ActivityFormBody key={bfcacheId} {...props} />;
 }
 
-function ActivityFormBody({ action, types }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[] }) {
+function ActivityFormBody({ action, types, saved = "Saved to the activity log." }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[]; saved?: string }) {
   const [state, formAction, pending] = useFormAction<FormState>(action);
   const [typeId, setTypeId] = useState(String(types[0]?.id ?? ""));
   const planned = types.find((t) => String(t.id) === typeId)?.hasDate ?? false;
@@ -33,20 +33,25 @@ function ActivityFormBody({ action, types }: { action: (state: FormState, form: 
     handled.current = state;
     if (state.error || state.fieldErrors) return;
     ref.current?.reset();
-    toast.success("Saved to the activity log.");
+    toast.success(saved);
     closeSheet?.();
-  }, [state, closeSheet]);
+  }, [state, closeSheet, saved]);
 
   if (types.length === 0) return <p className="text-sm text-muted-foreground">No activity kinds are set up. Add them under Settings → Lead sources &amp; activity types.</p>;
 
   return (
     <form ref={ref} action={formAction} onSubmit={keepValues(formAction)} className="grid gap-3 md:grid-cols-2" noValidate>
       <div className="md:col-span-2 empty:hidden"><ErrorSummary state={state} /></div>
-      <Field label="What" htmlFor="act-type" error={state.fieldErrors?.type_id}>
-        <Select id="act-type" name="type_id" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-          {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </Select>
-      </Field>
+      {/* A single kind (a note, or the only dated kind) needs no choosing. */}
+      {types.length > 1 ? (
+        <Field label="What" htmlFor="act-type" error={state.fieldErrors?.type_id}>
+          <Select id="act-type" name="type_id" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+            {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </Select>
+        </Field>
+      ) : (
+        <input type="hidden" name="type_id" value={typeId} />
+      )}
       {planned && (
         <Field label="On" htmlFor="act-when" required error={state.fieldErrors?.starts_at}>
           <DateInput key={state.values?.starts_at ?? "init"} id="act-when" name="starts_at" defaultValue={state.values?.starts_at ?? ""} clearable={false} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />

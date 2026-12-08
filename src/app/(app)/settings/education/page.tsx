@@ -27,15 +27,19 @@ export default async function EducationListsPage() {
         title="Degrees, branches & designations"
         back="/settings"
         stackBack
-        actions={<><MapCollege colleges={collegeRows} degrees={degreeChoices} offered={offered} save={mapDegreesAction} /><SaveAllButton /></>}
+        actions={<SaveAllButton />}
         crumbs={[{ label: "Settings", href: "/settings" }, { label: "Degrees, branches & designations" }]}
       />
-      <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+      {/* One column on small screens (Degree, Branch, Designation). From lg: Branch fills the right column across both rows;
+          row 2 is the flexible one, so a tall Branch only stretches the space under Designation and never pushes it down. */}
+      <div className="grid items-start gap-4 lg:grid-cols-2 lg:grid-rows-[auto_1fr]">
         <SortableListCard
           title="Degree / Course" hint="Students: e.g. BE, BCA, MCA." noun="degree" kind="degree" rows={degreeRows}
+          extra={<MapCollege colleges={collegeRows} degrees={degreeChoices} offered={offered} save={mapDegreesAction} />}
           del={deleteListItemAction.bind(null, "degree")} reorder={reorderListAction.bind(null, "degree")} deleteNote={note}
         />
         <SortableListCard
+          className="lg:col-start-2 lg:row-span-2 lg:row-start-1"
           title="Branch / Stream" hint="Students, and connections whose designation has a branch." noun="branch" kind="branch" rows={branchRows}
           del={deleteListItemAction.bind(null, "branch")} reorder={reorderListAction.bind(null, "branch")} deleteNote={note}
         />

@@ -11,7 +11,7 @@ import { formatDate, niceName } from "@/lib/utils";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
 import { Check, RotateCcw } from "lucide-react";
-import { toggleActivityAction } from "../leads/actions";
+import { toggleActivityFormAction } from "../leads/actions";
 
 export const metadata: Metadata = { title: "Activities" };
 
@@ -46,20 +46,21 @@ export default async function ActivitiesPage({ searchParams }: PageProps<"/activ
         ) : (
           <ul className="divide-y divide-border">
             {rows.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+              <li key={a.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto]">
                 <div className="min-w-0">
                   <p className={`font-semibold ${a.done ? "line-through opacity-60" : ""}`}>{a.title}</p>
                   <p className="text-xs text-muted-foreground">
                     {a.learner ? (a.leadId ? <Link href={`/leads/${a.leadId}`} className="text-brand hover:underline">{niceName(a.learner)}</Link> : niceName(a.learner)) : <Blank />}
                     {` · ${a.user ?? "N/A"}`}
                   </p>
-                  {a.comment && <p className="text-xs text-muted-foreground">{a.comment}</p>}
                 </div>
-                <div className="flex items-center gap-2">
+                {/* Notes: own column from md up (two lines, full text on hover); under the title on mobile, wrapping. */}
+                <p title={a.comment ?? undefined} className={`col-span-2 row-start-2 min-w-0 text-xs text-muted-foreground md:col-span-1 md:col-start-2 md:row-start-1 md:line-clamp-2 md:text-sm ${a.comment ? "" : "max-md:hidden"}`}>{a.comment}</p>
+                <div className="col-start-2 row-start-1 flex flex-wrap items-center justify-end gap-2 md:col-start-3">
                   {a.kind && <Badge tone="neutral">{a.kind}</Badge>}
                   <span className="text-xs tabular-nums text-muted-foreground">{formatDate(a.startsAt)}</span>
                   {canMark && a.leadId && (
-                    <form action={toggleActivityAction.bind(null, a.id, a.leadId, !a.done)}>
+                    <form action={toggleActivityFormAction.bind(null, a.id, a.leadId, !a.done)}>
                       <Button type="submit" size="sm" variant={a.done ? "ghost" : "secondary"} title={a.done ? "Move it back to open" : undefined}>
                         {a.done ? <><RotateCcw size={14} aria-hidden /> Reopen</> : <><Check size={14} aria-hidden /> Mark done</>}
                       </Button>

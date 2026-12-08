@@ -49,7 +49,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     { key: "q", label: "Search", value: filters.q },
     { key: "college", label: "College", value: options.colleges.find((c) => c.id === filters.collegeId)?.name },
     { key: "year", label: "Year", value: filters.year ? yearLabel(filters.year) : undefined },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.owners.find((u) => u.id === filters.ownerId)?.name },
     { key: "stage", label: "Lead status", value: seeLeads ? options.stages.find((x) => x.id === filters.stageId)?.name : undefined },
     { key: "status", label: "Enrolment", value: !seeLeads ? undefined : filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
     { key: "degree", label: "Degree", value: filters.degree },
@@ -62,7 +62,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     kind: r.kind, owner_id: r.ownerId ? String(r.ownerId) : "", college_id: r.collegeId ? String(r.collegeId) : "", year: r.year ? String(r.year) : "", city: r.city ?? "",
   }]));
   const bulkFields: BulkField[] = [
-    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.counsellors.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
+    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.owners.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
     // Only students have a college (working professionals have a company), so it is off when any ticked learner is a professional.
     { name: "college_id", label: "School / College", kind: "select", noneLabel: "None", options: options.colleges.map((c) => ({ value: String(c.id), label: c.name })),
       onlyWhen: { field: "kind", equals: "student", reason: "Some ticked learners are working professionals, who have a company instead of a college." } },
@@ -146,7 +146,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">All counsellors</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}

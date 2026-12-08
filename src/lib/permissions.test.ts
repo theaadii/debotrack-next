@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { hasPermission, rankProblem, SUPER_LEVEL, type AccessInfo } from "./permissions";
+import { canBeCounsellor, hasPermission, rankProblem, SUPER_LEVEL, type AccessInfo } from "./permissions";
 
 describe("permissions", () => {
+  it("only levels 2 and 3 can be a counsellor", () => {
+    expect([1, 2, 3, 4, 99].map(canBeCounsellor)).toEqual([false, true, true, false, false]);
+  });
+
   const superAdmin: AccessInfo = { permissionType: "all", permissions: [], level: SUPER_LEVEL };
   const admin: AccessInfo = { permissionType: "all", permissions: [], level: 2 };
   const custom: AccessInfo = { permissionType: "custom", permissions: ["leads.view", "settings.roles", "settings.users"], level: 3 };

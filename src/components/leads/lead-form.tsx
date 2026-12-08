@@ -13,6 +13,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { computeFinalFee, courseFeeFor } from "@/lib/fees";
 import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
+import { canPick } from "@/lib/owner";
 import { formatMoney, isReferral } from "@/lib/utils";
 import { CONTACT_HINT } from "@/components/learners/learner-fields";
 import type { Options } from "@/server/options";
@@ -40,6 +41,7 @@ function LeadFormBody({
   canPickOwner,
   meId,
   currentOwner,
+  ownerBarred,
   submitLabel,
   cancelHref,
   linkedLearner,
@@ -54,6 +56,8 @@ function LeadFormBody({
   meId: number;
   /** The saved owner: kept as a choice even when they are no longer active, so saving never reassigns silently. */
   currentOwner?: { id: number; name: string } | null;
+  /** The saved owner is not an Administrator or Counsellor (Super Admin or custom role): someone else must be chosen. */
+  ownerBarred?: boolean;
   submitLabel: string;
   cancelHref: string;
   linkedLearner?: boolean;
@@ -68,6 +72,7 @@ function LeadFormBody({
   const dirty = useFormBehaviour(ref, state, pending);
   const v = (k: keyof LeadFormValues) => state.values?.[k] ?? initial[k] ?? "";
   const err = (k: string) => state.fieldErrors?.[k];
+  const meOk = canPick(options.counsellors, meId);
 
   const [programId, setProgramId] = useState(v("program_id"));
   const [batchId, setBatchId] = useState(v("batch_id"));
@@ -150,10 +155,10 @@ function LeadFormBody({
             </Field>
           )}
           {canPickOwner && (
-            <Field label="Counsellor" htmlFor="owner_id">
-              <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id") || (editing ? "" : String(meId))}>
-                {/* Editing a lead nobody looks after keeps it that way unless someone is chosen. */}
-                {editing && !initial.owner_id && <option value="">Unassigned</option>}
+            <Field label="Counsellor" htmlFor="owner_id" error={err("owner_id")}>
+              <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id") || (!editing && meOk ? String(meId) : "")}>
+                {/* Editing a lead nobody looks after keeps it that way unless someone is chosen; the Super Admin can't be a counsellor, so a new lead of theirs starts unassigned. */}
+                {ownerBarred ? <option value="">Choose counsellor</option> : (editing ? !initial.owner_id : !meOk) && <option value="">Unassigned</option>}
                 {currentOwner && !options.counsellors.some((u) => u.id === currentOwner.id) && <option value={currentOwner.id}>{currentOwner.name} (disabled)</option>}
                 {options.counsellors.map((u) => (
                   <option key={u.id} value={u.id}>{u.name}</option>

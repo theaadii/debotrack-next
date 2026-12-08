@@ -11,6 +11,7 @@ import { useFormAction } from "@/lib/form-action";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
 import { STUDY_YEARS } from "@/lib/year";
+import { canPick } from "@/lib/owner";
 import { yearLabel } from "@/lib/utils";
 
 type Opt = { id: number; name: string };
@@ -91,11 +92,14 @@ function Failures({ failed }: { failed: { row: number; reason: string }[] }) {
 
 /** Every counsellor by name (you are preselected), or share the rows between counsellors. */
 function AssignSelect({ counsellors, meId }: { counsellors: Opt[]; meId?: number }) {
+  // Only Administrators and Counsellors are listed: anyone else importing leaves rows unassigned unless they pick someone.
+  const meOk = canPick(counsellors, meId);
   return (
-    <Select id="assign" name="assign" defaultValue={meId ? String(meId) : undefined}>
+    <Select id="assign" name="assign" defaultValue={meOk ? String(meId) : "me"}>
+      {!meOk && <option value="me">Leave unassigned</option>}
       {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       <option value="round_robin">Share equally between counsellors</option>
-      <option value="round_robin_all">Share equally among everyone (not the Super Admin)</option>
+      <option value="round_robin_all">Share equally among all administrators and counsellors</option>
     </Select>
   );
 }

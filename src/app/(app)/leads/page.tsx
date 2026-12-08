@@ -6,7 +6,7 @@ import { Columns3, List } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { leadFiltersFrom, listLeads, nextFollowUps, recentCsvBatches } from "@/server/leads";
-import { FollowUpCell } from "@/components/leads/follow-up-cell";
+import { FollowUpCell, FollowUpHost } from "@/components/leads/follow-up-cell";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
@@ -58,7 +58,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     { key: "q", label: "Search", value: filters.q },
     { key: "stage", label: "Status", value: options.stages.find((x) => x.id === filters.stageId)?.name },
     { key: "source", label: "Source", value: options.sources.find((x) => x.id === filters.sourceId)?.name },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.owners.find((u) => u.id === filters.ownerId)?.name },
     { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
     { key: "degree", label: "Degree", value: filters.degree },
@@ -76,7 +76,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   }]));
   const bulkFields: BulkField[] = [
     { name: "stage_id", label: "Status", kind: "select", options: stages.map((x) => ({ value: String(x.id), label: x.name })) },
-    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.counsellors.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
+    ...(allScope ? [{ name: "owner_id", label: "Counsellor", kind: "select" as const, noneLabel: "Unassigned", options: options.owners.map((u) => ({ value: String(u.id), label: u.name })) }] : []),
     // Referral needs each lead's referrer, so it is set one lead at a time.
     { name: "source_id", label: "Lead source", kind: "select", noneLabel: "None", options: options.sources.filter((x) => !isReferral(x.name)).map((x) => ({ value: String(x.id), label: x.name })) },
     { name: "batch_id", label: "Program · Batch (sets the course fee)", kind: "select", options: options.programs.flatMap((pr) => pr.batches.map((b) => ({ value: String(b.id), label: `${pr.name} · ${b.name}` }))) },
@@ -173,7 +173,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">All counsellors</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}
@@ -237,6 +237,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </div>
           </>
         ) : (
+          <FollowUpHost types={options.activityTypes}>
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
@@ -282,6 +283,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             </Table>
             <Pagination page={page} pageSize={pageSize} total={total} hrefFor={(p) => withParams({ page: String(p) })} />
           </div>
+          </FollowUpHost>
         )}
       </Card>
     </SelectionProvider>

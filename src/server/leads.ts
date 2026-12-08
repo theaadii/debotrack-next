@@ -170,19 +170,22 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
  * One query for the whole page. `when` is decided by the database in IST, so no clock is read while rendering.
  */
 export async function nextFollowUps(leadIds: number[]) {
-  const out = new Map<number, { startsAt: Date; when: "overdue" | "today" | "upcoming" }>();
+  const out = new Map<number, { id: number; title: string; comment: string | null; startsAt: Date; when: "overdue" | "today" | "upcoming" }>();
   if (leadIds.length === 0) return out;
   const day = istDay(activities.startsAt);
   const rows = await db
     .selectDistinctOn([activities.leadId], {
       leadId: activities.leadId,
+      id: activities.id,
+      title: activities.title,
+      comment: activities.comment,
       startsAt: activities.startsAt,
       when: sql<"overdue" | "today" | "upcoming">`case when ${day} < ${istToday} then 'overdue' when ${day} = ${istToday} then 'today' else 'upcoming' end`,
     })
     .from(activities)
     .where(and(inArray(activities.leadId, leadIds), eq(activities.type, "user"), eq(activities.done, false), isNotNull(activities.startsAt)))
-    .orderBy(activities.leadId, asc(activities.startsAt));
-  for (const r of rows) if (r.leadId && r.startsAt) out.set(r.leadId, { startsAt: r.startsAt, when: r.when });
+    .orderBy(activities.leadId, asc(activities.startsAt), asc(activities.id));
+  for (const r of rows) if (r.leadId && r.startsAt) out.set(r.leadId, { id: r.id, title: r.title, comment: r.comment, startsAt: r.startsAt, when: r.when });
   return out;
 }
 
@@ -215,12 +218,16 @@ export async function getLead(session: Session, id: number, q: DbOrTx = db) {
   return row ?? null;
 }
 
+/** Every entry of a lead's log, newest first. `when` (IST, decided by the database) is set for dated entries; `hasDate` is the kind's setting (false = a note). */
 export async function getLeadActivities(leadId: number) {
+  const day = istDay(activities.startsAt);
   return db
     .select({
       id: activities.id,
       type: activities.type,
       kind: activityTypes.name,
+      hasDate: activityTypes.hasDate,
+      when: sql<"overdue" | "today" | "upcoming" | null>`case when ${activities.startsAt} is null then null when ${day} < ${istToday} then 'overdue' when ${day} = ${istToday} then 'today' else 'upcoming' end`,
       title: activities.title,
       comment: activities.comment,
       startsAt: activities.startsAt,

@@ -1,5 +1,5 @@
 import "server-only";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { DbOrTx, Tx } from "@/db";
 import { db } from "@/db";
 import { activities, leads, learners, pipelineStages, users } from "@/db/schema";
@@ -38,9 +38,55 @@ async function userName(q: DbOrTx, id: number | null) {
   return u?.name ?? "Unassigned";
 }
 
+/** Names for these counsellor ids in one query, so a loop over many leads doesn't look each one up (see `changeLead`'s `names`). */
+export async function ownerNames(q: DbOrTx, ids: (number | null)[]): Promise<Map<number | null, string>> {
+  const real = [...new Set(ids.filter((i): i is number => i !== null))];
+  const rows = real.length ? await q.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, real)) : [];
+  return new Map<number | null, string>([[null, "Unassigned"], ...rows.map((r) => [r.id, r.name] as [number, string])]);
+}
+
+/**
+ * LOCK ORDER, everywhere: learners first (ascending id), then leads (ascending id). Anything that writes a lead and its
+ * learner (lead edit, bulk edits, learner edit, import) calls this at the start of its transaction, so two of them can
+ * never each hold what the other waits for. Never lock a lead and then reach for a learner.
+ */
+export async function lockLearnersThenLeads(tx: Tx, learnerIds: number[], leadIds: number[] = []) {
+  const sorted = (ids: number[]) => [...new Set(ids)].sort((a, b) => a - b);
+  const l = sorted(learnerIds), d = sorted(leadIds);
+  if (l.length) await tx.select({ id: learners.id }).from(learners).where(inArray(learners.id, l)).orderBy(learners.id).for("update");
+  if (d.length) await tx.select({ id: leads.id }).from(leads).where(inArray(leads.id, d)).orderBy(leads.id).for("update");
+}
+
+/**
+ * The Leads and Learners lists must show the same counsellor, so a lead's counsellor is copied onto its learner
+ * (the last write wins). The caller has already locked the learner (`lockLearnersThenLeads`).
+ */
+async function learnerFollows(tx: Tx, learnerId: number, ownerId: number | null) {
+  await tx.update(learners).set({ ownerId, updatedAt: new Date() }).where(and(eq(learners.id, learnerId), sql`${learners.ownerId} is distinct from ${ownerId}::int`));
+}
+
+/**
+ * A learner's counsellor changed on the Learners side: their leads that were with the old counsellor go to the new one
+ * (with the usual "Counsellor changed" entry). Leads with anyone else stay where they are. The caller has locked the learner.
+ */
+export async function moveLeadsWithLearner(tx: Tx, learnerId: number, from: number | null, to: number | null, actorId: number) {
+  if (from === to) return;
+  const rows = await tx
+    .select({ id: leads.id, stageId: leads.stageId, ownerId: leads.ownerId, courseFee: leads.courseFee, finalFee: leads.finalFee })
+    .from(leads)
+    .where(and(eq(leads.learnerId, learnerId), sql`${leads.ownerId} is not distinct from ${from}::int`))
+    .orderBy(leads.id)
+    .for("update");
+  const names = await ownerNames(tx, [from, to]);
+  for (const r of rows) await changeLead(tx, r, { set: { ownerId: to }, actorId, names });
+}
+
 /** Adds a lead and its first history entries; returns its id. */
 export async function insertLead(tx: Tx, values: NewLead, by: { actorId: number; title: "Lead created" | "Lead imported" }): Promise<number> {
+  await lockLearnersThenLeads(tx, [values.learnerId]); // before the insert, which would otherwise take a weaker lock on the learner first
   const [row] = await tx.insert(leads).values(values).returning({ id: leads.id });
+  // A new lead with nobody picked must not wipe the learner's counsellor; a chosen one always becomes theirs.
+  if (values.ownerId != null) await learnerFollows(tx, values.learnerId, values.ownerId);
   await logSystemActivity(row!.id, by.actorId, by.title, undefined, tx);
   await logSystemActivity(row!.id, by.actorId, "Counsellor assigned", await userName(tx, values.ownerId ?? null), tx);
   return row!.id;
@@ -56,7 +102,7 @@ export type LeadBefore = { id: number; stageId: number; ownerId: number | null; 
 export async function changeLead(
   tx: Tx,
   before: LeadBefore,
-  change: { set?: Partial<NewLead>; moveTo?: StageRow | null; reason?: string | null; actorId: number; note?: string },
+  change: { set?: Partial<NewLead>; moveTo?: StageRow | null; reason?: string | null; actorId: number; note?: string; names?: Map<number | null, string> },
 ): Promise<boolean> {
   const moved = change.moveTo && change.moveTo.id !== before.stageId ? change.moveTo : null;
   const set: Partial<NewLead> = { ...change.set, ...(moved ? stageChange(moved, change.reason ?? null) : {}) };
@@ -75,17 +121,9 @@ export async function changeLead(
   const now = fee(set.finalFee === undefined ? before.finalFee : set.finalFee, set.courseFee === undefined ? before.courseFee : set.courseFee);
   if (was !== now) await log("Fee changed", `Final fee ${was} → ${now}`);
   if (set.ownerId !== undefined && set.ownerId !== before.ownerId) {
-    await log("Counsellor changed", `${await userName(tx, before.ownerId)} → ${await userName(tx, set.ownerId)}`);
-    // The Learners list and profile show the learner's own counsellor, so it follows the lead's: only when it is the
-    // one this lead just left and none of the learner's other leads is still with them. Otherwise it was set apart.
-    const from = sql`${before.ownerId}::int`;
-    // Lock the learner first: two leads of one learner moving at once would each see the other still in place (READ COMMITTED).
-    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, learnerId)).for("update");
-    await tx
-      .update(learners)
-      .set({ ownerId: set.ownerId, updatedAt: new Date() })
-      .where(sql`${learners.id} = ${learnerId} and ${learners.ownerId} is not distinct from ${from}
-        and not exists (select 1 from ${leads} where ${leads.learnerId} = ${learnerId} and ${leads.ownerId} is not distinct from ${from})`);
+    const name = async (id: number | null) => change.names?.get(id) ?? userName(tx, id);
+    await log("Counsellor changed", `${await name(before.ownerId)} → ${await name(set.ownerId)}`);
+    await learnerFollows(tx, learnerId, set.ownerId);
   }
   return true;
 }

@@ -29,6 +29,8 @@ export function SortableListCard({
   reorder,
   deleteNote,
   flag,
+  extra,
+  className,
 }: {
   title: string;
   hint: string;
@@ -39,6 +41,9 @@ export function SortableListCard({
   reorder: (ids: number[]) => Promise<{ ok: boolean; error?: string }>;
   deleteNote: string;
   flag?: { label: string; hint: string };
+  /** Shown beside the hint inside the open card (e.g. the degree "Map" button). */
+  extra?: React.ReactNode;
+  className?: string;
 }) {
   const { drafts, errors, edit, drop: dropDraft, submit } = useDrafts();
   const [open, setOpen] = useState(false);
@@ -97,7 +102,7 @@ export function SortableListCard({
 
   return (
     <FreshOnVisit>
-    <Card>
+    <Card className={className}>
       <button
         type="button"
         aria-expanded={open}
@@ -114,7 +119,10 @@ export function SortableListCard({
           but out of the tab order and the screen reader's view. */}
       <div id={bodyId} inert={!open} className={cn("grid transition-[grid-template-rows] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none", open ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
       <div className="-mx-1 min-h-0 overflow-hidden px-1">
-      <p className="mb-3 mt-2 text-xs text-muted-foreground">{hint} Drag ⋮⋮ to change the order everyone sees.</p>
+      <div className="mb-3 mt-2 flex items-start justify-between gap-3">
+        <p className="min-w-0 text-xs text-muted-foreground">{hint} Drag ⋮⋮ to change the order everyone sees.</p>
+        {extra}
+      </div>
       <ul
         className="thin-scroll max-h-[28rem] space-y-1.5 overflow-y-auto py-1 pr-1"
         onDragOver={(e) => {

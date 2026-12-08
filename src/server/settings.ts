@@ -11,7 +11,8 @@ export function listUsers() {
     .select({ id: users.id, name: users.name, email: users.email, active: users.active, lastLoginAt: users.lastLoginAt, role: roles.name, roleLevel: roles.level })
     .from(users)
     .innerJoin(roles, eq(roles.id, users.roleId))
-    .orderBy(asc(users.name));
+    // Role first (rank, then role name), then name case-insensitively, then id so ties never reorder.
+    .orderBy(asc(roles.level), asc(roles.name), asc(sql`lower(${users.name})`), asc(users.id));
 }
 
 export async function getUser(id: number) {

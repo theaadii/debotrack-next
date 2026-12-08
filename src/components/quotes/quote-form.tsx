@@ -12,6 +12,7 @@ import { LearnerPicker, type PickedLearner } from "@/components/quotes/learner-p
 import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
 import { calcLine, calcQuote, quoteItem, type DiscountKind, type QuoteItemValues } from "@/lib/quote-calc";
+import { canPick } from "@/lib/owner";
 import { formatMoney, istDate } from "@/lib/utils";
 import type { Options } from "@/server/options";
 import { DateInput } from "@/components/ui/date-input";
@@ -62,6 +63,8 @@ function QuoteFormBody({
   cancelHref,
   defaultValidDays,
   currentOwner,
+  ownerBarred,
+  meId,
   version,
 }: {
   action: (state: FormState, form: FormData) => Promise<FormState>;
@@ -74,6 +77,10 @@ function QuoteFormBody({
   defaultValidDays?: number;
   /** Editing: the saved owner (null = nobody), kept as a choice even when they are no longer active. Absent on a new quote. */
   currentOwner?: { id: number; name: string } | null;
+  /** The saved owner is not an Administrator or Counsellor (Super Admin or custom role): someone else must be chosen. */
+  ownerBarred?: boolean;
+  /** The signed-in person (new quote): "Me" only when they can be a counsellor. */
+  meId?: number;
   /** Editing: the fingerprint of the saved values (server/version.ts). */
   version?: string;
 }) {
@@ -156,10 +163,10 @@ function QuoteFormBody({
                 <DateInput key={echoKey(state, "expired_at")} id="expired_at" name="expired_at" defaultValue={v("expired_at") || (!state.values && defaultValidDays ? istDate(defaultValidDays) : "")} aria-invalid={err("expired_at") ? true : undefined} />
               </Field>
               {canPickOwner && (
-                <Field label="Counsellor" htmlFor="owner_id">
+                <Field label="Counsellor" htmlFor="owner_id" error={err("owner_id")}>
                   <Select key={echoKey(state, "owner_id")} id="owner_id" name="owner_id" defaultValue={v("owner_id")}>
-                    {currentOwner === undefined && <option value="">Me</option>}
-                    {currentOwner === null && <option value="">Unassigned</option>}
+                    {/* The Super Admin can't be a counsellor: a quote still with them needs someone else chosen; a new one of theirs starts unassigned. */}
+                    {ownerBarred ? <option value="">Choose counsellor</option> : currentOwner === undefined ? <option value="">{meId === undefined || canPick(options.counsellors, meId) ? "Me" : "Unassigned"}</option> : currentOwner === null && <option value="">Unassigned</option>}
                     {currentOwner && !options.counsellors.some((u) => u.id === currentOwner.id) && <option value={currentOwner.id}>{currentOwner.name} (disabled)</option>}
                     {options.counsellors.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Info, Mail, MapPin, GraduationCap, Phone, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { niceName } from "@/lib/utils";
 
@@ -33,22 +33,26 @@ export type QuickLookData = {
  */
 export function QuickLook({ data, children }: { data: QuickLookData; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const root = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Positions the card from its measured size (not a guessed height): below the trigger when it fits, else above, else clamped
+  // inside the viewport with the card scrolling internally. Always fully on screen, so the buttons never need a page scroll.
+  function reposition() {
+    const a = root.current, c = card.current;
+    if (!a || !c) return;
+    const r = a.getBoundingClientRect(), m = 8, vw = window.innerWidth, vh = window.innerHeight;
+    c.style.maxHeight = `${vh - 2 * m}px`;
+    const h = c.offsetHeight, w = c.offsetWidth;
+    const below = vh - r.bottom - 2 * m, above = r.top - 2 * m;
+    const top = h <= below ? r.bottom + m : h <= above ? r.top - m - h : Math.min(Math.max(r.bottom + m, m), vh - m - h);
+    c.style.top = `${Math.max(m, top)}px`;
+    c.style.left = `${Math.max(m, Math.min(r.left, vw - w - m))}px`;
+  }
+
   function show() {
     clearTimeout(timer.current);
-    const el = root.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      const w = Math.min(336, window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-      const below = r.bottom + 8;
-      const top = below + 260 > window.innerHeight ? Math.max(8, r.top - 268) : below;
-      setPos({ top, left });
-    }
     setOpen(true);
   }
   const hide = (delay = 150) => {
@@ -64,6 +68,13 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
     },
     [],
   );
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    reposition();
+    window.addEventListener("resize", reposition);
+    return () => window.removeEventListener("resize", reposition);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,10 +111,10 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
           ref={card}
           role="dialog"
           aria-label={`${data.name}, quick look`}
-          style={{ top: pos.top, left: pos.left, width: "min(21rem, calc(100vw - 1rem))" }}
+          style={{ width: "min(21rem, calc(100vw - 1rem))" }}
           onMouseEnter={() => clearTimeout(timer.current)}
           onMouseLeave={() => hide()}
-          className="fixed z-[100] rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-xl [animation:login-fade_0.15s_ease-out_both]"
+          className="fixed top-0 left-0 z-[100] overflow-y-auto rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-xl [animation:login-fade_0.15s_ease-out_both]"
         >
           <div className="min-w-0">
             <p className="truncate font-bold">{niceName(data.name)}</p>

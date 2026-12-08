@@ -1,6 +1,7 @@
 import { MatchHint } from "@/components/learners/match-hint";
 import { AreaField, FormGrid, SelectField, TextField } from "@/components/forms";
 import { KindPlace, type KindPlaceValues } from "@/components/learners/kind-place";
+import { canPick } from "@/lib/owner";
 
 export type LearnerDefaults = KindPlaceValues & Partial<{ name: string; phone: string; email: string; city: string; owner_id: string }>;
 
@@ -16,6 +17,7 @@ export function LearnerFields({
   counsellors,
   meId,
   currentOwner,
+  ownerBarred,
   editingId,
 }: {
   d?: LearnerDefaults;
@@ -27,8 +29,12 @@ export function LearnerFields({
   meId?: number;
   /** The saved owner, kept as a choice even when no longer active. */
   currentOwner?: { id: number; name: string } | null;
+  /** The saved owner is not an Administrator or Counsellor (Super Admin or custom role): someone else must be chosen. */
+  ownerBarred?: boolean;
   editingId?: number;
 }) {
+  // A new learner goes to the person adding them, unless that is the Super Admin (not in the list): then unassigned.
+  const meOk = canPick(counsellors, meId);
   return (
     <FormGrid>
       <TextField name="name" label="Name" required defaultValue={d.name} className="md:col-span-2" />
@@ -38,7 +44,7 @@ export function LearnerFields({
       <KindPlace d={d} colleges={colleges} degrees={degrees} branches={branches} />
       <TextField name="city" label="City" defaultValue={d.city} />
       {counsellors && (
-        <SelectField name="owner_id" label="Counsellor" defaultValue={d.owner_id || (editingId ? "" : meId)} emptyLabel={editingId ? "Unassigned" : null} options={[
+        <SelectField name="owner_id" label="Counsellor" defaultValue={d.owner_id || (!editingId && meOk ? meId : "")} emptyLabel={ownerBarred ? "Choose counsellor" : editingId || !meOk ? "Unassigned" : null} options={[
             ...counsellors.map((u) => ({ value: u.id, label: u.name })),
             ...(currentOwner && !counsellors.some((u) => u.id === currentOwner.id) ? [{ value: currentOwner.id, label: `${currentOwner.name} (disabled)` }] : []),
           ]} />

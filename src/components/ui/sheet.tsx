@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const CloseCtx = createContext<(() => void) | null>(null);
+export const CloseCtx = createContext<(() => void) | null>(null);
 /** Inside a Sheet: closes it (null elsewhere, e.g. on a full page). */
 export const useCloseSheet = () => useContext(CloseCtx);
 
@@ -20,6 +20,8 @@ export function Sheet({
   labelText,
   title,
   variant = "secondary",
+  size,
+  triggerClassName,
   position = "bottom",
   openParam,
   initialOpen = false,
@@ -30,7 +32,10 @@ export function Sheet({
   /** Accessible name for the button when `label` is only an icon or a short word that needs context. */
   labelText?: string;
   title: string;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "ghost";
+  /** Size and extra classes of the opening button (defaults to a normal button). */
+  size?: "sm" | "md";
+  triggerClassName?: string;
   position?: "bottom" | "center";
   openParam?: string;
   initialOpen?: boolean;
@@ -65,7 +70,7 @@ export function Sheet({
 
   return (
     <>
-      <Button type="button" variant={variant} aria-label={labelText} onClick={() => dialog.current?.showModal()}>{label}</Button>
+      <Button type="button" variant={variant} size={size} className={triggerClassName} aria-label={labelText} onClick={() => dialog.current?.showModal()}>{label}</Button>
       <dialog
         ref={dialog}
         onClose={onClose}

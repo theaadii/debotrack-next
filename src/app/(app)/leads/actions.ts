@@ -12,8 +12,8 @@ import { addedContacts, keysFor, splitList } from "@/lib/phone";
 import { isReferral, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { askAboutMatch, fillBlankDetails, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
-import { changeLead, insertLead, leadTitle, logSystemActivity, money } from "@/server/lead-service";
+import { askAboutMatch, defaultOwner, fillBlankDetails, insertLearner, OWNER_PROBLEM, ownerAllowed, readPlace } from "@/server/learner-service";
+import { changeLead, insertLead, leadTitle, lockLearnersThenLeads, logSystemActivity, money, ownerNames } from "@/server/lead-service";
 import { getLead } from "@/server/leads";
 import { isStale, STALE } from "@/server/version";
 import { learnerScope, leadScope } from "@/server/scope";
@@ -111,9 +111,9 @@ export async function createLeadAction(_prev: FormState, form: FormData): Promis
   const enquiry = await readEnquiry(form, errors);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  // Counsellors with "own" scope always own what they create; others may assign it.
-  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
-  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  // Counsellors with "own" scope always own what they create; others may assign it. Nobody picked: the creator, but never someone who can't be a counsellor (then unassigned).
+  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? defaultOwner(session)) : defaultOwner(session);
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const [firstStage] = await db.select({ id: pipelineStages.id }).from(pipelineStages).where(eq(pipelineStages.kind, "open")).orderBy(asc(pipelineStages.sortOrder)).limit(1);
   if (!firstStage) return { error: "No pipeline stage is set up yet. Ask an administrator.", values: echo(form) };
@@ -174,8 +174,9 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   const enquiry = await readEnquiry(form, errors, current);
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
+  // Blank keeps the saved counsellor, which is refused when that person can't be a counsellor (level 1 or 4+): someone else must be chosen.
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
-  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   // A newly typed phone / email that another learner has: this lead may really be theirs, or the number is just shared.
   const added = addedContacts(learner.phones, learner.emails, current);
@@ -189,9 +190,8 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   const learnerId = match?.mergeInto ?? current.learnerId;
 
   const refused = await db.transaction(async (tx) => {
-    // Hold both rows, then compare with what the form started from.
-    await tx.select({ id: leads.id }).from(leads).where(eq(leads.id, id)).for("update");
-    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, current.learnerId)).for("update");
+    // Hold the learner(s) first (this one and the one it may move to), then the lead, then compare with what the form started from.
+    await lockLearnersThenLeads(tx, [current.learnerId, learnerId], [id]);
     const saved = await getLead(session, id, tx);
     if (!saved) return "This lead no longer exists.";
     if (isStale(form, "lead", saved)) return STALE;
@@ -225,6 +225,7 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
   revalidatePath(`/leads/${id}`);
   revalidatePath("/learners");
   revalidatePath(`/learners/${learnerId}`);
+  if (learnerId !== current.learnerId) revalidatePath(`/learners/${current.learnerId}`); // moved away from them
   revalidatePath("/dashboard");
   redirect(`/leads/${id}?saved=updated`);
 }
@@ -287,21 +288,29 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
     title, comment, startsAt: kind.hasDate ? startsAt : null, endsAt: null, done: !kind.hasDate,
   });
   await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, leadId));
+  revalidatePath("/leads"); // the list's Follow up column
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/dashboard");
   return {};
 }
 
-export async function toggleActivityAction(activityId: number, leadId: number, done: boolean) {
+export async function toggleActivityAction(activityId: number, leadId: number, done: boolean): Promise<{ ok: boolean; error?: string }> {
   const session = await requireSession();
-  if (!session.can("activities.manage")) return;
-  if (!(await getLead(session, leadId))) return;
+  if (!session.can("activities.manage")) return { ok: false, error: "You don't have permission to update activities." };
+  if (!(await getLead(session, leadId))) return { ok: false, error: "This lead no longer exists." };
   const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
-  if (!a || a.type === "system" || !a.startsAt) return;
+  if (!a || a.type === "system" || !a.startsAt) return { ok: false, error: "This follow-up can't be changed." };
   await db.update(activities).set({ done: done === true }).where(eq(activities.id, activityId));
+  revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/activities");
   revalidatePath("/dashboard");
+  return { ok: true };
+}
+
+/** For a plain `<form action>` (which can't use the result): a refusal changes nothing, and the button is only shown to people who may. */
+export async function toggleActivityFormAction(activityId: number, leadId: number, done: boolean): Promise<void> {
+  await toggleActivityAction(activityId, leadId, done);
 }
 
 // ---------------------------------------------------------------- bulk (select mode on the Leads list)
@@ -333,7 +342,7 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (stageId && !stage) return { ok: false, error: "That status no longer exists." };
   if (stage?.kind === "lost" && !reason) return { ok: false, error: `Give a reason for “${stage.name}”.` };
   if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign leads." };
-  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: "That counsellor isn't active." };
+  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: OWNER_PROBLEM };
   const [source] = sourceId ? await db.select({ name: leadSources.name }).from(leadSources).where(eq(leadSources.id, sourceId)).limit(1) : [];
   if (sourceId && !source) return { ok: false, error: "That source no longer exists." };
   if (isReferral(source?.name)) return { ok: false, error: "Referral needs the referrer's name on each lead. Set it one lead at a time." };
@@ -343,7 +352,7 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
   if (batchId && !batch) return { ok: false, error: "That batch no longer exists." };
 
   const rows = await db
-    .select({ id: leads.id, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, sourceId: leads.sourceId, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee, batchId: leads.batchId })
+    .select({ id: leads.id, learnerId: leads.learnerId, learner: learners.name, ownerId: leads.ownerId, stageId: leads.stageId, sourceId: leads.sourceId, discountType: leads.discountType, discountValue: leads.discountValue, finalFee: leads.finalFee, courseFee: leads.courseFee, batchId: leads.batchId })
     .from(leads)
     .innerJoin(learners, eq(learners.id, leads.learnerId))
     .where(and(inArray(leads.id, ids), leadScope(session)));
@@ -359,13 +368,16 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
 
   let changed = 0;
   await db.transaction(async (tx) => {
+    // Learners first, then the leads (see lockLearnersThenLeads), before anything is written.
+    await lockLearnersThenLeads(tx, rows.map((r) => r.learnerId), rows.map((r) => r.id));
+    const names = await ownerNames(tx, [ownerId ?? null, ...rows.map((r) => r.ownerId)]);
     for (const r of rows) {
       const set: Partial<typeof leads.$inferInsert> = {};
       if (ownerId !== undefined) set.ownerId = ownerId;
       if (sourceId !== undefined && sourceId !== r.sourceId) Object.assign(set, { sourceId, referredBy: null });
       if (batch && r.batchId !== batch.id) Object.assign(set, { programId: batch.programId, batchId: batch.id, title: `${batch.program} · ${batch.name}` });
       if (repriced(r)) Object.assign(set, { courseFee: money(fee), finalFee: money(computeFinalFee(fee, r.discountType, r.discountValue === null ? null : Number(r.discountValue))) });
-      if (await changeLead(tx, r, { set, moveTo: stage, reason: reason || null, actorId: session.user.id, note: " (bulk edit)" })) changed++;
+      if (await changeLead(tx, r, { set, moveTo: stage, reason: reason || null, actorId: session.user.id, note: " (bulk edit)", names })) changed++;
     }
   });
   revalidatePath("/leads");

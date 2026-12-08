@@ -1,7 +1,9 @@
 import "server-only";
 import { and, asc, eq, inArray, ne, sql, type SQL } from "drizzle-orm";
 import { db, type DbOrTx } from "@/db";
-import { branches, colleges, degrees, leads, learners, users } from "@/db/schema";
+import { branches, colleges, degrees, leads, learners, roles, users } from "@/db/schema";
+import type { Session } from "@/lib/auth";
+import { canBeCounsellor } from "@/lib/permissions";
 import { emailKey, keysFor, phoneKey } from "@/lib/phone";
 import { echo, type FormState } from "@/lib/form-state";
 import { EXPERIENCE_RANGES, optional, optionalInt, parseId, str, tidy } from "@/lib/utils";
@@ -38,10 +40,34 @@ export async function educationLists() {
   return { degrees: d.map((x) => x.name), branches: b.map((x) => x.name) };
 }
 
-/** The owner a form may set: unchanged, or an active user. Anything else (a stale or crafted id) is refused. */
+export const OWNER_PROBLEM = "Choose an active Administrator or Counsellor.";
+
+/**
+ * The counsellor a lead or learner may be given: unassigned, or an active Administrator or Counsellor (level 2 or 3).
+ * `current` (the saved one) may stay when its sign-in has since been turned off, never when their role isn't level 2 or 3.
+ */
 export async function ownerAllowed(id: number | null, current?: number | null): Promise<boolean> {
-  if (id === null || id === current) return true;
-  return !!(await db.select({ id: users.id }).from(users).where(and(eq(users.id, id), eq(users.active, true))).limit(1))[0];
+  if (id === null) return true;
+  const [u] = await db.select({ active: users.active, level: roles.level }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1);
+  return !!u && canBeCounsellor(u.level) && (u.active || id === current);
+}
+
+/** Who a new lead or learner goes to when nobody is picked: the person adding it, unless they can't be a counsellor (then nobody). */
+export const defaultOwner = (s: Session) => (canBeCounsellor(s.user.level) ? s.user.id : null);
+
+/**
+ * What an edit form needs about the saved counsellor: kept as a choice even when their sign-in is off, but when their role
+ * isn't Administrator or Counsellor (active or not) it is barred and someone else must be chosen.
+ */
+export async function savedOwner(id: number | null, name: string | null) {
+  const [u] = id === null ? [] : await db.select({ level: roles.level }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1);
+  const ownerBarred = !!u && !canBeCounsellor(u.level);
+  return {
+    ownerBarred,
+    /** For the form's counsellor field. */
+    ownerValue: id !== null && !ownerBarred ? String(id) : "",
+    currentOwner: id !== null && !ownerBarred ? { id, name: name ?? "Former user" } : null,
+  };
 }
 
 /**

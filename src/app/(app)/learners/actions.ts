@@ -13,8 +13,9 @@ import { collegeErrors, learnerErrors } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
 import { handEditedYear } from "@/lib/year-rollover";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
-import { askAboutMatch, fillBlankDetails, findCollegeByName, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
+import { askAboutMatch, defaultOwner, fillBlankDetails, findCollegeByName, insertLearner, OWNER_PROBLEM, ownerAllowed, readPlace } from "@/server/learner-service";
 import { learnerScope, ownedLearnerScope } from "@/server/scope";
+import { lockLearnersThenLeads, moveLeadsWithLearner } from "@/server/lead-service";
 import { setCollegeDegrees } from "@/server/colleges";
 import { getLearner } from "@/server/learners";
 import { isStale, STALE } from "@/server/version";
@@ -37,8 +38,8 @@ export async function createLearnerAction(_prev: FormState, form: FormData): Pro
   const place = await readPlace(form, fieldErrors);
   if (Object.keys(fieldErrors).length) return { fieldErrors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
-  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? defaultOwner(session)) : defaultOwner(session);
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const match = await askAboutMatch(form, l.phones, l.emails, {
     scope: learnerScope(session),
@@ -67,15 +68,16 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
   if (Object.keys(fieldErrors).length) return { fieldErrors, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? null) : undefined;
-  if (ownerId !== undefined && !(await ownerAllowed(ownerId, cur.ownerId))) return { fieldErrors: { owner_id: "That counsellor isn't active. Choose another." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  // Blank means unassigned, except when the saved counsellor can't be a counsellor (level 1 or 4+): someone else must be chosen.
+  if (ownerId !== undefined && !(await ownerAllowed(ownerId ?? cur.ownerId, cur.ownerId))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   // Combining two saved learners isn't possible yet, so editing only offers "keep separate".
   const added = addedContacts(l.phones, l.emails, cur);
   const match = await askAboutMatch(form, added.phones, added.emails, { scope: learnerScope(session), exceptId: id, separate: "Save it on this learner as well; both keep it." });
   if (match && "ask" in match) return match.ask;
   const refused = await db.transaction(async (tx) => {
-    // Hold the row, then compare with what the form started from.
-    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, id)).for("update");
+    // Hold the row (before any of their leads: see lockLearnersThenLeads), then compare with what the form started from.
+    await lockLearnersThenLeads(tx, [id]);
     const saved = await getLearner(session, id, tx);
     if (!saved) return "This learner no longer exists.";
     if (isStale(form, "learner", saved)) return STALE;
@@ -83,11 +85,17 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
       .update(learners)
       .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, ...(place.year !== null && place.year !== saved.year ? handEditedYear() : {}), city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
       .where(eq(learners.id, id));
+    // Their leads that were with the old counsellor go to the new one, so both lists agree.
+    if (ownerId !== undefined) await moveLeadsWithLearner(tx, id, saved.ownerId, ownerId, session.user.id);
     return null;
   });
   if (refused) return { error: refused, values: echo(form) };
   revalidatePath("/learners");
   revalidatePath(`/learners/${id}`);
+  if (ownerId !== undefined && ownerId !== cur.ownerId) { // their leads moved with them
+    revalidatePath("/leads");
+    revalidatePath("/dashboard");
+  }
   redirect(`/learners/${id}?saved=updated`);
 }
 
@@ -205,7 +213,7 @@ export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Pro
   const city = typeof p.city === "string" ? tidy(p.city).slice(0, 200) || undefined : undefined;
   if (Number.isNaN(ownerId) || Number.isNaN(collegeId) || (p.year !== undefined && p.year !== "" && year === null)) return { ok: false, error: "Some of the values aren't valid." };
   if (ownerId !== undefined && session.user.viewScope !== "all") return { ok: false, error: "You can't reassign learners." };
-  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: "That counsellor isn't active." };
+  if (ownerId && !(await ownerAllowed(ownerId))) return { ok: false, error: OWNER_PROBLEM };
   if (collegeId && !(await db.select({ id: colleges.id }).from(colleges).where(eq(colleges.id, collegeId)).limit(1))[0]) return { ok: false, error: "That college is no longer in the list." };
 
   const scope = and(inArray(learners.id, ids), learnerScope(session));
@@ -222,10 +230,19 @@ export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Pro
   // Both updates or neither.
   const count = await db.transaction(async (tx) => {
     let n = 0;
+    // Hold the learners in id order before anything is written (their leads are then locked in id order by moveLeadsWithLearner).
+    await lockLearnersThenLeads(tx, ids);
+    // Who looked after each learner before, so their leads can follow a new counsellor.
+    const before = ownerId === undefined ? [] : await tx.select({ id: learners.id, ownerId: learners.ownerId }).from(learners).where(scope).orderBy(learners.id);
     if (Object.keys(common).length) n = (await tx.update(learners).set({ ...common, updatedAt: new Date() }).where(scope).returning({ id: learners.id })).length;
     if (Object.keys(study).length) n = Math.max(n, (await tx.update(learners).set({ ...study, updatedAt: new Date() }).where(and(scope, eq(learners.kind, "student"))).returning({ id: learners.id })).length);
+    if (ownerId !== undefined) for (const l of before) await moveLeadsWithLearner(tx, l.id, l.ownerId, ownerId, session.user.id);
     return n;
   });
   revalidatePath("/learners");
+  if (ownerId !== undefined) {
+    revalidatePath("/leads");
+    revalidatePath("/dashboard");
+  }
   return { ok: true, count };
 }

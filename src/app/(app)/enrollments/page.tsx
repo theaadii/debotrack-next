@@ -33,7 +33,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
     { key: "q", label: "Search", value: q },
     { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((x) => x.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.owners.find((x) => x.id === filters.ownerId)?.name },
     { key: ["from", "to"], label: "Enrolled on", value: rangeText(filters.enrolledFrom, filters.enrolledTo) },
   ]);
   const query = filterQuery(sp);
@@ -78,7 +78,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">All counsellors</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}

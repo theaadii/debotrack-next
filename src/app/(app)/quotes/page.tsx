@@ -39,7 +39,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
     { key: "q", label: "Search", value: q || undefined },
     { key: "kind", label: "For", value: filters.kind ? { learner: "Learner", college: "College / institute", vendor: "Vendor / company", other: "Other" }[filters.kind] : undefined },
     { key: "validity", label: "Validity", value: filters.validity === "active" ? "Still valid" : filters.validity === "expired" ? "Expired" : undefined },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.owners.find((u) => u.id === filters.ownerId)?.name },
     { key: "from", label: "Created from", value: filters.from },
     { key: "to", label: "Created to", value: filters.to },
   ]);
@@ -88,7 +88,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">Everyone</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}
