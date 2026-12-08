@@ -61,23 +61,27 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
         <div className="space-y-4">
           {[...groups.entries()].map(([institution, people]) => (
             <Card key={institution} className="p-0">
-              <h2 className="border-b border-border px-4 py-3 text-sm font-bold">{institution} <span className="font-normal text-muted-foreground">· {people[0]!.inInstitution}</span></h2>
+              <h2 className="border-b border-border px-4 py-3 text-sm font-bold">
+                {people[0]!.collegeId ? <Link href={`/colleges/${people[0]!.collegeId}`} className="rounded-sm underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{institution}</Link> : institution}{" "}
+                <span className="font-normal text-muted-foreground">· {people[0]!.inInstitution}</span>
+              </h2>
               <ul className="divide-y divide-border">
                 {people.map((p) => (
-                  <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm">
+                  <li key={p.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-4 py-3 text-sm md:grid-cols-[minmax(0,1.2fr)_minmax(0,1.6fr)_auto]">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {manage ? <Link href={`/connections/${p.id}/edit`} className="font-semibold text-brand hover:underline">{p.name}</Link> : <span className="font-semibold">{p.name}</span>}
                         {p.designation ? <Badge tone="neutral">{p.branch ? `${p.designation} · ${p.branch}` : p.designation}</Badge> : <Badge tone="muted">N/A</Badge>}
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        {p.phone ? <a href={`tel:${p.phone}`} className="mr-3 hover:underline">{p.phone}</a> : <span className="mr-3">N/A</span>}
-                        {p.email ? <a href={`mailto:${p.email}`} className="hover:underline">{p.email}</a> : <span>N/A</span>}
-                      </p>
                       {p.notes && <p className="mt-0.5 text-xs text-muted-foreground">{p.notes}</p>}
                     </div>
+                    {/* Fixed phone column so phones and emails line up across rows; stacks under the name on mobile. */}
+                    <div className="col-span-2 row-start-2 grid min-w-0 gap-x-4 text-xs text-muted-foreground sm:grid-cols-[9rem_minmax(0,1fr)] md:col-span-1 md:col-start-2 md:row-start-1 md:text-sm">
+                      {p.phone ? <a href={`tel:${p.phone}`} className="truncate hover:underline">{p.phone}</a> : <span>N/A</span>}
+                      {p.email ? <a href={`mailto:${p.email}`} className="truncate hover:underline" title={p.email}>{p.email}</a> : <span>N/A</span>}
+                    </div>
                     {manage && (
-                      <div className="flex items-center gap-1">
+                      <div className="col-start-2 row-start-1 flex items-center gap-1 md:col-start-3">
                         <ButtonLink href={`/connections/${p.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${p.name}`}><Pencil size={16} /></ButtonLink>
                         <form action={deleteConnectionAction.bind(null, p.id)}>
                           <ConfirmButton message={`Delete ${p.name}?`} variant="ghost" size="icon" aria-label={`Delete ${p.name}`}><Trash2 size={16} /></ConfirmButton>

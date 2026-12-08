@@ -19,8 +19,10 @@ export type LeadFilters = {
   /** Only enquiries whose status is of this kind ("won" = enrolled). */
   stageKind?: "open" | "won" | "lost";
   collegeId?: number;
-  minFee?: number;
-  maxFee?: number;
+  /** A name from the Degree / Course list (students keep it as text in `qualification`). */
+  degree?: string;
+  /** The CSV import's code (the learner's `csvCode`, compared ignoring case). */
+  csv?: string;
   /** Date the enquiry was closed as won (the enrolment date). */
   enrolledFrom?: string;
   enrolledTo?: string;
@@ -34,7 +36,7 @@ export type LeadSort = (typeof LEAD_SORTS)[number];
 export function leadFiltersFrom(sp: Record<string, string | string[] | undefined>): LeadFilters & { sort: LeadSort } {
   return {
     q: text(sp.q), stageId: num(sp.stage), sourceId: num(sp.source), ownerId: num(sp.owner), programId: num(sp.program), collegeId: num(sp.college),
-    minFee: num(sp.min_fee), maxFee: num(sp.max_fee), from: isoDate(sp.from), to: isoDate(sp.to),
+    degree: text(sp.degree), csv: text(sp.csv), from: isoDate(sp.from), to: isoDate(sp.to),
     sort: oneOf(sp.sort, LEAD_SORTS.filter((x) => !x.startsWith("enrolled"))) ?? "newest",
   };
 }
@@ -65,8 +67,8 @@ export function leadConditions(session: Session, f: LeadFilters): (SQL | undefin
   if (f.programId) c.push(eq(leads.programId, f.programId));
   if (f.stageKind) c.push(sql`${leads.stageId} in (select id from app.pipeline_stages where kind = ${f.stageKind})`);
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
-  if (f.minFee !== undefined) c.push(sql`${feeExpr} >= ${f.minFee}`);
-  if (f.maxFee !== undefined) c.push(sql`${feeExpr} <= ${f.maxFee}`);
+  if (f.degree) c.push(sql`lower(${learners.qualification}) = lower(${f.degree})`);
+  if (f.csv) c.push(sql`lower(${learners.csvCode}) = lower(${f.csv})`);
   if (f.enrolledFrom) c.push(sql`${istDay(leads.closedAt)} >= ${f.enrolledFrom}::date`);
   if (f.enrolledTo) c.push(sql`${istDay(leads.closedAt)} <= ${f.enrolledTo}::date`);
   if (f.from) c.push(sql`${istDay(leads.createdAt)} >= ${f.from}::date`);
@@ -161,6 +163,23 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
       .where(where),
   ]);
   return { rows, total };
+}
+
+/**
+ * The CSV imports offered in the leads filter: those with leads the person can see, whose latest learner was added in the
+ * last 3 months. `keep` (the CSV already applied) is always listed. Older imports only drop out of this dropdown: their
+ * leads stay in the list and filterable by URL. The cutoff is `now()` in the database, so no clock is read while rendering.
+ */
+export async function recentCsvBatches(session: Session, keep?: string) {
+  const added = sql`max(${learners.createdAt})`;
+  return db
+    .select({ code: sql<string>`min(${learners.csvCode})`, title: sql<string>`min(${learners.csvTitle})` })
+    .from(leads)
+    .innerJoin(learners, eq(learners.id, leads.learnerId))
+    .where(and(sql`${learners.csvCode} is not null`, leadScope(session)))
+    .groupBy(sql`lower(${learners.csvCode})`)
+    .having(keep ? sql`${added} >= now() - interval '3 months' or lower(${learners.csvCode}) = lower(${keep})` : sql`${added} >= now() - interval '3 months'`)
+    .orderBy(sql`${added} desc`);
 }
 
 /** Every matching enquiry (for export). */

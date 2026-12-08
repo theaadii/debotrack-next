@@ -14,7 +14,7 @@ const FIELDS = {
   user: ["name", "email", "roleId"],
   program: ["name", "description", "status"],
   batch: ["programId", "name", "fee", "seats", "startDate"],
-  college: ["name", "city", "website"],
+  college: ["name", "city"],
   connection: ["name", "designation", "branch", "phone", "email", "collegeId", "notes"],
 } as const;
 

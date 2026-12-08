@@ -34,7 +34,10 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
     if (!window.matchMedia("(pointer: coarse)").matches && !state.values) {
       form.querySelector<HTMLElement>("input:not([type=hidden]):not([readonly]):not([disabled]), button[aria-haspopup=listbox]:not([disabled]), textarea")?.focus({ preventScroll: true });
     }
-    const markDirty = () => {
+    // A popup (<dialog>) inside the form, like the degree picker, has its own boxes and Save: they don't dirty or submit the form.
+    const inPopup = (e: Event) => e.target instanceof Element && !!e.target.closest("dialog");
+    const markDirty = (e: Event) => {
+      if (inPopup(e)) return;
       dirty.current = true;
       form.dataset.dirty = "";
     };
@@ -42,6 +45,10 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
       if (dirty.current && !submitted.current) e.preventDefault();
     };
     const keys = (e: KeyboardEvent) => {
+      if (inPopup(e)) {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); // Enter on a box would submit the form
+        return;
+      }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
         // Not while Save is switched off (a save is already on its way).

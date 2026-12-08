@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Mail, MapPin, GraduationCap, Phone, UserRound } from "lucide-react";
+import { Info, Mail, MapPin, GraduationCap, Phone, UserRound } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Avatar } from "@/components/ui/avatar";
 import { niceName } from "@/lib/utils";
 
 export type QuickLookData = {
@@ -27,7 +26,7 @@ export type QuickLookData = {
 };
 
 /**
- * Wraps a learner's avatar + name in a list. Hover (mouse) or tap the avatar (touch) to peek at their details
+ * Wraps a learner's name in a list. Hover (mouse) or tap the info icon (touch) to peek at their details
  * without leaving the page; Esc or a click elsewhere closes it. Everything shown is already on the row, so nothing is fetched.
  */
 export function QuickLook({ data, children }: { data: QuickLookData; children: React.ReactNode }) {
@@ -85,14 +84,14 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
   return (
     <span
       ref={root}
-      className="relative flex items-center gap-3"
+      className="relative flex items-center gap-1.5"
       onMouseEnter={(e) => e.nativeEvent instanceof MouseEvent && window.matchMedia("(hover: hover)").matches && (clearTimeout(timer.current), (timer.current = setTimeout(show, 350)))}
       onMouseLeave={() => hide()}
     >
-      <button type="button" onClick={() => (open ? setOpen(false) : show())} aria-label={`Quick look: ${data.name}`} aria-expanded={open} className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        <Avatar name={data.name} />
-      </button>
       {children}
+      <button type="button" onClick={() => (open ? setOpen(false) : show())} aria-label={`Quick look: ${data.name}`} aria-expanded={open} className="shrink-0 rounded-full p-1 text-muted-foreground hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        <Info size={15} aria-hidden />
+      </button>
 
       {open && createPortal(
         <div
@@ -104,12 +103,9 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
           onMouseLeave={() => hide()}
           className="fixed z-[100] rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-xl [animation:login-fade_0.15s_ease-out_both]"
         >
-          <div className="flex items-start gap-3">
-            <Avatar name={data.name} className="h-11 w-11 text-sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">{niceName(data.name)}</p>
-              {data.badge && <div className="mt-1">{data.badge}</div>}
-            </div>
+          <div className="min-w-0">
+            <p className="truncate font-bold">{niceName(data.name)}</p>
+            {data.badge && <div className="mt-1">{data.badge}</div>}
           </div>
 
           <ul className="mt-3 space-y-1.5 text-[13px]">

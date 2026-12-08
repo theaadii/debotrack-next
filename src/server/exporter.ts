@@ -1,11 +1,12 @@
 import "server-only";
-import { asc, eq } from "drizzle-orm";
+import { asc, count, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { colleges, connections } from "@/db/schema";
+import { collegeDegrees, colleges, connections, degrees, leads, learners } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { COLUMNS, LEARNER_TEMPLATE_KEYS, TEMPLATE_KEYS, type ColKey } from "@/lib/csv-schema";
 import { allLeads, type LeadFilters } from "./leads";
-import { allLearners, type LearnerFilters } from "./learners";
+import { allLearners, listColleges, type LearnerFilters } from "./learners";
+import { leadScope, learnerScope } from "./scope";
 import { toCsv, toXlsx } from "./spreadsheet";
 import { connectionSearch } from "./connections";
 import { EXPERIENCE_RANGES, formatDate, formatDateTime, istDate, yearLabel } from "@/lib/utils";
@@ -57,8 +58,27 @@ export async function buildConnectionsExport(q?: string): Promise<Built> {
   return { headers: ["Name", "Designation", "Branch / Stream", "Phone", "Email", "School / College", "Notes"], rows: rows.map((r) => [r.name, r.designation ?? NA, r.branch ?? NA, r.phone ?? NA, r.email ?? NA, r.institution ?? NA, r.notes ?? NA]) };
 }
 
+/** Schools & colleges with how many students, leads and connections each has (only what this person may see; N/A otherwise) and the degrees mapped to it. */
+export async function buildCollegesExport(session: Session, q?: string): Promise<Built> {
+  const [rows, mapped, students, enquiries, people] = await Promise.all([
+    listColleges(q),
+    db.select({ collegeId: collegeDegrees.collegeId, name: degrees.name }).from(collegeDegrees).innerJoin(degrees, eq(degrees.id, collegeDegrees.degreeId)).orderBy(asc(degrees.sortOrder), asc(degrees.name)),
+    db.select({ id: learners.collegeId, n: count() }).from(learners).where(learnerScope(session)).groupBy(learners.collegeId),
+    session.can("leads.view") ? db.select({ id: learners.collegeId, n: count() }).from(leads).innerJoin(learners, eq(learners.id, leads.learnerId)).where(leadScope(session)).groupBy(learners.collegeId) : null,
+    session.can("connections.view") ? db.select({ id: connections.collegeId, n: count() }).from(connections).groupBy(connections.collegeId) : null,
+  ]);
+  const by = (list: { id: number | null; n: number }[] | null) => { const m = new Map(list?.map((r) => [r.id, r.n])); return (id: number): Cell => (list ? (m.get(id) ?? 0) : NA); };
+  const [studentsOf, leadsOf, connectionsOf] = [by(students), by(enquiries), by(people)];
+  const degreesOf = new Map<number, string[]>();
+  for (const d of mapped) degreesOf.set(d.collegeId, [...(degreesOf.get(d.collegeId) ?? []), d.name]);
+  return {
+    headers: ["name", "city", "students", "leads", "connections", "degrees"],
+    rows: rows.map((c) => [c.name, c.city ?? NA, studentsOf(c.id), leadsOf(c.id), connectionsOf(c.id), degreesOf.get(c.id)?.join("; ") || NA]),
+  };
+}
+
 export function buildTemplate(kind: "leads" | "learners" | "connections" | "colleges"): Built {
-  if (kind === "colleges") return { headers: ["Name", "City", "Website"], rows: [["Sample Engineering College", "Nashik", "https://example.edu"]] };
+  if (kind === "colleges") return { headers: ["Name", "City"], rows: [["Sample Engineering College", "Nashik"]] };
   if (kind === "connections") return { headers: ["Name", "Designation", "Phone", "Email", "School / College", "Notes"], rows: [["Dr. A. Sharma", "HOD", "98765 43210", "sharma@college.edu", "Sample Engineering College", "Met at the campus drive"]] };
   const keys = kind === "learners" ? LEARNER_TEMPLATE_KEYS : TEMPLATE_KEYS;
   // One student row and one working-professional row, so both shapes are shown.

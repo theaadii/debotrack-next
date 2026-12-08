@@ -8,7 +8,7 @@ import { learnerFiltersFrom, listLearners } from "@/server/learners";
 import { ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
-import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
+import { FilterBar, FilterField, buildChips, rangeText } from "@/components/filters/filter-bar";
 import { pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { STUDY_YEARS } from "@/lib/year";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
@@ -24,7 +24,7 @@ import { importAction } from "@/app/import-actions";
 import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Learners" };
@@ -51,8 +51,8 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
     { key: "stage", label: "Lead status", value: options.stages.find((x) => x.id === filters.stageId)?.name },
     { key: "status", label: "Enrolment", value: filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
-    { key: "from", label: "Added from", value: filters.from },
-    { key: "to", label: "Added to", value: filters.to },
+    { key: "degree", label: "Degree", value: filters.degree },
+    { key: ["from", "to"], label: "Added", value: rangeText(filters.from, filters.to) },
   ]);
 
   const allScope = session.user.viewScope === "all";
@@ -145,8 +145,13 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               </Select>
             </FilterField>
           )}
-          <FilterField label="Added from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
-          <FilterField label="Added to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
+          <FilterField label="Degree">
+            <Select name="degree" defaultValue={filters.degree} className="w-full">
+              <option value="">All degrees</option>
+              {options.degrees.map((d) => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </FilterField>
+          <FilterField label="Added"><DateRangeInput defaultFrom={filters.from} defaultTo={filters.to} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

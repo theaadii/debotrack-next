@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { getCollege } from "@/server/learners";
+import { allDegrees, collegeDegreeIds } from "@/server/colleges";
+import { MapDegreesField } from "@/components/colleges/map-degrees";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { ActionForm, FormGrid, TextField } from "@/components/forms";
@@ -18,6 +20,7 @@ export default async function EditCollegePage({ params }: PageProps<"/colleges/[
   if (!Number.isInteger(id)) notFound();
   const c = await getCollege(id);
   if (!c) notFound();
+  const [degrees, selected] = await Promise.all([allDegrees(), collegeDegreeIds(id)]);
   return (
     <>
       <PageHeader title={`Edit · ${c.name}`} crumbs={[{ label: "Learners", href: "/learners" }, { label: "Schools & Colleges", href: "/colleges" }, { label: c.name, href: `/colleges/${id}` }, { label: "Edit" }]} />
@@ -27,7 +30,7 @@ export default async function EditCollegePage({ params }: PageProps<"/colleges/[
           <FormGrid>
             <TextField name="name" label="Name" required defaultValue={c.name} className="md:col-span-2" />
             <TextField name="city" label="City" defaultValue={c.city} />
-            <TextField name="website" label="Website" type="url" defaultValue={c.website} placeholder="https://" />
+            <MapDegreesField collegeName={c.name} degrees={degrees} selected={selected} />
           </FormGrid>
         </ActionForm>
       </Card>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ArrowLeft, Link2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,7 @@ type Degree = { id: number; name: string };
 type Save = (ids: number[]) => Promise<{ ok: boolean; error?: string }>;
 
 /** The popup's body: a checkbox per degree, and one Save that replaces what the college offers. */
-function Picker({ degrees, selected, save, onDone, onCancel }: { degrees: Degree[]; selected: number[]; save: Save; onDone?: () => void; onCancel?: () => void }) {
+function Picker({ degrees, selected, save, onDone, onCancel, notice = "Degrees saved." }: { degrees: Degree[]; selected: number[]; save: Save; onDone?: () => void; onCancel?: () => void; notice?: string }) {
   const close = useCloseSheet();
   const [ticked, setTicked] = useState(() => new Set(selected));
   const [pending, start] = useTransition();
@@ -20,7 +20,7 @@ function Picker({ degrees, selected, save, onDone, onCancel }: { degrees: Degree
   const submit = () => start(async () => {
     const res = await save([...ticked]);
     if (!res.ok) return void toast.error(res.error ?? "Could not save.");
-    toast.success("Degrees saved.");
+    toast.success(notice);
     (onDone ?? close)?.();
   });
 
@@ -53,9 +53,36 @@ function Picker({ degrees, selected, save, onDone, onCancel }: { degrees: Degree
 export function MapDegrees({ collegeName, degrees, selected, save }: { collegeName: string; degrees: Degree[]; selected: number[]; save: Save }) {
   // Keyed on what is saved, so after a save (or a change elsewhere) the boxes start from the stored list again.
   return (
-    <Sheet label={<><Link2 size={16} aria-hidden /> Map degrees</>} title={`Degrees · ${collegeName}`} position="center">
+    <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={`Degrees · ${collegeName}`} position="center">
       <Picker key={selected.join(",")} degrees={degrees} selected={selected} save={save} />
     </Sheet>
+  );
+}
+
+/**
+ * The same "Map" popup inside the Add / Edit college form. Nothing is saved here: the choice rides along as the hidden
+ * "degree_ids" field ("3,7,12") and the form's own Save stores it with the college.
+ */
+export function MapDegreesField({ collegeName, degrees, selected = [] }: { collegeName?: string; degrees: Degree[]; selected?: number[] }) {
+  const [ids, setIds] = useState(selected);
+  const hidden = useRef<HTMLInputElement>(null);
+  // The popup's own boxes don't dirty the form (see useFormBehaviour); a Save that changes the choice does, here.
+  const choose: Save = async (next) => {
+    if (next.join() !== ids.join()) hidden.current?.dispatchEvent(new Event("input", { bubbles: true }));
+    setIds(next);
+    return { ok: true };
+  };
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-semibold">Degrees offered</p>
+      <input ref={hidden} type="hidden" name="degree_ids" value={ids.join(",")} />
+      <div className="flex items-center gap-3">
+        <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={collegeName ? `Degrees · ${collegeName}` : "Degrees offered"} position="center">
+          <Picker key={ids.join(",")} degrees={degrees} selected={ids} save={choose} notice="Degrees chosen. They are saved with the college." />
+        </Sheet>
+        <span className="text-sm text-muted-foreground" aria-live="polite">{ids.length ? `${ids.length} selected` : "None selected"}</span>
+      </div>
+    </div>
   );
 }
 
@@ -72,7 +99,7 @@ export function MapCollege({ colleges, degrees, offered, save }: { colleges: Col
   const shown = colleges.filter((c) => !q || norm(`${c.name} ${c.city ?? ""}`).includes(norm(q)));
 
   return (
-    <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} title={picked ? `Degrees · ${picked.name}` : "Map degrees to a college"} position="center" onClosed={() => { setPicked(null); setQ(""); }}>
+    <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={picked ? `Degrees · ${picked.name}` : "Map degrees to a college"} position="center" onClosed={() => { setPicked(null); setQ(""); }}>
       {picked ? (
         <div className="space-y-3 [animation:login-fade_0.18s_ease-out_both]">
           <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(null)}><ArrowLeft size={14} aria-hidden /> All colleges</Button>

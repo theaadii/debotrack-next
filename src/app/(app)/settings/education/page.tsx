@@ -5,10 +5,12 @@ import { educationEntries } from "@/server/settings";
 import { allDegrees, collegesForMapping } from "@/server/colleges";
 import { PageHeader } from "@/components/ui/page";
 import { SortableListCard } from "@/components/settings/sortable-list";
+import { EducationDrafts, SaveAllButton } from "@/components/settings/education-drafts";
 import { MapCollege } from "@/components/colleges/map-degrees";
 import { Flash } from "@/components/flash";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 import { mapDegreesAction } from "../../colleges/actions";
-import { deleteListItemAction, reorderListAction, saveListItemAction } from "../actions";
+import { deleteListItemAction, reorderListAction, saveListsAction } from "../actions";
 
 export const metadata: Metadata = { title: "Degrees, branches & designations" };
 
@@ -18,30 +20,32 @@ export default async function EducationListsPage() {
   const note = "Records that have it keep it; it just isn't offered any more.";
 
   return (
-    <>
+    <FreshOnVisit>
+    <EducationDrafts save={saveListsAction}>
       <Suspense><Flash /></Suspense>
       <PageHeader
         title="Degrees, branches & designations"
-        subtitle="The lists students and connections pick from, in this order. Renaming one renames it everywhere it is used."
         back="/settings"
+        stackBack
+        actions={<><MapCollege colleges={collegeRows} degrees={degreeChoices} offered={offered} save={mapDegreesAction} /><SaveAllButton /></>}
         crumbs={[{ label: "Settings", href: "/settings" }, { label: "Degrees, branches & designations" }]}
       />
-      <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
+      <div className="grid items-start gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         <SortableListCard
-          title="Degree / Course" hint="Students: e.g. BE, BCA, MCA." noun="degree" rows={degreeRows}
-          save={saveListItemAction.bind(null, "degree")} del={deleteListItemAction.bind(null, "degree")} reorder={reorderListAction.bind(null, "degree")} deleteNote={note}
-          action={<MapCollege colleges={collegeRows} degrees={degreeChoices} offered={offered} save={mapDegreesAction} />}
+          title="Degree / Course" hint="Students: e.g. BE, BCA, MCA." noun="degree" kind="degree" rows={degreeRows}
+          del={deleteListItemAction.bind(null, "degree")} reorder={reorderListAction.bind(null, "degree")} deleteNote={note}
         />
         <SortableListCard
-          title="Branch / Stream" hint="Students, and connections whose designation has a branch." noun="branch" rows={branchRows}
-          save={saveListItemAction.bind(null, "branch")} del={deleteListItemAction.bind(null, "branch")} reorder={reorderListAction.bind(null, "branch")} deleteNote={note}
+          title="Branch / Stream" hint="Students, and connections whose designation has a branch." noun="branch" kind="branch" rows={branchRows}
+          del={deleteListItemAction.bind(null, "branch")} reorder={reorderListAction.bind(null, "branch")} deleteNote={note}
         />
         <SortableListCard
-          title="Designation" hint="Connections: HOD, Principal, TPO…" noun="designation" rows={roleRows.map((r) => ({ id: r.id, name: r.name, flag: r.hasBranch }))}
-          save={saveListItemAction.bind(null, "designation")} del={deleteListItemAction.bind(null, "designation")} reorder={reorderListAction.bind(null, "designation")} deleteNote={note}
+          title="Designation" hint="Connections: HOD, Principal, TPO…" noun="designation" kind="designation" rows={roleRows.map((r) => ({ id: r.id, name: r.name, flag: r.hasBranch }))}
+          del={deleteListItemAction.bind(null, "designation")} reorder={reorderListAction.bind(null, "designation")} deleteNote={note}
           flag={{ label: "Has a branch", hint: "Ask which branch / stream (e.g. HOD, Faculty)" }}
         />
       </div>
-    </>
+    </EducationDrafts>
+    </FreshOnVisit>
   );
 }

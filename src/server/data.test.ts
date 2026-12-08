@@ -93,7 +93,7 @@ describe("stale save check", () => {
   };
 
   it("refuses only when a field the form edits has changed", () => {
-    const college = { name: "ABC", city: null, website: null };
+    const college = { name: "ABC", city: null };
     const opened = form(versionOf("college", college));
     expect(isStale(opened, "college", { ...college })).toBe(false);
     expect(isStale(opened, "college", { ...college, city: "Pune" })).toBe(true);

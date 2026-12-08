@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getDashboard } from "@/server/dashboard";
 import { rolloverDue } from "@/server/year-rollover";
@@ -27,6 +28,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   }
   const raw = Number((await searchParams).days);
   const days = (PERIODS as readonly number[]).includes(raw) ? raw : 30;
+  await connection(); // rolloverDue reads today's date; wait for a real request first (else: "unstable value `new Date()`")
   const [d, yearsDue] = await Promise.all([getDashboard(session, days), rolloverDue(session)]);
   const totalOpen = d.stages.reduce((n, s) => n + s.count, 0);
 

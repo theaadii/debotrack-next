@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 import Form from "next/form";
 import Link from "next/link";
 import { Suspense } from "react";
-import { Pencil, Plus, Trash2, Upload } from "lucide-react";
+import { Download, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { listColleges } from "@/server/learners";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, buttonStyles } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/page";
@@ -31,7 +31,8 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
         crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Learners", href: "/learners" }, { label: "Schools & Colleges" }]}
         actions={manage ? (
           <div className="flex gap-2">
-            <ButtonLink href="/colleges/import" variant="secondary"><Upload size={16} aria-hidden /> Import CSV</ButtonLink>
+            <a href={`/api/export/colleges${typeof q === "string" && q ? `?${new URLSearchParams({ q })}` : ""}`} className={buttonStyles({ variant: "secondary" })}><Download size={16} aria-hidden /> Export</a>
+            <ButtonLink href="/colleges/import" variant="secondary"><Upload size={16} aria-hidden /> Import</ButtonLink>
             <ButtonLink href="/colleges/new"><Plus size={16} aria-hidden /> Add college</ButtonLink>
           </div>
         ) : undefined}
@@ -47,7 +48,7 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
         ) : (
           <div className="px-1 pb-3 md:px-2">
             <Table>
-              <thead><tr><Th className="w-12">Sr</Th><Th>Name</Th><Th>City</Th><Th>Website</Th><Th className="text-right">Learners</Th>{manage && <Th className="text-right">Actions</Th>}</tr></thead>
+              <thead><tr><Th className="w-12">Sr</Th><Th>Name</Th><Th>City</Th><Th className="text-right">Learners</Th>{manage && <Th className="text-right">Actions</Th>}</tr></thead>
               <tbody>
                 {rows.map((c, i) => (
                   <tr key={c.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{i + 1}</Td>
@@ -55,7 +56,6 @@ export default async function CollegesPage({ searchParams }: PageProps<"/college
                       <Link href={`/colleges/${c.id}`} className="font-semibold text-brand hover:underline">{c.name}</Link>
                     </Td>
                     <Td>{c.city ?? <Blank />}</Td>
-                    <Td>{c.website ?? <Blank />}</Td>
                     <Td className="text-right tabular-nums">{c.learners > 0 ? <Link href={`/learners?college=${c.id}`} className="hover:underline">{c.learners}</Link> : <Blank />}</Td>
                     {manage && (
                       <Td>

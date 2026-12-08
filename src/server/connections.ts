@@ -19,7 +19,7 @@ export async function listConnections(q: string, page: number, pageSize: number)
   const [rows, [{ total } = { total: 0 }]] = await Promise.all([
     db
       // inInstitution is counted before the page is cut, so a group split over two pages still shows its full size.
-      .select({ id: connections.id, name: connections.name, designation: connections.designation, branch: connections.branch, phone: connections.phone, email: connections.email, notes: connections.notes, institution: colleges.name, inInstitution: sql<number>`(count(*) over (partition by ${colleges.name}))::int` })
+      .select({ id: connections.id, name: connections.name, designation: connections.designation, branch: connections.branch, phone: connections.phone, email: connections.email, notes: connections.notes, collegeId: connections.collegeId, institution: colleges.name, inInstitution: sql<number>`(count(*) over (partition by ${colleges.name}))::int` })
       .from(connections)
       .leftJoin(colleges, eq(colleges.id, connections.collegeId))
       .where(connectionSearch(q))

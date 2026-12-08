@@ -8,10 +8,13 @@ export function PageHeader({
   subtitle,
   actions,
   back,
+  stackBack,
 }: {
   title: string;
   /** Where "← Back" goes (forms and sub-pages). */
   back?: string;
+  /** Back button on its own row, the title underneath (instead of beside it). */
+  stackBack?: boolean;
   crumbs?: { label: string; href?: string }[];
   subtitle?: string;
   actions?: React.ReactNode;
@@ -35,7 +38,7 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <div className="flex min-w-0 items-center gap-3">
+        <div className={cn("flex min-w-0 gap-3", stackBack ? "flex-col items-start" : "items-center")}>
           {back && <BackLink href={back} />}
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
         </div>

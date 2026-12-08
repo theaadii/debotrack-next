@@ -136,6 +136,7 @@ export const colleges = app.table(
     id: id(),
     name: text("name").notNull(),
     city: text("city"),
+    /** Unused by the app. Still in the database; drop it (a hand-run migration) once the code that stops using it is live. */
     website: text("website"),
     createdAt: createdAt(),
   },

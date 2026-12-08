@@ -14,6 +14,7 @@ import { parseYear } from "@/lib/year";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { askAboutMatch, fillBlankDetails, findCollegeByName, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
 import { learnerScope, ownedLearnerScope } from "@/server/scope";
+import { setCollegeDegrees } from "@/server/colleges";
 import { getLearner } from "@/server/learners";
 import { isStale, STALE } from "@/server/version";
 import { backToList, redirectWithError } from "@/server/flash";
@@ -125,8 +126,10 @@ export async function deleteLearnerAction(id: number) {
 
 // ---------------------------------------------------------------- colleges
 function readCollege(form: FormData) {
-  return { name: tidy(str(form, "name")), city: optional(form, "city"), website: optional(form, "website") };
+  return { name: tidy(str(form, "name")), city: optional(form, "city") };
 }
+/** The degrees ticked in the form's "Map" popup, sent as "3,7,12" (empty when none). */
+const readDegrees = (form: FormData) => bulkIds(str(form, "degree_ids").split(",").map(Number));
 
 export async function createCollegeAction(_prev: FormState, form: FormData): Promise<FormState> {
   const session = await requireSession();
@@ -135,7 +138,10 @@ export async function createCollegeAction(_prev: FormState, form: FormData): Pro
   const ce = collegeErrors(c);
   if (Object.keys(ce).length) return { fieldErrors: ce, values: echo(form) };
   if (await findCollegeByName(c.name)) return { fieldErrors: { name: "This college is already saved." }, values: echo(form) };
-  await db.insert(colleges).values(c);
+  await db.transaction(async (tx) => {
+    const [made] = await tx.insert(colleges).values(c).returning({ id: colleges.id });
+    await setCollegeDegrees(tx, made!.id, readDegrees(form));
+  });
   revalidatePath("/colleges");
   redirect("/colleges?saved=created");
 }
@@ -151,8 +157,12 @@ export async function updateCollegeAction(id: number, _prev: FormState, form: Fo
   const [saved] = await db.select().from(colleges).where(eq(colleges.id, id)).limit(1);
   if (!saved) return { error: "This college no longer exists.", values: echo(form) };
   if (isStale(form, "college", saved)) return { error: STALE, values: echo(form) };
-  await db.update(colleges).set(c).where(eq(colleges.id, id));
+  await db.transaction(async (tx) => {
+    await tx.update(colleges).set(c).where(eq(colleges.id, id));
+    await setCollegeDegrees(tx, id, readDegrees(form));
+  });
   revalidatePath("/colleges");
+  revalidatePath(`/colleges/${id}`);
   redirect(`/colleges/${id}?saved=updated`);
 }
 

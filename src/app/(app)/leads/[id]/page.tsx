@@ -16,7 +16,7 @@ import { ActivityForm } from "@/components/leads/activity-form";
 import { DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatDateTime, formatMoney, initials, parseId, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatDateTime, formatMoney, parseId, niceName, niceTitle } from "@/lib/utils";
 import { addActivityAction, deleteLeadAction, toggleActivityAction } from "../actions";
 
 export const metadata: Metadata = { title: "Lead" };
@@ -64,14 +64,11 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         <Card>
-          <div className="mb-3 flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand">{initials(lead.learner)}</span>
-            <div className="min-w-0">
-              <CardTitle>{lead.kind === "professional" ? "Working professional" : "Student"}</CardTitle>
-              {session.can("learners.view") && (
-                <Link href={`/learners/${lead.learnerId}`} className="text-xs font-semibold text-brand hover:underline">Open profile</Link>
-              )}
-            </div>
+          <div className="mb-3 min-w-0">
+            <CardTitle>{lead.kind === "professional" ? "Working professional" : "Student"}</CardTitle>
+            {session.can("learners.view") && (
+              <Link href={`/learners/${lead.learnerId}`} className="text-xs font-semibold text-brand hover:underline">Open profile</Link>
+            )}
           </div>
           <dl className="divide-y divide-border">
             <LearnerRows l={lead} />

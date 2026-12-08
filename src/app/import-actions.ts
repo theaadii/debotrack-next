@@ -144,9 +144,9 @@ export async function importConnectionsAction(_prev: ImportState, form: FormData
   }
 }
 
-const COLLEGE_COLS: Record<string, "name" | "city" | "website"> = {
+const COLLEGE_COLS: Record<string, "name" | "city"> = {
   name: "name", college: "name", collegename: "name", school: "name", schoolcollege: "name", institution: "name", institute: "name",
-  city: "city", town: "city", website: "website", web: "website", url: "website",
+  city: "city", town: "city",
 };
 
 /** Adds names to the college list from a spreadsheet. A name already in the list (ignoring case) is skipped and reported. */
@@ -168,11 +168,11 @@ export async function importCollegesAction(_prev: ImportState, form: FormData): 
         out.failed.push({ row: r + 1, reason: OUT_OF_TIME });
         break;
       }
-      const v: Partial<Record<"name" | "city" | "website", string>> = {};
+      const v: Partial<Record<"name" | "city", string>> = {};
       cols.forEach((k, i) => k && (v[k] = k === "name" ? tidy(grid[r]![i] ?? "") : blankish(tidy(grid[r]![i] ?? ""))));
       if (Object.values(v).every((x) => !x)) continue;
       try {
-        const c = { name: v.name ?? "", city: v.city || null, website: v.website || null };
+        const c = { name: v.name ?? "", city: v.city || null };
         const problem = Object.values(collegeErrors(c))[0];
         if (problem) throw new ImportError(problem);
         const [made] = await db.insert(colleges).values(c).onConflictDoNothing().returning({ id: colleges.id });

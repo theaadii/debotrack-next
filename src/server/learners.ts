@@ -8,7 +8,7 @@ import { isoDate, likeTerm, num, oneOf, text } from "@/lib/list-params";
 import { phoneSearch } from "@/lib/phone";
 
 /** `stageId`: learners with at least one lead in that status. */
-export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; stageId?: number; enrolment?: "enrolled" | "not"; from?: string; to?: string; sort?: LearnerSort };
+export type LearnerFilters = { q?: string; collegeId?: number; year?: number; ownerId?: number; stageId?: number; enrolment?: "enrolled" | "not"; /** A name from the Degree / Course list (students keep it as text in `qualification`). */ degree?: string; from?: string; to?: string; sort?: LearnerSort };
 export const LEARNER_SORTS = ["newest", "oldest", "name_asc", "name_desc", "csv_code"] as const;
 export type LearnerSort = (typeof LEARNER_SORTS)[number];
 const stageCount = (kind: "open" | "won" | "lost") =>
@@ -26,6 +26,7 @@ export function learnerFiltersFrom(sp: Record<string, string | string[] | undefi
     ownerId: num(sp.owner),
     stageId: num(sp.stage),
     enrolment: oneOf(sp.status, ["enrolled", "not"] as const),
+    degree: text(sp.degree),
     from: isoDate(sp.from),
     to: isoDate(sp.to),
     sort: oneOf(sp.sort, LEARNER_SORTS) ?? "newest",
@@ -37,6 +38,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.year) c.push(eq(learners.year, f.year));
   if (f.ownerId) c.push(eq(learners.ownerId, f.ownerId));
+  if (f.degree) c.push(sql`lower(${learners.qualification}) = lower(${f.degree})`);
   if (f.stageId) c.push(sql`exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${leads.stageId} = ${f.stageId} and ${leadScope(session) ?? sql`true`})`);
   if (f.from) c.push(sql`${istDay(learners.createdAt)} >= ${f.from}::date`);
   if (f.to) c.push(sql`${istDay(learners.createdAt)} <= ${f.to}::date`);
@@ -162,7 +164,6 @@ export async function listColleges(q?: string) {
       id: colleges.id,
       name: colleges.name,
       city: colleges.city,
-      website: colleges.website,
       // Spelled out: in a query without joins Drizzle drops the table name from columns, which made this count wrong.
       learners: sql<number>`(select count(*)::int from ${learners} where ${learners}.college_id = ${colleges}.id)`,
     })

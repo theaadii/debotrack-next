@@ -10,7 +10,7 @@ import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, initials, parseId, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, parseId, niceName, niceTitle } from "@/lib/utils";
 import { deleteLearnerAction } from "../actions";
 import { CsvCell, DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 
@@ -49,10 +49,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <Card className="order-2 lg:sticky lg:top-20">
-          <div className="mb-3 flex items-center gap-3">
-            <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand">{initials(learner.name)}</span>
-            <CardTitle>Details</CardTitle>
-          </div>
+          <CardTitle className="mb-3">Details</CardTitle>
           <dl className="divide-y divide-border">
             <LearnerRows l={learner} />
             <Row label="Counsellor">{learner.owner}</Row>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { canRollYears, rolloverList } from "@/server/year-rollover";
 import { rolloverCycle } from "@/lib/year-rollover";
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: "Update year of study" };
 export default async function YearUpdatePage() {
   const session = await requireSession();
   if (!canRollYears(session)) redirect("/forbidden");
+  await connection(); // today's date is read below (and in rolloverList); wait for a real request first
   const open = rolloverCycle() !== null;
   const rows = open ? await rolloverList(session) : [];
 

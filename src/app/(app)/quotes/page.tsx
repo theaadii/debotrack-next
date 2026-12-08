@@ -7,7 +7,6 @@ import { listQuotes, QUOTE_SORTS, quoteNumber } from "@/server/quotes";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
-import { Avatar } from "@/components/ui/avatar";
 import { Blank } from "@/components/ui/blank";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -119,10 +118,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                         <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{` · ${r.owner ?? "N/A"}`}</p>
                       </Td>
                       <Td>
-                        <div className="flex items-center gap-3">
-                          <Avatar name={r.learner} />
-                          {r.learnerId ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
-                        </div>
+                        {r.learnerId ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
                       </Td>
                       <Td className="text-right font-semibold tabular-nums">{formatMoney(r.grandTotal)}</Td>
                       <Td className="whitespace-nowrap">

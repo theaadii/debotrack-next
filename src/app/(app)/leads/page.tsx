@@ -5,11 +5,11 @@ import { Suspense } from "react";
 import { Columns3, List } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
-import { leadFiltersFrom, listLeads } from "@/server/leads";
+import { leadFiltersFrom, listLeads, recentCsvBatches } from "@/server/leads";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, Select } from "@/components/ui/field";
-import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
+import { Select } from "@/components/ui/field";
+import { FilterBar, FilterField, buildChips, rangeText } from "@/components/filters/filter-bar";
 import { text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
@@ -24,7 +24,7 @@ import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
 import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Leads" };
@@ -40,7 +40,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const sort = filters.sort;
 
   const pageSize = await getPageSize();
-  const [options, { rows, total }] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : pageSize)]);
+  const [options, { rows, total }, csvBatches] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : pageSize), recentCsvBatches(session, filters.csv)]);
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
 
@@ -58,10 +58,9 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
     { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
-    { key: "min_fee", label: "Fee from", value: filters.minFee ? formatMoney(filters.minFee) : undefined },
-    { key: "max_fee", label: "Fee up to", value: filters.maxFee ? formatMoney(filters.maxFee) : undefined },
-    { key: "from", label: "From", value: filters.from },
-    { key: "to", label: "To", value: filters.to },
+    { key: "degree", label: "Degree", value: filters.degree },
+    { key: "csv", label: "CSV", value: filters.csv && (csvBatches.find((b) => b.code.toLowerCase() === filters.csv!.toLowerCase())?.title ?? filters.csv) },
+    { key: ["from", "to"], label: "Lead date", value: rangeText(filters.from, filters.to) },
   ]);
   const filtersActive = chips.length > 0;
   const allScope = session.user.viewScope === "all";
@@ -175,10 +174,20 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               </Select>
             </FilterField>
           )}
-          <FilterField label="Fee from (₹)"><Input name="min_fee" type="number" min={0} step={1000} defaultValue={filters.minFee} className="w-full" /></FilterField>
-          <FilterField label="Fee up to (₹)"><Input name="max_fee" type="number" min={0} step={1000} defaultValue={filters.maxFee} className="w-full" /></FilterField>
-          <FilterField label="Lead from"><DateInput name="from" defaultValue={filters.from ?? ""} /></FilterField>
-          <FilterField label="Lead to"><DateInput name="to" defaultValue={filters.to ?? ""} /></FilterField>
+          <FilterField label="Degree">
+            <Select name="degree" defaultValue={filters.degree} className="w-full">
+              <option value="">All degrees</option>
+              {options.degrees.map((d) => <option key={d} value={d}>{d}</option>)}
+            </Select>
+          </FilterField>
+          <FilterField label="CSV">
+            {/* The full title is listed; the code typed at import time is searchable too. */}
+            <Select name="csv" defaultValue={filters.csv} className="w-full">
+              <option value="">All CSVs</option>
+              {csvBatches.map((b) => <option key={b.code} value={b.code} data-keywords={b.code}>{b.title}</option>)}
+            </Select>
+          </FilterField>
+          <FilterField label="Lead date"><DateRangeInput defaultFrom={filters.from} defaultTo={filters.to} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

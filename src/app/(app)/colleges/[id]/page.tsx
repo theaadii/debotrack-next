@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ExternalLink } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { allDegrees, getCollegeProfile } from "@/server/colleges";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -12,19 +11,10 @@ import { EmptyState, PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { Flash } from "@/components/flash";
 import { MapDegrees } from "@/components/colleges/map-degrees";
 import { DetailRow as Row } from "@/components/learners/learner-details";
-import { formatDate, initials, parseId } from "@/lib/utils";
+import { formatDate, parseId } from "@/lib/utils";
 import { mapDegreesAction } from "../actions";
 
 export const metadata: Metadata = { title: "College" };
-
-/** The stored website as a safe link (http or https only), or null when it isn't one. */
-function websiteLink(raw: string | null) {
-  if (!raw) return null;
-  const href = /^[a-z][a-z0-9+.-]*:/i.test(raw) ? raw : `https://${raw}`;
-  if (!URL.canParse(href)) return null;
-  const url = new URL(href);
-  return url.protocol === "http:" || url.protocol === "https:" ? { href: url.href, label: url.host + (url.pathname === "/" ? "" : url.pathname) } : null;
-}
 
 export default async function CollegePage({ params }: PageProps<"/colleges/[id]">) {
   const session = await requirePermission("learners.view");
@@ -35,7 +25,6 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
   const { college: c } = p;
   const manage = session.can("learners.manage");
   const mayMap = manage || session.can("settings.pipeline");
-  const site = websiteLink(c.website);
   const choices = mayMap ? await allDegrees() : [];
 
   const totals = [
@@ -49,24 +38,18 @@ export default async function CollegePage({ params }: PageProps<"/colleges/[id]"
       <Suspense><Flash /></Suspense>
       <PageHeader
         title={c.name}
-        subtitle={c.city ?? "N/A"}
         back="/colleges"
+        stackBack
         crumbs={[{ label: "Learners", href: "/learners" }, { label: "Schools & Colleges", href: "/colleges" }, { label: c.name }]}
         actions={manage ? <ButtonLink href={`/colleges/${id}/edit`} variant="secondary">Edit</ButtonLink> : undefined}
       />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
         <div className="order-1 space-y-4">
           <Card>
-            <div className="mb-3 flex items-center gap-3">
-              <span className="flex h-11 w-11 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand">{initials(c.name)}</span>
-              <CardTitle>Details</CardTitle>
-            </div>
+            <CardTitle className="mb-3">College Details</CardTitle>
             <dl className="divide-y divide-border">
               <Row label="Name">{c.name}</Row>
               <Row label="City">{c.city}</Row>
-              <Row label="Website">
-                {site ? <a href={site.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-brand hover:underline">{site.label}<ExternalLink size={13} aria-hidden /></a> : c.website ?? <Blank />}
-              </Row>
               <Row label="Added">{formatDate(c.createdAt)}</Row>
             </dl>
           </Card>

@@ -17,6 +17,12 @@ export const isoDate = (v: P): string | undefined => {
   return s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : undefined;
 };
 
+/** One click in a date-range picker: the first click starts a range, the second ends it (an earlier second click swaps the ends), a click after a full range starts over. */
+export function nextRange(from: string, to: string, picked: string): { from: string; to: string } {
+  if (!from || to) return { from: picked, to: "" };
+  return picked < from ? { from: picked, to: from } : { from, to: picked };
+}
+
 export function oneOf<T extends string>(v: P, allowed: readonly T[]): T | undefined {
   const s = text(v);
   return allowed.find((a) => a === s);

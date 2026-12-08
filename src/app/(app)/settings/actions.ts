@@ -313,22 +313,20 @@ type ListKind = keyof typeof LISTS;
 // `kind` arrives from the browser (a bound argument), so it is checked, never trusted.
 const listOf = (kind: unknown) => (kind === "degree" || kind === "branch" || kind === "designation" ? LISTS[kind] : null);
 
-/** Adds or renames an entry. A designation also saves "has a branch". */
-export async function saveListItemAction(kind: ListKind, id: number | null, form: FormData) {
-  await requirePermission("settings.pipeline");
-  const l = listOf(kind);
-  if (!l) return back(EDU, { error: "Unknown list." });
-  const name = tidy(str(form, "name"));
-  if (!name) return back(EDU, { error: "Enter a name." });
-  if (name.length > LIMITS.short) return back(EDU, { error: `Keep the name to ${LIMITS.short} characters.` });
+/** Adds (`id` null) or renames one entry; a designation also saves "has a branch". Returns the problem, if any. */
+async function saveListItem(kind: ListKind, id: number | null, rawName: string, hasBranch: boolean): Promise<string | null> {
+  const l = LISTS[kind];
+  const name = tidy(rawName);
+  if (!name) return "Enter a name.";
+  if (name.length > LIMITS.short) return `Keep the name to ${LIMITS.short} characters.`;
   // Same matching as imports use ("B.E." = "BE"), so the list never holds two spellings of one entry.
   const others = await db.select({ id: l.table.id, name: l.table.name, sortOrder: l.table.sortOrder }).from(l.table);
   const dup = others.find((o) => o.id !== id && listKey(o.name) === listKey(name));
-  if (dup) return back(EDU, { error: `"${name}" is already in the list as "${dup.name}".` });
-  const flags = kind === "designation" ? { hasBranch: form.get("has_branch") === "on" } : {};
+  if (dup) return `"${name}" is already in the list as "${dup.name}".`;
+  const flags = kind === "designation" ? { hasBranch } : {};
   if (id) {
     const old = others.find((o) => o.id === id);
-    if (!old) return back(EDU, { error: "That entry no longer exists." });
+    if (!old) return "That entry no longer exists.";
     await db.transaction(async (tx) => {
       await tx.update(l.table).set({ name, ...flags }).where(eq(l.table.id, id));
       if (old.name !== name) await l.rename(tx, old.name, name);
@@ -337,18 +335,44 @@ export async function saveListItemAction(kind: ListKind, id: number | null, form
     // New entries go to the end of the list.
     await db.insert(l.table).values({ name, sortOrder: Math.max(0, ...others.map((o) => o.sortOrder)) + 1, ...flags });
   }
+  return null;
+}
+
+/**
+ * The page's one Save: every pending add / rename across the three lists. Each is saved on its own, so one refused
+ * entry (a duplicate, say) doesn't drop the rest; `errors` says which, keyed "kind:id" ("kind:new" for an added one).
+ */
+export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
+  await requirePermission("settings.pipeline");
+  const errors: Record<string, string> = {};
+  if (!Array.isArray(edits) || edits.length > 500) return { ok: false, error: "Nothing to save.", errors };
+  for (const e of edits) {
+    const kind = typeof e?.kind === "string" && listOf(e.kind) ? (e.kind as ListKind) : null;
+    const key = `${e?.kind}:${e?.id ?? "new"}`;
+    if (!kind || typeof e.name !== "string" || !(e.id === null || (Number.isInteger(e.id) && e.id > 0))) errors[key] = "Unknown list.";
+    else {
+      try {
+        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true);
+        if (problem) errors[key] = problem;
+      } catch (err) {
+        console.error("saveListsAction", key, err);
+        errors[key] = "Could not save this one.";
+      }
+    }
+  }
   revalidatePath(EDU);
-  redirect(`${EDU}?saved=saved`);
+  const failed = Object.keys(errors).length;
+  return { ok: failed === 0, error: failed ? `${failed} ${failed === 1 ? "change was" : "changes were"} not saved. See the fields marked in red.` : undefined, errors };
 }
 
 /** Removes it from the list. Records that have it keep it (it still shows on their dropdown). */
-export async function deleteListItemAction(kind: ListKind, id: number) {
+export async function deleteListItemAction(kind: ListKind, id: number): Promise<{ ok: boolean; error?: string }> {
   await requirePermission("settings.pipeline");
   const l = listOf(kind);
-  if (!l) return back(EDU, { error: "Unknown list." });
+  if (!l) return { ok: false, error: "Unknown list." };
   await db.delete(l.table).where(eq(l.table.id, id));
-  revalidatePath(EDU);
-  redirect(`${EDU}?saved=deleted`);
+  revalidatePath(EDU); // no redirect: it would remount the page and wipe the other unsaved edits
+  return { ok: true };
 }
 
 /** Saves a new order (from dragging in Settings): `ids` in the order they should be offered. */

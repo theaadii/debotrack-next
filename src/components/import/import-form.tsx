@@ -203,7 +203,7 @@ function ImportFormBody({
           {mode === "connections"
             ? "Columns: Name, Designation, Phone, Email, School / College, Notes. The School / College must already be in the college list."
             : mode === "colleges"
-            ? "Columns: Name, City, Website. Names already in the list are skipped."
+            ? "Columns: Name, City. Names already in the list are skipped."
             : "Required: Learner Name, and a Phone or an Email (at least one). Everything else is optional and saved as empty when missing. Type is Student unless it says Working professional; a student's School / College must be in the college list, a professional's company is any text. Your own file works too: columns are matched by their titles, in any order."}
         </p>
         <div className="flex gap-2">

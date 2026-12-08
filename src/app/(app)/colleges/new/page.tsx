@@ -3,6 +3,8 @@ import { requirePermission } from "@/lib/auth";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 import { ActionForm, FormGrid, TextField } from "@/components/forms";
+import { MapDegreesField } from "@/components/colleges/map-degrees";
+import { allDegrees } from "@/server/colleges";
 import { createCollegeAction } from "../../learners/actions";
 
 export const metadata: Metadata = { title: "Add college" };
@@ -17,7 +19,7 @@ export default async function NewCollegePage() {
           <FormGrid>
             <TextField name="name" label="Name" required className="md:col-span-2" />
             <TextField name="city" label="City" />
-            <TextField name="website" label="Website" type="url" placeholder="https://" />
+            <MapDegreesField degrees={await allDegrees()} />
           </FormGrid>
         </ActionForm>
       </Card>

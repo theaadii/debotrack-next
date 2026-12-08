@@ -17,6 +17,7 @@ export const useCloseSheet = () => useContext(CloseCtx);
  */
 export function Sheet({
   label,
+  labelText,
   title,
   variant = "secondary",
   position = "bottom",
@@ -26,6 +27,8 @@ export function Sheet({
   children,
 }: {
   label: React.ReactNode;
+  /** Accessible name for the button when `label` is only an icon or a short word that needs context. */
+  labelText?: string;
   title: string;
   variant?: "primary" | "secondary";
   position?: "bottom" | "center";
@@ -62,7 +65,7 @@ export function Sheet({
 
   return (
     <>
-      <Button type="button" variant={variant} onClick={() => dialog.current?.showModal()}>{label}</Button>
+      <Button type="button" variant={variant} aria-label={labelText} onClick={() => dialog.current?.showModal()}>{label}</Button>
       <dialog
         ref={dialog}
         onClose={onClose}

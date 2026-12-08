@@ -5,7 +5,8 @@ import { Check, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { controlClass } from "./control";
 
-type Opt = { value: string; label: string; disabled: boolean };
+/** `keys`: extra words the search box also matches (an option's `data-keywords`, e.g. a short code beside a long name). */
+type Opt = { value: string; label: string; disabled: boolean; keys: string };
 
 const text = (n: React.ReactNode): string =>
   typeof n === "string" || typeof n === "number" ? String(n) : Array.isArray(n) ? n.map(text).join("") : isValidElement<{ children?: React.ReactNode }>(n) ? text(n.props.children) : "";
@@ -14,9 +15,9 @@ const text = (n: React.ReactNode): string =>
 function readOptions(children: React.ReactNode): Opt[] {
   const out: Opt[] = [];
   Children.forEach(children, (c) => {
-    if (!isValidElement<{ children?: React.ReactNode; value?: string | number; disabled?: boolean }>(c)) return;
+    if (!isValidElement<{ children?: React.ReactNode; value?: string | number; disabled?: boolean; "data-keywords"?: string }>(c)) return;
     if (c.type === Fragment) out.push(...readOptions(c.props.children));
-    else if (c.type === "option") out.push({ value: String(c.props.value ?? text(c.props.children)), label: text(c.props.children), disabled: !!c.props.disabled });
+    else if (c.type === "option") out.push({ value: String(c.props.value ?? text(c.props.children)), label: text(c.props.children), disabled: !!c.props.disabled, keys: c.props["data-keywords"] ?? "" });
   });
   return out;
 }
@@ -35,6 +36,7 @@ type Props = React.SelectHTMLAttributes<HTMLSelectElement> & {
 
 // Options are read from <option> children (also inside fragments and arrays), mirroring <select>: wrap them in a component and the list is empty.
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const matches = (o: Opt, q: string) => !q || norm(o.label).includes(norm(q)) || norm(o.keys).includes(norm(q));
 
 /**
  * The app's dropdown. Same props as <select> and used the same way (children are <option>s, `name` posts with the form,
@@ -50,7 +52,7 @@ export function Select({ className, children, unstyled, searchable = true, id, v
   const search = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
   // Matching ignores case, spaces and dots ("b e" finds "B.E."); indexes stay those of `options`.
-  const shown = (i: number) => !query || norm(options[i]!.label).includes(norm(query));
+  const shown = (i: number) => matches(options[i]!, query);
   const listId = useId();
   const controlled = value !== undefined;
   const [own, setOwn] = useState(String(defaultValue ?? options[0]?.value ?? ""));
@@ -212,6 +214,10 @@ export function Select({ className, children, unstyled, searchable = true, id, v
         ref={pop}
         id={listId}
         popover="auto"
+        // Inside a wrapping <label> (the filter panel) a click on an option would bubble to it, which re-clicks the trigger
+        // and reopens the list right after pick() closed it. Cancelling the click's default stops that label activation.
+        // Keep in sync: label-click workaround, also in date-input.tsx and date-range-input.tsx.
+        onClick={(e) => e.preventDefault()}
         onToggle={(e) => {
           // Opening (by click, key or the browser) starts on the chosen option, with an empty search box in focus.
           const isOpen = e.newState === "open";
@@ -238,7 +244,7 @@ export function Select({ className, children, unstyled, searchable = true, id, v
             onChange={(e) => {
               const q = e.target.value;
               setQuery(q);
-              const first = options.findIndex((o) => !o.disabled && (!q || norm(o.label).includes(norm(q))));
+              const first = options.findIndex((o) => !o.disabled && matches(o, q));
               setActive(first);
               if (first >= 0) reveal(first);
             }}
