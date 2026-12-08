@@ -32,6 +32,7 @@ export default async function RolesPage() {
                   <Td>
                     <Link href={`/settings/roles/${r.id}/edit`} className="hover:opacity-80" aria-label={`Edit ${r.name}`}><RoleBadge name={r.name} level={r.level} /></Link>
                     <p className="text-xs text-muted-foreground">{r.description ?? "N/A"}</p>
+                    {r.level === SUPER_LEVEL && <p className="text-xs font-semibold text-muted-foreground">Locked: always full access, can&apos;t be deleted.</p>}
                   </Td>
                   <Td className="tabular-nums">{r.level}</Td>
                   <Td>{r.type === "all" ? <Badge tone="neutral">Full access</Badge> : <Badge tone="muted">{r.count.length} permissions</Badge>}</Td>
@@ -40,7 +41,7 @@ export default async function RolesPage() {
                   <Td>
                     <div className="flex justify-end">
                       <form action={deleteRoleAction.bind(null, r.id)}>
-                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}`} disabled={r.members > 0 || r.level === SUPER_LEVEL} title={r.level === SUPER_LEVEL ? "The Super Admin role can't be deleted" : r.members > 0 ? "Move its users to another role first" : undefined}><Trash2 size={16} /></ConfirmButton>
+                        <ConfirmButton message={`Delete the role ${r.name}?`} variant="ghost" size="icon" aria-label={`Delete ${r.name}${r.level === SUPER_LEVEL ? " (locked: the Super Admin role can't be deleted)" : r.members > 0 ? " (not allowed: it still has users)" : ""}`} disabled={r.members > 0 || r.level === SUPER_LEVEL} title={r.level === SUPER_LEVEL ? "The Super Admin role can't be deleted" : r.members > 0 ? "Move its users to another role first" : undefined}><Trash2 size={16} /></ConfirmButton>
                       </form>
                     </div>
                   </Td>

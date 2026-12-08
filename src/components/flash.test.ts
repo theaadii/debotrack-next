@@ -17,6 +17,8 @@ const { Flash } = await import("./flash");
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 // react-dom touches window.event and window.HTMLIFrameElement even when nothing is rendered.
 vi.stubGlobal("window", { HTMLIFrameElement: class {} });
+// Flash looks up a remembered list address when it strips the flash from a bare list URL.
+vi.stubGlobal("sessionStorage", { getItem: () => null });
 // Flash renders nothing, so React only needs a container it can attach listeners to.
 const noop = { addEventListener() {}, removeEventListener() {} };
 // A minimal document.cookie: setting "name=; Max-Age=0" clears it, like the browser.

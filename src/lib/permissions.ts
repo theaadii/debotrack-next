@@ -58,6 +58,11 @@ export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) 
 
 /** The one Super Admin's level. Higher numbers rank lower; a user manages only people at their own level or below. */
 export const SUPER_LEVEL = 1;
+/** The seeded Administrator and Counsellor roles' levels. */
+export const ADMIN_LEVEL = 2;
+export const COUNSELLOR_LEVEL = 3;
+/** The lowest rank (highest number) a role can be given. */
+export const MAX_LEVEL = 99;
 
 export type AccessInfo = {
   permissionType: "all" | "custom";

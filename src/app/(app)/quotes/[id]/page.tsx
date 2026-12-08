@@ -36,6 +36,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       <PageHeader
         title={q.subject}
         subtitle={quoteNumber(q.id)}
+        back="/quotes"
         crumbs={[{ label: "Quotes", href: "/quotes" }, { label: quoteNumber(q.id) }]}
         actions={
           <>

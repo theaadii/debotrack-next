@@ -6,7 +6,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { DEFAULT_BRANCHES, DEFAULT_DEGREES } from "../lib/education";
-import { SUPER_LEVEL } from "../lib/permissions";
+import { ADMIN_LEVEL, COUNSELLOR_LEVEL, SUPER_LEVEL } from "../lib/permissions";
 import { config } from "dotenv";
 import { createClient } from "@supabase/supabase-js";
 import { drizzle } from "drizzle-orm/node-postgres";
@@ -37,8 +37,8 @@ async function main() {
   if (await isEmpty(s.roles)) {
     await db.insert(s.roles).values([
       { name: "Super Admin", description: "Full access, and the only one who can change roles and permissions", permissionType: "all", permissions: [], viewScope: "all", level: SUPER_LEVEL },
-      { name: "Administrator", description: "Full access", permissionType: "all", permissions: [], viewScope: "all", level: 2 },
-      { name: "Counsellor", description: "Works the leads assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own", level: 3 },
+      { name: "Administrator", description: "Full access", permissionType: "all", permissions: [], viewScope: "all", level: ADMIN_LEVEL },
+      { name: "Counsellor", description: "Works the leads assigned to them", permissionType: "custom", permissions: COUNSELLOR_PERMISSIONS, viewScope: "own", level: COUNSELLOR_LEVEL },
     ]);
   }
 

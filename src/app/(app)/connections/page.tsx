@@ -30,6 +30,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
   clampPage(page, total, pageSize, hrefFor, sp.saved);
 
   const manage = session.can("connections.manage");
+  const mayOpenCollege = session.can("learners.view");
   const groups = new Map<string, typeof rows>();
   for (const r of rows) groups.set(r.institution ?? "N/A", [...(groups.get(r.institution ?? "N/A") ?? []), r]);
 
@@ -62,7 +63,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
           {[...groups.entries()].map(([institution, people]) => (
             <Card key={institution} className="p-0">
               <h2 className="border-b border-border px-4 py-3 text-sm font-bold">
-                {people[0]!.collegeId ? <Link href={`/colleges/${people[0]!.collegeId}`} className="rounded-sm underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{institution}</Link> : institution}{" "}
+                {people[0]!.collegeId && mayOpenCollege ? <Link href={`/colleges/${people[0]!.collegeId}`} className="rounded-sm underline-offset-4 hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">{institution}</Link> : institution}{" "}
                 <span className="font-normal text-muted-foreground">· {people[0]!.inInstitution}</span>
               </h2>
               <ul className="divide-y divide-border">

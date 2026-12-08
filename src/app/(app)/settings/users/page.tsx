@@ -18,6 +18,7 @@ export default async function UsersPage() {
       <UsersTable
         rows={rows}
         meId={me.user.id}
+        meLevel={me.user.level}
         emailReady={emailConfigured()}
         setActive={setUserActiveAction}
         bulkDelete={bulkDeleteUsersAction}

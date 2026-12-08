@@ -3,11 +3,12 @@ import { and, asc, count, eq, gte, inArray, isNull, lt, lte, or } from "drizzle-
 import { db } from "@/db";
 import { colleges, learners } from "@/db/schema";
 import type { Session } from "@/lib/auth";
+import { ADMIN_LEVEL } from "@/lib/permissions";
 import { learnerScope } from "@/server/scope";
 import { cycleStart, nextYear, rolloverCycle } from "@/lib/year-rollover";
 
 /** Only the Super Admin and Administrator levels move students up a year (and they must be allowed to edit learners). */
-export const canRollYears = (s: Session) => s.user.level <= 2 && s.can("learners.manage");
+export const canRollYears = (s: Session) => s.user.level <= ADMIN_LEVEL && s.can("learners.manage");
 
 /** Students still to look at this cycle: in 1st-5th year, not yet moved or kept this year, and added before the window opened. */
 function pending(session: Session, cycle: number) {

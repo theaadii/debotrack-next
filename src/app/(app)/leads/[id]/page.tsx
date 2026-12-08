@@ -3,7 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { CalendarClock, CheckCircle2, Circle, Info, StickyNote } from "lucide-react";
-import { requireSession } from "@/lib/auth";
+import { requirePermission } from "@/lib/auth";
+import { text } from "@/lib/list-params";
 import { getLead, getLeadActivities } from "@/server/leads";
 import { getOptions } from "@/server/options";
 import { Card, CardTitle } from "@/components/ui/card";
@@ -21,10 +22,10 @@ import { addActivityAction, deleteLeadAction, toggleActivityAction } from "../ac
 
 export const metadata: Metadata = { title: "Lead" };
 
-export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
-  const session = await requireSession();
-  if (!session.can("leads.view")) return notFound();
+export default async function LeadPage({ params, searchParams }: PageProps<"/leads/[id]">) {
+  const session = await requirePermission("leads.view");
   const id = parseId((await params).id);
+  const openFollowUp = text((await searchParams).followup) === "1"; // the leads list's "Add follow-up"
   if (!Number.isInteger(id)) notFound();
   const lead = await getLead(session, id);
   if (!lead) notFound();
@@ -48,7 +49,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         actions={
           <>
             {canLog && (
-              <Sheet label="Follow-up" variant="primary" title="Add a note or plan a follow-up" position="center">
+              <Sheet label="Follow-up" variant="primary" title="Add a note or plan a follow-up" position="center" openParam="followup" initialOpen={openFollowUp}>
                 <ActivityForm action={addActivityAction.bind(null, id)} types={options.activityTypes} />
               </Sheet>
             )}
@@ -96,7 +97,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           </dl>
         </Card>
 
-        <Card className="lg:col-span-2">
+        <Card id="activity-log" className="scroll-mt-4 lg:col-span-2">
           <CardTitle className="mb-3">Activity log</CardTitle>
           {timeline.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>

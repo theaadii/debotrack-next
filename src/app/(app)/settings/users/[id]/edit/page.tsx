@@ -1,6 +1,6 @@
 import { parseId } from "@/lib/utils";
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { requirePermission } from "@/lib/auth";
 import { SUPER_LEVEL } from "@/lib/permissions";
 import { getUser, roleNames } from "@/server/settings";
@@ -20,6 +20,8 @@ export default async function EditUserPage({ params }: PageProps<"/settings/user
   if (!Number.isInteger(id)) notFound();
   const [u, all] = await Promise.all([getUser(id), roleNames()]);
   if (!u) notFound();
+  // Someone who ranks above you can't be changed (the save would be refused), so don't open the form.
+  if ((all.find((r) => r.id === u.roleId)?.level ?? 99) < me.user.level) redirect("/forbidden");
   // Their own role stays on the list; otherwise only roles at your level or below, never the Super Admin's.
   const rs = all.filter((r) => r.id === u.roleId || (r.level > SUPER_LEVEL && r.level >= me.user.level));
   return (

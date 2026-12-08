@@ -7,7 +7,14 @@ import { destroySession } from "@/lib/auth";
  */
 export async function POST(request: NextRequest) {
   const origin = request.headers.get("origin");
-  if (origin && new URL(origin).host !== request.headers.get("host")) return new NextResponse(null, { status: 403 });
+  if (origin) {
+    // "Origin: null" (sandboxed or cross-origin redirects) isn't a URL.
+    try {
+      if (new URL(origin).host !== request.headers.get("host")) return new NextResponse(null, { status: 403 });
+    } catch {
+      return new NextResponse(null, { status: 403 });
+    }
+  }
   await destroySession();
   return NextResponse.redirect(new URL("/login", request.url), 303);
 }

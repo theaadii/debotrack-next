@@ -1,12 +1,12 @@
 import "server-only";
-import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, isNotNull, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db, type DbOrTx } from "@/db";
 import { activities, activityTypes, batches, colleges, leadSources, leads, learners, pipelineStages, programs, users } from "@/db/schema";
 import type { Session } from "@/lib/auth";
 import { isoDate, likeTerm, num, oneOf, text } from "@/lib/list-params";
 import { phoneSearch } from "@/lib/phone";
-import { istDay, leadScope } from "./scope";
+import { istDay, istToday, leadScope } from "./scope";
 
 export type LeadFilters = {
   q?: string;
@@ -163,6 +163,27 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
       .where(where),
   ]);
   return { rows, total };
+}
+
+/**
+ * The next open follow-up (a dated, not-done activity logged by a person) of each given lead: the earliest, so an overdue one wins.
+ * One query for the whole page. `when` is decided by the database in IST, so no clock is read while rendering.
+ */
+export async function nextFollowUps(leadIds: number[]) {
+  const out = new Map<number, { startsAt: Date; when: "overdue" | "today" | "upcoming" }>();
+  if (leadIds.length === 0) return out;
+  const day = istDay(activities.startsAt);
+  const rows = await db
+    .selectDistinctOn([activities.leadId], {
+      leadId: activities.leadId,
+      startsAt: activities.startsAt,
+      when: sql<"overdue" | "today" | "upcoming">`case when ${day} < ${istToday} then 'overdue' when ${day} = ${istToday} then 'today' else 'upcoming' end`,
+    })
+    .from(activities)
+    .where(and(inArray(activities.leadId, leadIds), eq(activities.type, "user"), eq(activities.done, false), isNotNull(activities.startsAt)))
+    .orderBy(activities.leadId, asc(activities.startsAt));
+  for (const r of rows) if (r.leadId && r.startsAt) out.set(r.leadId, { startsAt: r.startsAt, when: r.when });
+  return out;
 }
 
 /**

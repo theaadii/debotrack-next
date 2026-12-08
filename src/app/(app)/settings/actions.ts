@@ -9,7 +9,7 @@ import { activityTypes, branches, connections, degrees, designations, leadSource
 import { passwordProblem, requirePermission, requireSession, type Session } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
-import { ALL_PERMISSIONS, rankProblem, SUPER_LEVEL } from "@/lib/permissions";
+import { ALL_PERMISSIONS, MAX_LEVEL, rankProblem, SUPER_LEVEL } from "@/lib/permissions";
 import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
@@ -18,7 +18,7 @@ import { sendCredentials } from "@/server/credentials-email";
 import { redirectWithError } from "@/server/flash";
 import { isStale, STALE } from "@/server/version";
 import { listKey } from "@/lib/education";
-import { bulkIds, type BulkResult } from "@/lib/list-params";
+import { bulkIds, SEND_BATCH, type BulkResult, type SendResult } from "@/lib/list-params";
 
 /** Back to `path` with an error toast (the text goes in a cookie, not the URL). */
 const back = (path: string, { error }: { error: string }) => redirectWithError(path, error);
@@ -185,8 +185,11 @@ async function sendLoginDetails(id: number): Promise<string | null> {
   return sent.ok ? null : `${u.name}: the password was changed but the email failed (${sent.error}); set a new password on their edit page.`;
 }
 
-/** Emails login details to the selected users. Nothing happens until email sending is set up. */
-export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<BulkResult> {
+/**
+ * Emails login details to the selected users, at most SEND_BATCH per call (the first ones; the rest are counted in
+ * `remaining` for the caller to send again). Nothing happens until email sending is set up.
+ */
+export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<SendResult> {
   const me = await requireSession();
   if (!me.can("settings.users")) return { ok: false, error: "You don't have permission to change users." };
   if (!emailConfigured()) return { ok: false, error: "Email sending isn't set up yet, so nothing was sent and no password changed." };
@@ -194,16 +197,19 @@ export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<BulkR
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   if (ids.includes(me.user.id)) return { ok: false, error: "That would replace your own password. Untick yourself." };
   if (await ranksAbove(me, ids)) return { ok: false, error: "Someone selected ranks above you, so you can't change their password." };
-  const problems: string[] = [];
-  let sent = 0;
-  for (const id of ids) {
-    const problem = await sendLoginDetails(id);
-    if (problem) problems.push(problem);
-    else sent++;
+  const batch = ids.slice(0, SEND_BATCH);
+  const remaining = ids.length - batch.length;
+  const done: number[] = [];
+  const failed: { id: number; reason: string }[] = [];
+  for (const id of batch) {
+    const reason = await sendLoginDetails(id);
+    if (reason) failed.push({ id, reason });
+    else done.push(id);
   }
   revalidatePath("/settings/users");
-  if (sent === 0) return { ok: false, error: problems.slice(0, 3).join(" ") || "Nothing was sent." };
-  return { ok: true, count: sent, ...(problems.length ? { error: problems.slice(0, 3).join(" ") } : {}) };
+  const error = failed.slice(0, 3).map((f) => f.reason).join(" ") || undefined;
+  if (done.length === 0) return { ok: false, error: error ?? "Nothing was sent.", done, failed, remaining };
+  return { ok: true, count: done.length, ...(error ? { error } : {}), done, failed, remaining };
 }
 
 // ------------------------------------------------------------------ roles
@@ -222,7 +228,7 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
   // The Super Admin role is fixed: level 1 and full access. Every other role takes level 2 or more.
   const isSuper = saved?.level === SUPER_LEVEL;
   const level = isSuper ? SUPER_LEVEL : (optionalInt(form, "level") ?? 0);
-  if (!isSuper && !(level >= 2 && level <= 99)) return { fieldErrors: { level: "Enter a level from 2 to 99 (1 is the Super Admin)." }, error: "Please fix the highlighted fields.", values: echo(form) };
+  if (!isSuper && !(level > SUPER_LEVEL && level <= MAX_LEVEL)) return { fieldErrors: { level: `Enter a level from ${SUPER_LEVEL + 1} to ${MAX_LEVEL} (${SUPER_LEVEL} is the Super Admin).` }, error: "Please fix the highlighted fields.", values: echo(form) };
 
   const permissionType = isSuper || str(form, "permission_type") === "all" ? "all" : "custom";
   const permissions = form.getAll("permissions").filter((p): p is string => typeof p === "string" && ALL_PERMISSIONS.includes(p));

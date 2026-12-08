@@ -106,7 +106,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
                           id: r.learnerId, leadId: r.id, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner,
                           badge: <StageBadge name={r.stage} kind={r.stageKind} />,
                           stats: [{ label: "Final fee", value: formatMoney(r.finalFee ?? r.courseFee) }],
-                          canCreateEnquiry: false,
+                          canCreateEnquiry: false, canOpenProfile: session.can("learners.view"),
                         }}
                       >
                         <div className="min-w-0">

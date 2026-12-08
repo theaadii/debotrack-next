@@ -194,7 +194,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             {d.latest.length === 0 ? (
               <EmptyState
                 title="No leads yet"
-                hint="Add the first one, or import your learners from a spreadsheet."
+                hint={session.can("leads.create") ? "Add the first one, or import your learners from a spreadsheet." : undefined}
                 action={
                   session.can("leads.create") ? (
                     <Link href="/leads/new" className="text-sm font-semibold text-brand underline">
@@ -228,7 +228,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Card>
             <CardTitle className="mb-3">Upcoming &amp; ongoing batches</CardTitle>
             {d.upcomingBatches.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No open batches. Add one under Programs.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">No open batches.{session.can("programs.manage") && " Add one under Programs."}</p>
             ) : (
               <ul className="divide-y divide-border">
                 {d.upcomingBatches.map((b) => (

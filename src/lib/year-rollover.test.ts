@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleStart, nextYear, rolloverCycle } from "./year-rollover";
+import { cycleStart, handEditedYear, nextYear, rolloverCycle } from "./year-rollover";
 import { GRADUATE } from "./year";
 
 describe("year roll-over window", () => {
@@ -18,6 +18,13 @@ describe("year roll-over window", () => {
   });
   it("opens at midnight IST on 15 June", () => {
     expect(cycleStart(2026).toISOString()).toBe("2026-06-14T18:30:00.000Z");
+  });
+});
+
+describe("handEditedYear", () => {
+  it("marks the student handled inside the window only", () => {
+    expect(handEditedYear(new Date("2026-07-10T10:00:00+05:30"))).toEqual({ yearRolledIn: 2026 });
+    expect(handEditedYear(new Date("2026-12-07T10:00:00+05:30"))).toEqual({});
   });
 });
 

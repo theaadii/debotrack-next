@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
+import { asLeft } from "@/components/list/remember-list";
 
 const MESSAGES: Record<string, string> = {
   created: "Created.",
@@ -44,7 +45,8 @@ export function Flash() {
     const next = new URLSearchParams(params.toString());
     next.delete("saved");
     next.delete("error");
-    router.replace(next.size ? `${pathname}?${next}` : pathname, { scroll: false });
+    // Nothing else in the address: a list (after a save or delete) comes back filtered the way it was left.
+    router.replace(next.size ? `${pathname}?${next}` : asLeft(pathname), { scroll: false });
   }, [saved, problem, params, pathname, router]);
 
   return null;

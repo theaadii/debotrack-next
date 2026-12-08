@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bulkIds, nextRange, pageFrom, pageSizeFrom, patchId } from "./list-params";
+import { bulkIds, isoDate, nextRange, pageFrom, pageSizeFrom, patchId } from "./list-params";
 
 describe("bulkIds (ids sent by select mode)", () => {
   it("ignores anything that isn't an array", () => {
@@ -37,4 +37,14 @@ describe("nextRange (date-range picker clicks)", () => {
   it("the same day twice is a one-day range", () => expect(nextRange("2026-03-10", "", "2026-03-10")).toEqual({ from: "2026-03-10", to: "2026-03-10" }));
   it("an earlier second click swaps the ends", () => expect(nextRange("2026-03-10", "", "2026-03-02")).toEqual({ from: "2026-03-02", to: "2026-03-10" }));
   it("a click after a full range starts over", () => expect(nextRange("2026-03-10", "2026-03-20", "2026-04-01")).toEqual({ from: "2026-04-01", to: "" }));
+});
+
+describe("isoDate (?from= / ?to=)", () => {
+  it.each(["2026-01-31", "2026-12-07", "2028-02-29"])("%s is kept", (v) => expect(isoDate(v)).toBe(v));
+  // Date.parse rolls these over to the next month, which Postgres' ::date then rejects with a 500.
+  it.each(["2026-02-30", "2026-04-31", "2026-02-29", "2026-13-01", "2026-00-10", "2026-01-32", "2026-1-5", "0000-01-01", "0000-12-31", "abc", "", "2026-02-28T10:00"])("%s is dropped", (v) => expect(isoDate(v)).toBeUndefined());
+  it("reads the first of repeated parameters, and undefined", () => {
+    expect(isoDate(["2026-03-05", "x"])).toBe("2026-03-05");
+    expect(isoDate(undefined)).toBeUndefined();
+  });
 });

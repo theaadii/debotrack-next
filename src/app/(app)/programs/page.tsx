@@ -40,7 +40,7 @@ export default async function ProgramsPage({ searchParams }: PageProps<"/program
         }
       />
       {all.length === 0 ? (
-        <Card><EmptyState title="No programs yet" hint="Add your first program, then a batch with its fee. Leads pick their fee from the batch." action={manage ? <ButtonLink href="/programs/new">Add program</ButtonLink> : undefined} /></Card>
+        <Card><EmptyState title="No programs yet" hint={manage ? "Add your first program, then a batch with its fee. Leads pick their fee from the batch." : undefined} action={manage ? <ButtonLink href="/programs/new">Add program</ButtonLink> : undefined} /></Card>
       ) : progs.length === 0 ? (
         <Card><EmptyState title={`No ${PROGRAM_STATUS_LABEL[filter as keyof typeof PROGRAM_STATUS_LABEL].toLowerCase()} programs`} hint="Change the filter at the top to see the others." /></Card>
       ) : (

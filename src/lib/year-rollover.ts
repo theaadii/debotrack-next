@@ -13,6 +13,12 @@ export function rolloverCycle(now: Date = new Date()): number | null {
   return after && before ? y : null;
 }
 
+/** What to also save when someone sets a student's year of study by hand: inside the window they are handled for this cycle (not "pending", not bumped a second time); outside it nothing. */
+export function handEditedYear(now: Date = new Date()): { yearRolledIn?: number } {
+  const cycle = rolloverCycle(now);
+  return cycle === null ? {} : { yearRolledIn: cycle };
+}
+
 /** Midnight (IST) when the window opens: students added after it already have this year's year of study. */
 export const cycleStart = (cycle: number) => new Date(`${cycle}-${String(FROM[0]).padStart(2, "0")}-${FROM[1]}T00:00:00+05:30`);
 

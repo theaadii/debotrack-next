@@ -14,3 +14,11 @@ export const NAV: NavItem[] = [
   { label: "Connections", group: "Catalogue", href: "/connections", icon: BookUser, permission: "connections.view" },
   { label: "Settings", group: "Administration", href: "/settings", icon: Settings, anyOf: ["settings.users", "settings.roles", "settings.pipeline", "notice.manage"] },
 ];
+
+const GROUPS = ["Admissions", "Catalogue", "Administration"] as const;
+
+/** The sidebar for someone who passes `can`: the entries they may open, grouped, with empty groups left out. */
+export function visibleNav(can: (key: string) => boolean) {
+  const items = NAV.filter((i) => (i.permission ? can(i.permission) : i.anyOf ? i.anyOf.some(can) : true));
+  return GROUPS.map((name) => ({ name, items: items.filter((i) => i.group === name) })).filter((g) => g.items.length > 0);
+}

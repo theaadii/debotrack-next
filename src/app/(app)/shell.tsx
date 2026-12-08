@@ -6,7 +6,7 @@ import { MenuDetails } from "@/components/ui/menu-details";
 import { Search } from "lucide-react";
 import { requireSession } from "@/lib/auth";
 import { footerMessage } from "@/server/settings";
-import { NAV } from "@/components/shell/nav";
+import { visibleNav } from "@/components/shell/nav";
 import { NavLink } from "@/components/shell/nav-link";
 import { MobileMenu } from "@/components/shell/mobile-menu";
 import { ThemeToggle } from "@/components/shell/theme-toggle";
@@ -73,10 +73,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
 async function NavLinks() {
   const session = await requireSession();
-  const items = NAV.filter((i) => (i.permission ? session.can(i.permission) : i.anyOf ? i.anyOf.some((k) => session.can(k)) : true));
-  const groups = (["Admissions", "Catalogue", "Administration"] as const)
-    .map((g) => ({ name: g, items: items.filter((i) => i.group === g) }))
-    .filter((g) => g.items.length > 0);
+  const groups = visibleNav(session.can);
   return groups.map((g) => (
     <div key={g.name} role="group" aria-label={g.name} className="mb-3 flex flex-col gap-0.5">
       <p className="px-3 pb-1 pt-2 text-xs font-semibold text-muted-foreground">{g.name}</p>

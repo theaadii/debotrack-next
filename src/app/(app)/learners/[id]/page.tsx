@@ -22,7 +22,7 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
   if (!Number.isInteger(id)) notFound();
   const learner = await getLearner(session, id);
   if (!learner) notFound();
-  const enquiries = await getLearnerLeads(id);
+  const enquiries = await getLearnerLeads(session, id);
   const manage = session.can("learners.manage");
   const mayDelete = manage && (session.user.viewScope === "all" || learner.ownerId === session.user.id);
 
@@ -61,16 +61,18 @@ export default async function LearnerPage({ params }: PageProps<"/learners/[id]"
         <Card className="order-1">
           <div className="mb-3 flex items-baseline justify-between gap-2">
             <CardTitle>Leads</CardTitle>
-            <span className="text-sm text-muted-foreground">{enquiries.length} in total</span>
+            {session.can("leads.view") && <span className="text-sm text-muted-foreground">{enquiries.length} {session.user.viewScope === "own" ? "visible to you" : "in total"}</span>}
           </div>
           {enquiries.length === 0 ? (
-            <EmptyState title="No leads yet" hint="Create one to start tracking this learner through the pipeline." />
+            session.can("leads.view")
+              ? <EmptyState title={session.user.viewScope === "own" ? "No leads visible to you" : "No leads yet"} hint={session.can("leads.create") ? "Create one to start tracking this learner through the pipeline." : undefined} />
+              : <EmptyState title="Leads are hidden" hint="Your role can't view leads." />
           ) : (
             <ul className="divide-y divide-border">
               {enquiries.map((e) => (
                 <li key={e.id} className="flex items-center justify-between gap-3 py-3 text-sm">
                   <div className="min-w-0">
-                    {session.can("leads.view") && (session.user.viewScope === "all" || e.ownerId === session.user.id) ? <Link href={`/leads/${e.id}`} className="truncate font-semibold hover:underline">{niceTitle(e.title)}</Link> : <p className="truncate font-semibold">{niceTitle(e.title)}</p>}
+                    <Link href={`/leads/${e.id}`} className="truncate font-semibold hover:underline">{niceTitle(e.title)}</Link>
                     <p className="text-xs text-muted-foreground">{formatDate(e.createdAt)} · {formatMoney(e.finalFee ?? e.courseFee)}</p>
                   </div>
                   <StageBadge name={e.stage} kind={e.kind} />

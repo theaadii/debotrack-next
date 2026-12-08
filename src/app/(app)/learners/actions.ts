@@ -11,6 +11,7 @@ import { addedContacts, keysFor, splitList } from "@/lib/phone";
 import { optional, optionalInt, tidy, str } from "@/lib/utils";
 import { collegeErrors, learnerErrors } from "@/lib/validate";
 import { parseYear } from "@/lib/year";
+import { handEditedYear } from "@/lib/year-rollover";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { askAboutMatch, fillBlankDetails, findCollegeByName, insertLearner, ownerAllowed, readPlace } from "@/server/learner-service";
 import { learnerScope, ownedLearnerScope } from "@/server/scope";
@@ -80,7 +81,7 @@ export async function updateLearnerAction(id: number, _prev: FormState, form: Fo
     if (isStale(form, "learner", saved)) return STALE;
     await tx
       .update(learners)
-      .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
+      .set({ name: l.name, phones: l.phones, emails: l.emails, ...keysFor(l.phones, l.emails), ...place, ...(place.year !== null && place.year !== saved.year ? handEditedYear() : {}), city: l.city, ...(ownerId !== undefined ? { ownerId } : {}), updatedAt: new Date() })
       .where(eq(learners.id, id));
     return null;
   });
@@ -214,7 +215,10 @@ export async function bulkEditLearnersAction(rawIds: unknown, raw: unknown): Pro
   // College and year belong to students only (working professionals have a company and years of experience instead).
   const study: Partial<typeof learners.$inferInsert> = {};
   if (collegeId !== undefined) study.collegeId = collegeId;
-  if (year !== undefined) study.year = year;
+  if (year !== undefined) {
+    study.year = year;
+    if (year !== null) Object.assign(study, handEditedYear());
+  }
   // Both updates or neither.
   const count = await db.transaction(async (tx) => {
     let n = 0;

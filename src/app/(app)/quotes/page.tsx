@@ -48,6 +48,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
+  const canOpenLearner = session.can("learners.view");
 
   return (
     <>
@@ -118,7 +119,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                         <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{` · ${r.owner ?? "N/A"}`}</p>
                       </Td>
                       <Td>
-                        {r.learnerId ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
+                        {r.learnerId ? (canOpenLearner ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{niceName(r.learner)}</span>) : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
                       </Td>
                       <Td className="text-right font-semibold tabular-nums">{formatMoney(r.grandTotal)}</Td>
                       <Td className="whitespace-nowrap">

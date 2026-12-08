@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { BackLink } from "./back-link";
+import { ListLink } from "@/components/list/remember-list";
 
 export function PageHeader({
   title,
@@ -27,9 +28,9 @@ export function PageHeader({
             {crumbs.map((c, i) => (
               <span key={i} className="flex items-center gap-1">
                 {c.href ? (
-                  <Link href={c.href} className="text-brand hover:underline">
+                  <ListLink href={c.href} className="text-brand hover:underline">
                     {c.label}
-                  </Link>
+                  </ListLink>
                 ) : (
                   <span>{c.label}</span>
                 )}

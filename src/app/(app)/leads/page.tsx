@@ -5,7 +5,8 @@ import { Suspense } from "react";
 import { Columns3, List } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
-import { leadFiltersFrom, listLeads, recentCsvBatches } from "@/server/leads";
+import { leadFiltersFrom, listLeads, nextFollowUps, recentCsvBatches } from "@/server/leads";
+import { FollowUpCell } from "@/components/leads/follow-up-cell";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
@@ -15,7 +16,7 @@ import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/
 import { StageSelect } from "@/components/leads/stage-select";
 import { BulkBar, SelectCell, SelectHead, SelectionProvider, SelectToggle, WhenSelecting, type BulkField } from "@/components/list/selection";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, isReferral, niceName, placeDetail } from "@/lib/utils";
+import { formatMoney, isReferral, niceName, placeDetail } from "@/lib/utils";
 import { bulkDeleteLeadsAction, bulkEditLeadsAction } from "./actions";
 import { QuickLook } from "@/components/quick-look";
 import { Sheet } from "@/components/ui/sheet";
@@ -43,6 +44,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const [options, { rows, total }, csvBatches] = await Promise.all([getOptions(), listLeads(session, filters, board ? 1 : page, board ? BOARD_LIMIT : pageSize), recentCsvBatches(session, filters.csv)]);
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
+  const canLog = session.can("activities.manage");
+  const followUps = await nextFollowUps(board ? [] : rows.map((r) => r.id)); // none on the board (no ids: no query)
 
   const query = filterQuery(sp);
   query.delete("page");
@@ -59,7 +62,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
     { key: "degree", label: "Degree", value: filters.degree },
-    { key: "csv", label: "CSV", value: filters.csv && (csvBatches.find((b) => b.code.toLowerCase() === filters.csv!.toLowerCase())?.title ?? filters.csv) },
+    { key: "csv", label: "Import", value: filters.csv && (csvBatches.find((b) => b.code.toLowerCase() === filters.csv!.toLowerCase())?.title ?? filters.csv) },
     { key: ["from", "to"], label: "Lead date", value: rangeText(filters.from, filters.to) },
   ]);
   const filtersActive = chips.length > 0;
@@ -180,11 +183,11 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               {options.degrees.map((d) => <option key={d} value={d}>{d}</option>)}
             </Select>
           </FilterField>
-          <FilterField label="CSV">
+          <FilterField label="Import">
             {/* The full title is listed; the code typed at import time is searchable too. */}
             <Select name="csv" defaultValue={filters.csv} className="w-full">
-              <option value="">All CSVs</option>
-              {csvBatches.length === 0 && <option value="none" disabled>No recent CSV imports</option>}
+              <option value="">All Imports</option>
+              {csvBatches.length === 0 && <option value="none" disabled>No recent imports</option>}
               {csvBatches.map((b) => <option key={b.code} value={b.code} data-keywords={b.code}>{b.title}</option>)}
             </Select>
           </FilterField>
@@ -238,7 +241,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Lead date</Th>
+                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Follow up</Th>
                 </tr>
               </thead>
               <tbody>
@@ -250,7 +253,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                           id: r.learnerId, leadId: r.id, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner,
                           badge: <StageBadge name={r.stage} kind={r.stageKind} />,
                           stats: [{ label: "Fee", value: formatMoney(r.finalFee ?? r.courseFee) }],
-                          canCreateEnquiry: false,
+                          canCreateEnquiry: false, canOpenProfile: session.can("learners.view"),
                         }}
                       >
                         <div className="min-w-0">
@@ -272,7 +275,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td className="whitespace-nowrap">{r.owner ?? <Blank />}</Td>}
                     <Td className="text-right tabular-nums">{formatMoney(r.finalFee ?? r.courseFee)}</Td>
-                    <Td className="whitespace-nowrap">{formatDate(r.createdAt)}</Td>
+                    <Td className="whitespace-nowrap"><FollowUpCell leadId={r.id} learner={r.learner} next={followUps.get(r.id)} canLog={canLog} /></Td>
                   </tr>
                 ))}
               </tbody>

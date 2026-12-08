@@ -38,6 +38,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
   const pageSize = await getPageSize();
   const [options, { rows, total }] = await Promise.all([getOptions(), listLearners(session, filters, page, pageSize)]);
   const manage = session.can("learners.manage");
+  const seeLeads = session.can("leads.view"); // lead counts, statuses and their filters are lead data
 
   const query = filterQuery(sp);
   query.delete("page");
@@ -49,8 +50,8 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
     { key: "college", label: "College", value: options.colleges.find((c) => c.id === filters.collegeId)?.name },
     { key: "year", label: "Year", value: filters.year ? yearLabel(filters.year) : undefined },
     { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
-    { key: "stage", label: "Lead status", value: options.stages.find((x) => x.id === filters.stageId)?.name },
-    { key: "status", label: "Enrolment", value: filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
+    { key: "stage", label: "Lead status", value: seeLeads ? options.stages.find((x) => x.id === filters.stageId)?.name : undefined },
+    { key: "status", label: "Enrolment", value: !seeLeads ? undefined : filters.enrolment === "enrolled" ? "Enrolled" : filters.enrolment === "not" ? "Not enrolled yet" : undefined },
     { key: "degree", label: "Degree", value: filters.degree },
     { key: ["from", "to"], label: "Added", value: rangeText(filters.from, filters.to) },
   ]);
@@ -124,19 +125,23 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
               {STUDY_YEARS.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
             </Select>
           </FilterField>
-          <FilterField label="Lead status">
-            <Select name="stage" defaultValue={sp.stage as string} className="w-full">
-              <option value="">Any status</option>
-              {options.stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </Select>
-          </FilterField>
-          <FilterField label="Enrolment">
-            <Select name="status" defaultValue={sp.status as string} className="w-full">
-              <option value="">Enrolled or not</option>
-              <option value="enrolled">Enrolled</option>
-              <option value="not">Not enrolled yet</option>
-            </Select>
-          </FilterField>
+          {seeLeads && (
+            <>
+              <FilterField label="Lead status">
+                <Select name="stage" defaultValue={sp.stage as string} className="w-full">
+                  <option value="">Any status</option>
+                  {options.stages.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+                </Select>
+              </FilterField>
+              <FilterField label="Enrolment">
+                <Select name="status" defaultValue={sp.status as string} className="w-full">
+                  <option value="">Enrolled or not</option>
+                  <option value="enrolled">Enrolled</option>
+                  <option value="not">Not enrolled yet</option>
+                </Select>
+              </FilterField>
+            </>
+          )}
           {session.user.viewScope === "all" && (
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
@@ -164,18 +169,18 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
-                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th>Status</Th>{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
+                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}{seeLeads && <Th>Status</Th>}{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
-                  <tr key={r.id} className={r.enrolled > 0 ? "hover:bg-muted/50" : "bg-brand-tint/40 hover:bg-brand-tint"}>
+                  <tr key={r.id} className={!seeLeads || r.enrolled > 0 ? "hover:bg-muted/50" : "bg-brand-tint/40 hover:bg-brand-tint"}>
                     <Td className="tabular-nums text-muted-foreground"><SelectCell id={r.id} sr={(page - 1) * pageSize + i + 1} label={r.name} /></Td>
                     <Td>
                       <QuickLook
                         data={{
                           id: r.id, name: r.name, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner, added: formatDate(r.createdAt),
-                          badge: <EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} />,
-                          stats: [{ label: "Leads", value: String(r.enquiries) }, { label: "Enrolled", value: String(r.enrolled) }, { label: "Open", value: String(r.openEnquiries) }],
+                          badge: seeLeads ? <EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /> : undefined,
+                          stats: seeLeads ? [{ label: "Leads", value: String(r.enquiries) }, { label: "Enrolled", value: String(r.enrolled) }, { label: "Open", value: String(r.openEnquiries) }] : undefined,
                           canCreateEnquiry: session.can("leads.create"),
                         }}
                       >
@@ -195,7 +200,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                     </Td>
                     <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td>{r.owner ?? <Blank />}</Td>}
-                    <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>
+                    {seeLeads && <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>}
                     {session.can("leads.create") && (
                       <Td className="text-right">
                         <WhenSelecting selecting={null}>

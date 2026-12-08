@@ -1,8 +1,8 @@
 import "server-only";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { DbOrTx, Tx } from "@/db";
 import { db } from "@/db";
-import { activities, leads, pipelineStages, users } from "@/db/schema";
+import { activities, leads, learners, pipelineStages, users } from "@/db/schema";
 
 /**
  * Every write to a lead goes through here (the lead form, the status dropdowns, bulk edit and import), so the title,
@@ -61,7 +61,9 @@ export async function changeLead(
   const moved = change.moveTo && change.moveTo.id !== before.stageId ? change.moveTo : null;
   const set: Partial<NewLead> = { ...change.set, ...(moved ? stageChange(moved, change.reason ?? null) : {}) };
   if (Object.keys(set).length === 0) return false;
-  await tx.update(leads).set({ ...set, updatedAt: new Date() }).where(eq(leads.id, before.id));
+  const [updated] = await tx.update(leads).set({ ...set, updatedAt: new Date() }).where(eq(leads.id, before.id)).returning({ learnerId: leads.learnerId });
+  if (!updated) throw new Error(`Lead ${before.id} no longer exists`);
+  const { learnerId } = updated;
 
   const log = (title: string, comment: string) => logSystemActivity(before.id, change.actorId, title, comment + (change.note ?? ""), tx);
   if (moved) {
@@ -72,6 +74,18 @@ export async function changeLead(
   const was = fee(before.finalFee, before.courseFee);
   const now = fee(set.finalFee === undefined ? before.finalFee : set.finalFee, set.courseFee === undefined ? before.courseFee : set.courseFee);
   if (was !== now) await log("Fee changed", `Final fee ${was} → ${now}`);
-  if (set.ownerId !== undefined && set.ownerId !== before.ownerId) await log("Counsellor changed", `${await userName(tx, before.ownerId)} → ${await userName(tx, set.ownerId)}`);
+  if (set.ownerId !== undefined && set.ownerId !== before.ownerId) {
+    await log("Counsellor changed", `${await userName(tx, before.ownerId)} → ${await userName(tx, set.ownerId)}`);
+    // The Learners list and profile show the learner's own counsellor, so it follows the lead's: only when it is the
+    // one this lead just left and none of the learner's other leads is still with them. Otherwise it was set apart.
+    const from = sql`${before.ownerId}::int`;
+    // Lock the learner first: two leads of one learner moving at once would each see the other still in place (READ COMMITTED).
+    await tx.select({ id: learners.id }).from(learners).where(eq(learners.id, learnerId)).for("update");
+    await tx
+      .update(learners)
+      .set({ ownerId: set.ownerId, updatedAt: new Date() })
+      .where(sql`${learners.id} = ${learnerId} and ${learners.ownerId} is not distinct from ${from}
+        and not exists (select 1 from ${leads} where ${leads.learnerId} = ${learnerId} and ${leads.ownerId} is not distinct from ${from})`);
+  }
   return true;
 }

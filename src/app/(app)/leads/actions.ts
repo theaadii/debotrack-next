@@ -223,6 +223,8 @@ export async function updateLeadAction(id: number, _prev: FormState, form: FormD
 
   revalidatePath("/leads");
   revalidatePath(`/leads/${id}`);
+  revalidatePath("/learners");
+  revalidatePath(`/learners/${learnerId}`);
   revalidatePath("/dashboard");
   redirect(`/leads/${id}?saved=updated`);
 }
@@ -367,6 +369,7 @@ export async function bulkEditLeadsAction(rawIds: unknown, raw: unknown): Promis
     }
   });
   revalidatePath("/leads");
+  revalidatePath("/learners"); // a new counsellor on a lead moves the learner's too
   revalidatePath("/dashboard");
   return { ok: true, count: changed };
 }

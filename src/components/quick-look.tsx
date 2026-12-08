@@ -23,6 +23,8 @@ export type QuickLookData = {
   /** Small facts shown as a row of numbers, e.g. enquiries. */
   stats?: { label: string; value: string }[];
   canCreateEnquiry?: boolean;
+  /** False when the role can't open learner profiles (no learners.view): the link would only end on the "no access" page. */
+  canOpenProfile?: boolean;
 };
 
 /**
@@ -124,12 +126,12 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
             </dl>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {(data.leadId || data.canOpenProfile !== false || data.canCreateEnquiry || data.added) && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
             {data.leadId && <Link href={`/leads/${data.leadId}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90">Open lead</Link>}
-            <Link href={`/learners/${data.id}`} onClick={() => setOpen(false)} className={data.leadId ? "inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint" : "inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90"}>Open profile</Link>
+            {data.canOpenProfile !== false && <Link href={`/learners/${data.id}`} onClick={() => setOpen(false)} className={data.leadId ? "inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint" : "inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90"}>Open profile</Link>}
             {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create lead</Link>}
             {data.added && <span className="w-full text-[11px] text-muted-foreground">Added {data.added}</span>}
-          </div>
+          </div>}
         </div>,
         document.body,
       )}
