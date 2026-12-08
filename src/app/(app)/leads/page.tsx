@@ -184,6 +184,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
             {/* The full title is listed; the code typed at import time is searchable too. */}
             <Select name="csv" defaultValue={filters.csv} className="w-full">
               <option value="">All CSVs</option>
+              {csvBatches.length === 0 && <option value="none" disabled>No recent CSV imports</option>}
               {csvBatches.map((b) => <option key={b.code} value={b.code} data-keywords={b.code}>{b.title}</option>)}
             </Select>
           </FilterField>

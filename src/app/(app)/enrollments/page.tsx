@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth";
 import { listLeads } from "@/server/leads";
 import { getOptions } from "@/server/options";
-import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
+import { FilterBar, FilterField, buildChips, rangeText } from "@/components/filters/filter-bar";
 import { isoDate, num, oneOf, text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
@@ -13,7 +13,7 @@ import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { formatDate, formatMoney, niceName, placeDetail } from "@/lib/utils";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Enrolments" };
@@ -34,8 +34,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
     { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
     { key: "owner", label: "Counsellor", value: options.counsellors.find((x) => x.id === filters.ownerId)?.name },
-    { key: "from", label: "Enrolled from", value: filters.enrolledFrom },
-    { key: "to", label: "Enrolled to", value: filters.enrolledTo },
+    { key: ["from", "to"], label: "Enrolled on", value: rangeText(filters.enrolledFrom, filters.enrolledTo) },
   ]);
   const query = filterQuery(sp);
   query.delete("page");
@@ -83,8 +82,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
               </Select>
             </FilterField>
           )}
-          <FilterField label="Enrolled from"><DateInput name="from" defaultValue={filters.enrolledFrom ?? ""} /></FilterField>
-          <FilterField label="Enrolled to"><DateInput name="to" defaultValue={filters.enrolledTo ?? ""} /></FilterField>
+          <FilterField label="Enrolled on"><DateRangeInput defaultFrom={filters.enrolledFrom} defaultTo={filters.enrolledTo} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (

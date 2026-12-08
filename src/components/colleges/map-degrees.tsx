@@ -51,10 +51,11 @@ function Picker({ degrees, selected, save, onDone, onCancel, notice = "Degrees s
 
 /** "Map degrees" button on a college's page: opens a popup to choose which degrees this college offers. */
 export function MapDegrees({ collegeName, degrees, selected, save }: { collegeName: string; degrees: Degree[]; selected: number[]; save: Save }) {
-  // Keyed on what is saved, so after a save (or a change elsewhere) the boxes start from the stored list again.
+  // Keyed on what is saved and on each close, so unsaved ticks are dropped and the boxes start from the stored list again.
+  const [closes, setCloses] = useState(0);
   return (
-    <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={`Degrees · ${collegeName}`} position="center">
-      <Picker key={selected.join(",")} degrees={degrees} selected={selected} save={save} />
+    <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={`Degrees · ${collegeName}`} position="center" onClosed={() => setCloses((n) => n + 1)}>
+      <Picker key={`${selected.join(",")}:${closes}`} degrees={degrees} selected={selected} save={save} />
     </Sheet>
   );
 }
@@ -66,6 +67,7 @@ export function MapDegrees({ collegeName, degrees, selected, save }: { collegeNa
 export function MapDegreesField({ collegeName, degrees, selected = [] }: { collegeName?: string; degrees: Degree[]; selected?: number[] }) {
   const [ids, setIds] = useState(selected);
   const hidden = useRef<HTMLInputElement>(null);
+  const [closes, setCloses] = useState(0); // bumped when the popup closes, so unsaved ticks are dropped
   // The popup's own boxes don't dirty the form (see useFormBehaviour); a Save that changes the choice does, here.
   const choose: Save = async (next) => {
     if (next.join() !== ids.join()) hidden.current?.dispatchEvent(new Event("input", { bubbles: true }));
@@ -77,8 +79,8 @@ export function MapDegreesField({ collegeName, degrees, selected = [] }: { colle
       <p className="mb-1.5 text-sm font-semibold">Degrees offered</p>
       <input ref={hidden} type="hidden" name="degree_ids" value={ids.join(",")} />
       <div className="flex items-center gap-3">
-        <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={collegeName ? `Degrees · ${collegeName}` : "Degrees offered"} position="center">
-          <Picker key={ids.join(",")} degrees={degrees} selected={ids} save={choose} notice="Degrees chosen. They are saved with the college." />
+        <Sheet label={<><Link2 size={16} aria-hidden /> Map</>} labelText="Map degrees" title={collegeName ? `Degrees · ${collegeName}` : "Degrees offered"} position="center" onClosed={() => setCloses((n) => n + 1)}>
+          <Picker key={`${ids.join(",")}:${closes}`} degrees={degrees} selected={ids} save={choose} notice="Degrees chosen. They are saved with the college." />
         </Sheet>
         <span className="text-sm text-muted-foreground" aria-live="polite">{ids.length ? `${ids.length} selected` : "None selected"}</span>
       </div>
