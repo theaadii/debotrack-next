@@ -9,7 +9,7 @@ import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
 import { computeFinalFee, courseFeeFor, discountProblem, type DiscountType } from "@/lib/fees";
 import { addedContacts, keysFor, splitList } from "@/lib/phone";
-import { isReferral, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
+import { formatDate, isReferral, istDayOf, optional, optionalInt, optionalNumber, parseDay, str, tidy } from "@/lib/utils";
 import { dateProblem, learnerErrors, LIMITS, tooLong } from "@/lib/validate";
 import { bulkIds, patchId, type BulkResult } from "@/lib/list-params";
 import { askAboutMatch, defaultOwner, fillBlankDetails, insertLearner, OWNER_PROBLEM, ownerAllowed, readPlace } from "@/server/learner-service";
@@ -326,6 +326,38 @@ export async function updateActivityAction(leadId: number, activityId: number, _
 
   await db.update(activities).set(set).where(eq(activities.id, activityId));
   await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, leadId));
+  revalidatePath("/leads");
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/activities");
+  revalidatePath("/dashboard");
+  return {};
+}
+
+/**
+ * Move an open follow-up to another day: the SAME row changes (never a new one), and a system entry in the lead's log says
+ * "from -> to". Same date rules as addActivityAction (any real day, stored as IST midnight).
+ */
+export async function rescheduleActivityAction(leadId: number, activityId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const session = await requireSession();
+  if (!session.can("activities.manage")) return { error: "You don't have permission to reschedule follow-ups." };
+  if (!(await getLead(session, leadId))) return { error: "This lead no longer exists." };
+  const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
+  if (!a || a.type === "system" || !a.startsAt || a.done) return { error: "This follow-up can't be rescheduled." };
+
+  const reason = optional(form, "reason");
+  const lenErr = tooLong(reason, LIMITS.short, "The reason");
+  if (lenErr) return { fieldErrors: { reason: lenErr }, values: echo(form) };
+  const day = parseDay(optional(form, "starts_at"));
+  if (!day) return { fieldErrors: { starts_at: "Choose the new day." }, values: echo(form) };
+  if (day === istDayOf(a.startsAt)) return { fieldErrors: { starts_at: "Pick a different date." }, values: echo(form) };
+  const to = new Date(`${day}T00:00:00+05:30`);
+
+  const [kind] = a.typeId ? await db.select({ name: activityTypes.name }).from(activityTypes).where(eq(activityTypes.id, a.typeId)).limit(1) : [];
+  await db.transaction(async (tx) => {
+    await tx.update(activities).set({ startsAt: to }).where(eq(activities.id, activityId));
+    await tx.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, leadId));
+    await logSystemActivity(leadId, session.user.id, "Follow-up rescheduled", `${kind?.name ?? a.title} · ${formatDate(a.startsAt)} → ${formatDate(to)}${reason ? `\nReason: ${reason}` : ""}`, tx);
+  });
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
   revalidatePath("/activities");

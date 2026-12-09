@@ -1,13 +1,14 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarClock, CalendarPlus, Check, NotebookPen, Pencil, Plus, Route, StickyNote, X } from "lucide-react";
+import { CalendarClock, CalendarPlus, CalendarSync, Check, NotebookPen, Pencil, Plus, Route, StickyNote, X } from "lucide-react";
 import { ActivityForm, type ActivityInitial } from "@/components/leads/activity-form";
+import { RescheduleForm } from "@/components/leads/reschedule-form";
 import { StageBadge } from "@/components/stage-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Sheet } from "@/components/ui/sheet";
 import { cn, formatDate, istDayOf } from "@/lib/utils";
 import type { getLeadActivities } from "@/server/leads";
-import { addActivityAction, toggleActivityFormAction, updateActivityAction } from "@/app/(app)/leads/actions";
+import { addActivityAction, rescheduleActivityAction, toggleActivityFormAction, updateActivityAction } from "@/app/(app)/leads/actions";
 
 export type Entry = Awaited<ReturnType<typeof getLeadActivities>>[number];
 type Kind = { id: number; name: string; hasDate: boolean };
@@ -107,21 +108,28 @@ function EditActivity({ leadId, id, what, types, initial, saved }: { leadId: num
     </Sheet>
   );
 }
+/** "Reschedule" for one open follow-up: moves it to another day (the same entry, no new one). */
+function RescheduleActivity({ leadId, a, ghost }: { leadId: number; a: Entry; ghost?: boolean }) {
+  return (
+    <Sheet label={<><CalendarSync size={ghost ? 13 : 15} aria-hidden /> Reschedule</>} labelText={`Reschedule: ${a.title}`} title="Reschedule follow-up" position="center" variant={ghost ? "ghost" : "secondary"} size="sm">
+      <RescheduleForm action={rescheduleActivityAction.bind(null, leadId, a.id)} current={istDayOf(a.startsAt!)} />
+    </Sheet>
+  );
+}
 const followUpInitial = (a: Entry): ActivityInitial => ({ typeId: a.typeId, startsAt: a.startsAt ? istDayOf(a.startsAt) : "", title: a.title, comment: a.comment ?? "" });
 
 /** The earliest open dated activity (overdue ones first), then the others planned after it. `open` is sorted, earliest first. */
 export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; open: Entry[]; kinds: Kind[]; canLog: boolean }) {
   const [next, ...later] = open;
   const canPlan = canLog && kinds.length > 0;
-  const schedule = (full: boolean) =>
+  const schedule =
     canPlan && (
       <Sheet
         label={<><CalendarPlus size={15} aria-hidden /> Schedule Follow-up</>}
         title="Schedule follow-up"
         position="center"
-        variant={full ? "primary" : "secondary"}
-        size={full ? "md" : "sm"}
-        triggerClassName={full ? "w-full" : undefined}
+        variant="primary"
+        triggerClassName="w-full"
       >
         <ActivityForm action={addActivityAction.bind(null, leadId)} types={kinds} saved="Follow-up scheduled" />
       </Sheet>
@@ -152,7 +160,7 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {canLog && <MarkDone id={next.id} leadId={leadId} what={next.title} />}
               {canPlan && <EditActivity leadId={leadId} id={next.id} what={next.title} types={kinds} initial={followUpInitial(next)} saved="Follow-up updated" />}
-              {schedule(false)}
+              {canLog && <RescheduleActivity leadId={leadId} a={next} />}
             </div>
           )}
           {later.length > 0 && (
@@ -167,6 +175,7 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
                     </p>
                     {canLog && (
                       <span className="flex shrink-0 items-center gap-1">
+                        <RescheduleActivity leadId={leadId} a={a} ghost />
                         {canPlan && <EditActivity leadId={leadId} id={a.id} what={a.title} types={kinds} initial={followUpInitial(a)} saved="Follow-up updated" />}
                         <MarkDone id={a.id} leadId={leadId} what={a.title} compact />
                       </span>
@@ -179,7 +188,7 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
           )}
         </>
       ) : (
-        schedule(true)
+        schedule
       )}
     </Panel>
   );

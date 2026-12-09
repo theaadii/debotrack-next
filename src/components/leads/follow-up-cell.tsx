@@ -4,8 +4,9 @@ import { createContext, useContext, useEffect, useRef, useState, useTransition }
 import { unstable_rethrow } from "next/navigation";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { addActivityAction, toggleActivityAction, updateActivityAction } from "@/app/(app)/leads/actions";
+import { addActivityAction, rescheduleActivityAction, toggleActivityAction, updateActivityAction } from "@/app/(app)/leads/actions";
 import { ActivityForm } from "@/components/leads/activity-form";
+import { RescheduleForm } from "@/components/leads/reschedule-form";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
 import { CloseCtx } from "@/components/ui/sheet";
@@ -24,12 +25,12 @@ const Ctx = createContext<((t: Target, from: HTMLElement) => void) | null>(null)
 
 /**
  * One popup for the whole Leads table: a cell's button opens it for that lead, with no navigation.
- * A lead with an open follow-up shows it (Mark done / Edit / Plan another); one without goes straight to the plan form.
+ * A lead with an open follow-up shows it (Mark done / Edit / Reschedule); one without goes straight to the plan form.
  * Focus moves to the first control on open and back to the clicked cell on close; Esc, ✕, Cancel and an outside click close it.
  */
 export function FollowUpHost({ types, children }: { types: Kind[]; children: React.ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
-  const [planning, setPlanning] = useState(false);
+  const [rescheduling, setRescheduling] = useState(false);
   const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -39,7 +40,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
   const close = () => dialog.current?.close();
   const open = (t: Target, el: HTMLElement) => {
     from.current = el;
-    setPlanning(false);
+    setRescheduling(false);
     setEditing(false);
     setTarget(t);
   };
@@ -54,10 +55,10 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
     if (!target || !d) return;
     if (!d.open) d.showModal();
     d.querySelector<HTMLElement>("[data-autofocus], form select, form input")?.focus();
-  }, [target, planning, editing]);
+  }, [target, rescheduling, editing]);
 
   const n = target?.next;
-  const viewing = !!n && !planning && !editing;
+  const viewing = !!n && !rescheduling && !editing;
   const plannable = types.filter((t) => t.hasDate); // a note is not a follow-up
   const markDone = () =>
     start(async () => {
@@ -86,7 +87,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-3 backdrop-blur">
           <h2 id="follow-up-title" className="min-w-0 truncate text-lg font-bold">
-            {viewing ? "Follow-up" : editing ? "Edit follow-up" : "Plan follow-up"}{target && ` · ${niceName(target.learner)}`}
+            {viewing ? "Follow-up" : editing ? "Edit follow-up" : rescheduling ? "Reschedule follow-up" : "Plan follow-up"}{target && ` · ${niceName(target.learner)}`}
           </h2>
           <button type="button" onClick={close} aria-label="Close" className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
             <X size={18} />
@@ -103,7 +104,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
-                  <Button type="button" variant="secondary" onClick={() => setPlanning(true)}>Plan another</Button>
+                  <Button type="button" variant="secondary" onClick={() => setRescheduling(true)}>Reschedule</Button>
                   <Button type="button" data-autofocus onClick={markDone} disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Mark done"}</Button>
                 </div>
               </div>
@@ -117,6 +118,10 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                   submit="Save changes"
                   saved="Follow-up updated"
                 />
+              </CloseCtx.Provider>
+            ) : rescheduling && n ? (
+              <CloseCtx.Provider value={close}>
+                <RescheduleForm key={`resched-${n.id}`} action={(prev, form) => rescheduleActivityAction(target.leadId, n.id, prev, form)} current={istDayOf(n.startsAt)} />
               </CloseCtx.Provider>
             ) : (
               <CloseCtx.Provider value={close}>
