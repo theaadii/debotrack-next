@@ -30,14 +30,17 @@ export type QuoteTotals = {
   grandTotal: number;
 };
 
+/** Discounts and tax rates are saved to 2 decimals, so they are worked out at 2 decimals: re-saving can't change a total. */
+export const round2 = (n: number) => Math.round(n * 100) / 100;
+
 const toPaise = (rupees: number) => Math.round((Number.isFinite(rupees) ? rupees : 0) * 100);
 const toRupees = (paise: number) => paise / 100;
 
 export function calcLine(line: QuoteLineInput): QuoteLineResult {
   const amount = Math.round(Math.max(0, line.quantity) * toPaise(Math.max(0, line.price)));
-  const rawDiscount = line.discountKind === "percent" ? Math.round((amount * Math.min(100, Math.max(0, line.discountValue))) / 100) : toPaise(Math.max(0, line.discountValue));
+  const rawDiscount = line.discountKind === "percent" ? Math.round((amount * Math.min(100, Math.max(0, round2(line.discountValue)))) / 100) : toPaise(Math.max(0, line.discountValue));
   const discount = Math.min(amount, rawDiscount);
-  const tax = Math.round(((amount - discount) * Math.min(100, Math.max(0, line.taxPercent))) / 100);
+  const tax = Math.round(((amount - discount) * Math.min(100, Math.max(0, round2(line.taxPercent)))) / 100);
   return { amount: toRupees(amount), discountAmount: toRupees(discount), taxAmount: toRupees(tax), total: toRupees(amount - discount + tax) };
 }
 

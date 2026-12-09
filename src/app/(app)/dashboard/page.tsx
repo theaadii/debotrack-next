@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import { requireSession } from "@/lib/auth";
 import { getDashboard } from "@/server/dashboard";
+import { rolloverDue } from "@/server/year-rollover";
 import { Card, CardTitle } from "@/components/ui/card";
+import { ButtonLink } from "@/components/ui/button";
 import { EmptyState, PageHeader } from "@/components/ui/page";
 import { StageBadge } from "@/components/stage-badge";
-import { formatDate, formatMoney, IST, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, niceName, niceTitle } from "@/lib/utils";
 import { EnquiryChart } from "./chart";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -14,9 +17,19 @@ const PERIODS = [7, 30, 90] as const;
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const session = await requireSession();
+  // Everything below is lead data.
+  if (!session.can("leads.view")) {
+    return (
+      <>
+        <PageHeader title="Dashboard" subtitle="Admissions at a glance" />
+        <Card><EmptyState title="Nothing to show here" hint="Your role can't view leads. Use the menu to open the pages you have access to." /></Card>
+      </>
+    );
+  }
   const raw = Number((await searchParams).days);
   const days = (PERIODS as readonly number[]).includes(raw) ? raw : 30;
-  const d = await getDashboard(session, days);
+  await connection(); // rolloverDue reads today's date; wait for a real request first (else: "unstable value `new Date()`")
+  const [d, yearsDue] = await Promise.all([getDashboard(session, days), rolloverDue(session)]);
   const totalOpen = d.stages.reduce((n, s) => n + s.count, 0);
 
   const stats = [
@@ -25,7 +38,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     { label: "Conversion", value: d.conversion === null ? "No data" : `${d.conversion}%`, note: "of these leads enrolled" },
     { label: "Fees enrolled", value: formatMoney(d.fees), note: "after discounts" },
     { label: "Open leads", value: String(d.openEnq), note: d.cold ? `${d.cold} going cold (14+ days)` : "none going cold" },
-    { label: "Follow-ups today", value: String(d.followUps.length), note: d.overdue ? `${d.overdue} overdue` : "none overdue" },
+    { label: "Follow-ups today", value: String(d.followUpCount), note: d.overdue ? `${d.overdue} overdue` : "none overdue" },
   ];
 
   return (
@@ -48,6 +61,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           </nav>
         }
       />
+
+      {yearsDue !== null && (
+        <Card className="mb-4 flex flex-wrap items-center justify-between gap-3 bg-brand-tint">
+          <div>
+            <p className="font-bold">Update Year of study?</p>
+            <p className="text-sm text-muted-foreground">It&apos;s the yearly update: {yearsDue} student{yearsDue === 1 ? "" : "s"} can move up a year.</p>
+          </div>
+          <ButtonLink href="/learners/year-update">Review students</ButtonLink>
+        </Card>
+      )}
 
       <Card className="mb-4 p-0">
         <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-[inherit] bg-border md:grid-cols-3 xl:grid-cols-6" aria-label="Key numbers">
@@ -143,7 +166,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Card>
             <div className="mb-3 flex items-baseline justify-between gap-2">
               <CardTitle>Follow-ups today</CardTitle>
-              <span className="text-xs text-muted-foreground">{d.followUps.length} planned</span>
+              <span className="text-xs text-muted-foreground">{d.followUpCount} planned</span>
             </div>
             {d.followUps.length === 0 ? (
               <p className="py-6 text-center text-sm text-muted-foreground">No calls or meetings planned for today.</p>
@@ -154,12 +177,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{f.title}</p>
                       <p className="truncate text-xs text-muted-foreground">
-                        {f.learner ? niceName(f.learner) : "Unknown"} · <span>{f.type}</span>
+                        {f.learner ? niceName(f.learner) : "N/A"} · <span>{f.type}</span>
                       </p>
                     </div>
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-                      {f.startsAt.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", timeZone: IST })}
-                    </span>
                   </li>
                 ))}
               </ul>
@@ -174,7 +194,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
             {d.latest.length === 0 ? (
               <EmptyState
                 title="No leads yet"
-                hint="Add the first one, or import your learners from a spreadsheet."
+                hint={session.can("leads.create") ? "Add the first one, or import your learners from a spreadsheet." : undefined}
                 action={
                   session.can("leads.create") ? (
                     <Link href="/leads/new" className="text-sm font-semibold text-brand underline">
@@ -208,14 +228,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           <Card>
             <CardTitle className="mb-3">Upcoming &amp; ongoing batches</CardTitle>
             {d.upcomingBatches.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No open batches. Add one under Programs.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">No open batches.{session.can("programs.manage") && " Add one under Programs."}</p>
             ) : (
               <ul className="divide-y divide-border">
                 {d.upcomingBatches.map((b) => (
                   <li key={b.id} className="py-2.5 text-sm">
                     <p className="truncate font-semibold">{b.program} · {b.name}</p>
                     <p className="text-xs text-muted-foreground">
-                      {b.startDate ? `Starts ${formatDate(b.startDate)}` : "Start date not set"}
+                      {b.startDate ? `Starts ${formatDate(b.startDate)}` : "Starts N/A"}
                       {" · "}{b.enrolled}{b.seats ? ` / ${b.seats}` : ""} enrolled, {b.enquiries} leads
                     </p>
                   </li>

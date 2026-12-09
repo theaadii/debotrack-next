@@ -5,18 +5,18 @@ import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { controlClass } from "./control";
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
+export const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+export const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"];
 
 const pad = (n: number) => String(n).padStart(2, "0");
-const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
-const parts = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").map(Number) as [number, number, number] : null);
-const shown = (v: string) => {
+export const iso = (y: number, m: number, d: number) => `${y}-${pad(m + 1)}-${pad(d)}`;
+export const parts = (v: string) => (/^\d{4}-\d{2}-\d{2}$/.test(v) ? v.split("-").map(Number) as [number, number, number] : null);
+export const shown = (v: string) => {
   const p = parts(v);
   return p ? `${pad(p[2])}-${pad(p[1])}-${p[0]}` : "";
 };
 /** Today in India (the team's time zone), as yyyy-mm-dd: worked out in the browser, never on the server. */
-const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+export const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 /**
  * The app's date field. Posts yyyy-mm-dd under `name` (like <input type="date">), shows dd-mm-yyyy, and picks from a
@@ -121,6 +121,9 @@ export function DateInput({
         popover="auto"
         role="dialog"
         aria-label="Choose a date"
+        // Inside a wrapping <label> (the filter panel) a click on blank space would re-click the trigger and close the popover.
+        // Keep in sync: label-click workaround, also in select.tsx and date-range-input.tsx.
+        onClick={(e) => e.preventDefault()}
         onToggle={(e) => {
           if (e.newState !== "open") return;
           place();

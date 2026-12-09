@@ -1,10 +1,21 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { startTransition, useEffect, useRef, type FormEvent, type RefObject } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { confirmLeave } from "@/components/ui/confirm";
+import { asLeft } from "@/components/list/remember-list";
 import type { FormState } from "@/lib/form-state";
+
+/**
+ * onSubmit for a form wired to a server action. React resets a form after every `action` submit, putting dropdowns and
+ * dates back to what they first showed; submitting from here keeps what is on screen. Leave `action` on the form too.
+ */
+export const keepValues = (action: (form: FormData) => void) => (e: FormEvent<HTMLFormElement>) => {
+  e.preventDefault();
+  const data = new FormData(e.currentTarget, (e.nativeEvent as SubmitEvent).submitter);
+  startTransition(() => action(data));
+};
 
 /**
  * Behaviour every create / edit form shares:
@@ -23,7 +34,10 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
     if (!window.matchMedia("(pointer: coarse)").matches && !state.values) {
       form.querySelector<HTMLElement>("input:not([type=hidden]):not([readonly]):not([disabled]), button[aria-haspopup=listbox]:not([disabled]), textarea")?.focus({ preventScroll: true });
     }
-    const markDirty = () => {
+    // A popup (<dialog>) inside the form, like the degree picker, has its own boxes and Save: they don't dirty or submit the form.
+    const inPopup = (e: Event) => e.target instanceof Element && !!e.target.closest("dialog");
+    const markDirty = (e: Event) => {
+      if (inPopup(e)) return;
       dirty.current = true;
       form.dataset.dirty = "";
     };
@@ -31,9 +45,14 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
       if (dirty.current && !submitted.current) e.preventDefault();
     };
     const keys = (e: KeyboardEvent) => {
+      if (inPopup(e)) {
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement) e.preventDefault(); // Enter on a box would submit the form
+        return;
+      }
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
-        form.requestSubmit();
+        // Not while Save is switched off (a save is already on its way).
+        if (!form.querySelector("button[type=submit]:disabled")) form.requestSubmit();
       }
     };
     form.addEventListener("input", markDirty);
@@ -57,7 +76,7 @@ export function useFormBehaviour(ref: RefObject<HTMLFormElement | null>, state: 
 
   // A save that came back with errors: the person is still editing.
   useEffect(() => {
-    if (!state.error && !state.fieldErrors) return;
+    if (!state.error && !state.fieldErrors && !state.duplicate) return;
     submitted.current = false;
     const form = ref.current;
     if (form && dirty.current) form.dataset.dirty = "";
@@ -87,8 +106,10 @@ export function ErrorSummary({ state }: { state: FormState }) {
               <button
                 type="button"
                 className="text-left underline underline-offset-2"
-                onClick={() => {
-                  const el = document.getElementById(name) ?? document.querySelector<HTMLElement>(`[name="${name}"]`);
+                onClick={(e) => {
+                  // Pages you have left stay in the document with the same ids: look in this form first.
+                  const root = e.currentTarget.closest("form") ?? document;
+                  const el = root.querySelector<HTMLElement>(`[id="${name}"]`) ?? root.querySelector<HTMLElement>(`[name="${name}"]`);
                   el?.scrollIntoView({ block: "center", behavior: "smooth" });
                   el?.focus({ preventScroll: true });
                 }}
@@ -118,9 +139,12 @@ export function ActionBar({ pending, submitLabel, cancelHref, danger, dirty, inC
           href={cancelHref}
           variant="secondary"
           onClick={async (e: React.MouseEvent) => {
-            if (!dirty?.current) return;
+            if (e.metaKey || e.ctrlKey || e.shiftKey) return; // opening in a new tab
+            const unsaved = !!dirty?.current;
+            const to = asLeft(cancelHref); // a list comes back filtered the way it was left
+            if (!unsaved && to === cancelHref) return;
             e.preventDefault();
-            if (await confirmLeave()) router.push(cancelHref);
+            if (!unsaved || (await confirmLeave())) router.push(to);
           }}
         >
           Cancel

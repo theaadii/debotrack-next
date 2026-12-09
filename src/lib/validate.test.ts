@@ -45,11 +45,9 @@ describe("parseId", () => {
 });
 
 describe("collegeErrors", () => {
-  const ok = { name: "Sample Engineering College", city: null, website: null };
+  const ok = { name: "Sample Engineering College", city: null };
   it("passes a plain name", () => expect(collegeErrors(ok)).toEqual({}));
   it("needs a name", () => expect(collegeErrors({ ...ok, name: "" }).name).toBeDefined());
-  it("needs a full web address", () => expect(collegeErrors({ ...ok, website: "example.edu" }).website).toBeDefined());
-  it("accepts https", () => expect(collegeErrors({ ...ok, website: "https://example.edu" })).toEqual({}));
 });
 
 describe("blankish (exported N/A reads back as empty)", () => {

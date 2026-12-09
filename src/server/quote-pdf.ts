@@ -83,25 +83,39 @@ export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {
     // ---- items
     const cols = [
       { key: "n", label: "#", x: left, w: 22, align: "left" as const },
-      { key: "name", label: "Item", x: left + 22, w: 196, align: "left" as const },
-      { key: "price", label: "Price", x: left + 218, w: 72, align: "right" as const },
-      { key: "qty", label: "Qty", x: left + 290, w: 34, align: "right" as const },
-      { key: "disc", label: "Discount", x: left + 324, w: 64, align: "right" as const },
-      { key: "tax", label: "Tax", x: left + 388, w: 58, align: "right" as const },
-      { key: "total", label: "Total", x: left + 446, w: width - 446, align: "right" as const },
+      { key: "name", label: "Item", x: left + 22, w: 150, align: "left" as const },
+      { key: "price", label: "Price", x: left + 172, w: 80, align: "right" as const },
+      { key: "qty", label: "Qty", x: left + 252, w: 32, align: "right" as const },
+      { key: "disc", label: "Discount", x: left + 284, w: 72, align: "right" as const },
+      { key: "tax", label: "Tax", x: left + 356, w: 72, align: "right" as const },
+      { key: "total", label: "Total", x: left + 428, w: width - 428, align: "right" as const },
     ];
+    // A figure is never broken across two lines: it gets smaller until it fits.
+    const figure = (text: string, x: number, at: number, w: number, size: number) => {
+      let s = size;
+      while (s > 5 && doc.fontSize(s).widthOfString(text) > w) s -= 0.5;
+      doc.fontSize(s).text(text, x, at + (size - s) / 2, { width: w, align: "right", lineBreak: false });
+      doc.fontSize(size);
+    };
+    const rowHeight = (it: QuoteDetail["items"][number]) => {
+      doc.font("r").fontSize(10);
+      return Math.max(24, doc.heightOfString(it.sku ? `${it.name}\nSKU: ${it.sku}` : it.name, { width: cols[1]!.w - 8 }) + 12);
+    };
     const headerRow = (at: number) => {
       doc.rect(left, at, width, 22).fill(TINT);
       doc.font("b").fontSize(9).fillColor(GREEN);
       for (const c of cols) doc.text(c.label, c.x + 4, at + 7, { width: c.w - 8, align: c.align });
       return at + 22;
     };
+    // A long description can end low on the page: the heading needs room for itself and the first line.
+    if (y + 22 + (q.items[0] ? rowHeight(q.items[0]) : 0) > bottom) {
+      doc.addPage();
+      y = 40;
+    }
     y = headerRow(y);
 
     q.items.forEach((it, i) => {
-      const nameText = it.sku ? `${it.name}\nSKU: ${it.sku}` : it.name;
-      doc.font("r").fontSize(10);
-      const h = Math.max(24, doc.heightOfString(nameText, { width: cols[1]!.w - 8 }) + 12);
+      const h = rowHeight(it);
       if (y + h > bottom) {
         doc.addPage();
         y = headerRow(40);
@@ -112,11 +126,9 @@ export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {
       doc.fontSize(10).fillColor(INK);
       const d = Number(it.discountAmount) > 0 ? money(it.discountAmount) : "None";
       const t = Number(it.taxAmount) > 0 ? money(it.taxAmount) : "None";
-      doc.text(money(it.price), cols[2]!.x + 4, y + 7, { width: cols[2]!.w - 8, align: "right" });
-      doc.text(String(it.quantity), cols[3]!.x + 4, y + 7, { width: cols[3]!.w - 8, align: "right" });
-      doc.text(d, cols[4]!.x + 4, y + 7, { width: cols[4]!.w - 8, align: "right" });
-      doc.text(t, cols[5]!.x + 4, y + 7, { width: cols[5]!.w - 8, align: "right" });
-      doc.font("b").text(money(it.total), cols[6]!.x + 4, y + 7, { width: cols[6]!.w - 8, align: "right" });
+      [money(it.price), String(it.quantity), d, t].forEach((text, k) => figure(text, cols[k + 2]!.x + 4, y + 7, cols[k + 2]!.w - 8, 10));
+      doc.font("b");
+      figure(money(it.total), cols[6]!.x + 4, y + 7, cols[6]!.w - 8, 10);
       y += h;
       doc.moveTo(left, y).lineTo(right, y).lineWidth(0.5).strokeColor(RULE).stroke();
     });
@@ -142,8 +154,8 @@ export function renderQuotePdf(q: QuoteDetail): Promise<Buffer> {
     for (const [k, v, strong] of rows) {
       if (strong) doc.moveTo(bxl + 12, ry - 4).lineTo(right - 12, ry - 4).lineWidth(0.5).strokeColor(GREEN).stroke();
       doc.font(strong ? "b" : "r").fontSize(strong ? 12 : 10).fillColor(strong ? GREEN : INK);
-      doc.text(k, bxl + 12, ry, { width: 110 });
-      doc.text(v, bxl + 120, ry, { width: bw - 132, align: "right" });
+      doc.text(k, bxl + 12, ry, { width: 85 });
+      figure(v, bxl + 100, ry, bw - 112, strong ? 12 : 10);
       ry += 20;
     }
 

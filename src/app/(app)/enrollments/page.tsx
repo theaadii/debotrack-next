@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth";
 import { listLeads } from "@/server/leads";
 import { getOptions } from "@/server/options";
-import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
-import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
+import { FilterBar, FilterField, buildChips, rangeText } from "@/components/filters/filter-bar";
+import { isoDate, num, oneOf, text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
 import { Eye } from "lucide-react";
@@ -13,7 +13,7 @@ import { QuickLook } from "@/components/quick-look";
 import { StageBadge } from "@/components/stage-badge";
 import { Blank } from "@/components/ui/blank";
 import { formatDate, formatMoney, niceName, placeDetail } from "@/lib/utils";
-import { DateInput } from "@/components/ui/date-input";
+import { DateRangeInput } from "@/components/ui/date-range-input";
 import { clampPage, getPageSize } from "@/server/page-size";
 
 export const metadata: Metadata = { title: "Enrolments" };
@@ -31,15 +31,14 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
   const revenue = rows.reduce((sum, r) => sum + Number(r.finalFee ?? r.courseFee ?? 0), 0);
   const chips = buildChips("/enrollments", sp, [
     { key: "q", label: "Search", value: q },
-    { key: "program", label: "Program", value: options.programs.find((x) => x.id === filters.programId)?.name },
+    { key: "program", label: "Program", value: options.allPrograms.find((x) => x.id === filters.programId)?.name },
     { key: "college", label: "College", value: options.colleges.find((x) => x.id === filters.collegeId)?.name },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((x) => x.id === filters.ownerId)?.name },
-    { key: "from", label: "Enrolled from", value: filters.enrolledFrom },
-    { key: "to", label: "Enrolled to", value: filters.enrolledTo },
+    { key: "owner", label: "Counsellor", value: options.owners.find((x) => x.id === filters.ownerId)?.name },
+    { key: ["from", "to"], label: "Enrolled on", value: rangeText(filters.enrolledFrom, filters.enrolledTo) },
   ]);
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && typeof v === "string" && v) query.set(k, v);
-  const hrefFor = (p: number) => `/enrollments?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
+  const query = filterQuery(sp);
+  query.delete("page");
+  const hrefFor = (p: number) => withQuery("/enrollments", query, { page: String(p) });
   clampPage(page, total, pageSize, hrefFor);
 
   return (
@@ -66,7 +65,7 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
           <FilterField label="Program">
             <Select name="program" defaultValue={sp.program as string} className="w-full">
               <option value="">All programs</option>
-              {options.programs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+              {options.allPrograms.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
             </Select>
           </FilterField>
           <FilterField label="College">
@@ -79,12 +78,11 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">All counsellors</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}
-          <FilterField label="Enrolled from"><DateInput name="from" defaultValue={filters.enrolledFrom ?? ""} /></FilterField>
-          <FilterField label="Enrolled to"><DateInput name="to" defaultValue={filters.enrolledTo ?? ""} /></FilterField>
+          <FilterField label="Enrolled on"><DateRangeInput defaultFrom={filters.enrolledFrom} defaultTo={filters.enrolledTo} /></FilterField>
         </FilterBar>
 
         {rows.length === 0 ? (
@@ -108,12 +106,12 @@ export default async function EnrollmentsPage({ searchParams }: PageProps<"/enro
                           id: r.learnerId, leadId: r.id, name: r.learner, phone: r.phones[0], email: r.emails[0], college: r.college, detail: placeDetail(r), city: r.city, owner: r.owner,
                           badge: <StageBadge name={r.stage} kind={r.stageKind} />,
                           stats: [{ label: "Final fee", value: formatMoney(r.finalFee ?? r.courseFee) }],
-                          canCreateEnquiry: false,
+                          canCreateEnquiry: false, canOpenProfile: session.can("learners.view"),
                         }}
                       >
                         <div className="min-w-0">
                           <p className="font-semibold">{niceName(r.learner)}</p>
-                          <p className="text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ")}</p>
+                          <p className="text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ") || "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { BackLink } from "./back-link";
+import { ListLink } from "@/components/list/remember-list";
 
 export function PageHeader({
   title,
@@ -8,10 +9,13 @@ export function PageHeader({
   subtitle,
   actions,
   back,
+  stackBack,
 }: {
   title: string;
   /** Where "← Back" goes (forms and sub-pages). */
   back?: string;
+  /** Back button on its own row, the title underneath (instead of beside it). */
+  stackBack?: boolean;
   crumbs?: { label: string; href?: string }[];
   subtitle?: string;
   actions?: React.ReactNode;
@@ -24,9 +28,9 @@ export function PageHeader({
             {crumbs.map((c, i) => (
               <span key={i} className="flex items-center gap-1">
                 {c.href ? (
-                  <Link href={c.href} className="text-brand hover:underline">
+                  <ListLink href={c.href} className="text-brand hover:underline">
                     {c.label}
-                  </Link>
+                  </ListLink>
                 ) : (
                   <span>{c.label}</span>
                 )}
@@ -35,7 +39,7 @@ export function PageHeader({
             ))}
           </nav>
         )}
-        <div className="flex min-w-0 items-center gap-3">
+        <div className={cn("flex min-w-0 gap-3", stackBack ? "flex-col items-start" : "items-center")}>
           {back && <BackLink href={back} />}
           <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
         </div>

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
+import { safely } from "@/lib/form-action";
 import { cn } from "@/lib/utils";
 import { Select } from "@/components/ui/select";
 import { confirmStage } from "./confirm-stage";
@@ -43,7 +44,7 @@ export function StageSelect({ leadId, stageId, stages, disabled }: { leadId: num
           return;
         }
         start(async () => {
-          const res = await changeStageAction(leadId, next, ok.reason);
+          const res = await safely(() => changeStageAction(leadId, next, ok.reason));
           if (!res.ok) {
             setValue(previous);
             toast.error(res.error ?? "Could not change the status.");

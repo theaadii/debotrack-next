@@ -1,10 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { Mail, MapPin, GraduationCap, Phone, UserRound } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Info, Mail, MapPin, GraduationCap, Phone, UserRound } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Avatar } from "@/components/ui/avatar";
 import { niceName } from "@/lib/utils";
 
 export type QuickLookData = {
@@ -24,36 +23,58 @@ export type QuickLookData = {
   /** Small facts shown as a row of numbers, e.g. enquiries. */
   stats?: { label: string; value: string }[];
   canCreateEnquiry?: boolean;
+  /** False when the role can't open learner profiles (no learners.view): the link would only end on the "no access" page. */
+  canOpenProfile?: boolean;
 };
 
 /**
- * Wraps a learner's avatar + name in a list. Hover (mouse) or tap the avatar (touch) to peek at their details
+ * Wraps a learner's name in a list. Hover (mouse) or tap the info icon (touch) to peek at their details
  * without leaving the page; Esc or a click elsewhere closes it. Everything shown is already on the row, so nothing is fetched.
  */
 export function QuickLook({ data, children }: { data: QuickLookData; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const root = useRef<HTMLSpanElement>(null);
   const card = useRef<HTMLDivElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Positions the card from its measured size (not a guessed height): below the trigger when it fits, else above, else clamped
+  // inside the viewport with the card scrolling internally. Always fully on screen, so the buttons never need a page scroll.
+  function reposition() {
+    const a = root.current, c = card.current;
+    if (!a || !c) return;
+    const r = a.getBoundingClientRect(), m = 8, vw = window.innerWidth, vh = window.innerHeight;
+    c.style.maxHeight = `${vh - 2 * m}px`;
+    const h = c.offsetHeight, w = c.offsetWidth;
+    const below = vh - r.bottom - 2 * m, above = r.top - 2 * m;
+    const top = h <= below ? r.bottom + m : h <= above ? r.top - m - h : Math.min(Math.max(r.bottom + m, m), vh - m - h);
+    c.style.top = `${Math.max(m, top)}px`;
+    c.style.left = `${Math.max(m, Math.min(r.left, vw - w - m))}px`;
+  }
+
   function show() {
     clearTimeout(timer.current);
-    const el = root.current;
-    if (el) {
-      const r = el.getBoundingClientRect();
-      const w = Math.min(336, window.innerWidth - 16);
-      const left = Math.max(8, Math.min(r.left, window.innerWidth - w - 8));
-      const below = r.bottom + 8;
-      const top = below + 260 > window.innerHeight ? Math.max(8, r.top - 268) : below;
-      setPos({ top, left });
-    }
     setOpen(true);
   }
   const hide = (delay = 150) => {
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setOpen(false), delay);
   };
+
+  // The card sits on <body>, so leaving the page (which stays mounted, hidden) has to close it.
+  useEffect(
+    () => () => {
+      clearTimeout(timer.current);
+      setOpen(false);
+    },
+    [],
+  );
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    reposition();
+    window.addEventListener("resize", reposition);
+    return () => window.removeEventListener("resize", reposition);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -76,31 +97,28 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
   return (
     <span
       ref={root}
-      className="relative flex items-center gap-3"
+      className="relative flex items-center gap-1.5"
       onMouseEnter={(e) => e.nativeEvent instanceof MouseEvent && window.matchMedia("(hover: hover)").matches && (clearTimeout(timer.current), (timer.current = setTimeout(show, 350)))}
       onMouseLeave={() => hide()}
     >
-      <button type="button" onClick={() => (open ? setOpen(false) : show())} aria-label={`Quick look: ${data.name}`} aria-expanded={open} className="rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-        <Avatar name={data.name} />
-      </button>
       {children}
+      <button type="button" onClick={() => (open ? setOpen(false) : show())} aria-label={`Quick look: ${data.name}`} aria-expanded={open} className="shrink-0 rounded-full p-1 text-muted-foreground hover:text-brand focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+        <Info size={15} aria-hidden />
+      </button>
 
       {open && createPortal(
         <div
           ref={card}
           role="dialog"
           aria-label={`${data.name}, quick look`}
-          style={{ top: pos.top, left: pos.left, width: "min(21rem, calc(100vw - 1rem))" }}
+          style={{ width: "min(21rem, calc(100vw - 1rem))" }}
           onMouseEnter={() => clearTimeout(timer.current)}
           onMouseLeave={() => hide()}
-          className="fixed z-[100] rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-xl [animation:login-fade_0.15s_ease-out_both]"
+          className="fixed top-0 left-0 z-[100] overflow-y-auto rounded-2xl border border-border bg-card p-4 text-sm text-foreground shadow-xl [animation:login-fade_0.15s_ease-out_both]"
         >
-          <div className="flex items-start gap-3">
-            <Avatar name={data.name} className="h-11 w-11 text-sm" />
-            <div className="min-w-0 flex-1">
-              <p className="truncate font-bold">{niceName(data.name)}</p>
-              {data.badge && <div className="mt-1">{data.badge}</div>}
-            </div>
+          <div className="min-w-0">
+            <p className="truncate font-bold">{niceName(data.name)}</p>
+            {data.badge && <div className="mt-1">{data.badge}</div>}
           </div>
 
           <ul className="mt-3 space-y-1.5 text-[13px]">
@@ -119,12 +137,12 @@ export function QuickLook({ data, children }: { data: QuickLookData; children: R
             </dl>
           )}
 
-          <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+          {(data.leadId || data.canOpenProfile !== false || data.canCreateEnquiry || data.added) && <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
             {data.leadId && <Link href={`/leads/${data.leadId}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90">Open lead</Link>}
-            <Link href={`/learners/${data.id}`} onClick={() => setOpen(false)} className={data.leadId ? "inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint" : "inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90"}>Open profile</Link>
+            {data.canOpenProfile !== false && <Link href={`/learners/${data.id}`} onClick={() => setOpen(false)} className={data.leadId ? "inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint" : "inline-flex h-8 items-center whitespace-nowrap rounded-full bg-brand px-3 text-xs font-semibold text-brand-foreground hover:opacity-90"}>Open profile</Link>}
             {data.canCreateEnquiry && <Link href={`/leads/new?learner=${data.id}`} onClick={() => setOpen(false)} className="inline-flex h-8 items-center whitespace-nowrap rounded-full border border-foreground px-3 text-xs font-semibold hover:bg-brand-tint">Create lead</Link>}
             {data.added && <span className="w-full text-[11px] text-muted-foreground">Added {data.added}</span>}
-          </div>
+          </div>}
         </div>,
         document.body,
       )}

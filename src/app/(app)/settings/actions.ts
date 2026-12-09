@@ -2,33 +2,43 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, count, eq, inArray, ne, notInArray, sql } from "drizzle-orm";
-import { db } from "@/db";
+import { and, count, eq, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
+import { db, type Tx } from "@/db";
 import { randomBytes } from "node:crypto";
 import { activityTypes, branches, connections, degrees, designations, leadSources, learners, roles, sessions, users } from "@/db/schema";
-import { passwordProblem, requireSession } from "@/lib/auth";
+import { passwordProblem, requirePermission, requireSession, type Session } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
-import { ALL_PERMISSIONS } from "@/lib/permissions";
+import { ALL_PERMISSIONS, MAX_LEVEL, rankProblem, SUPER_LEVEL } from "@/lib/permissions";
 import { optionalInt, str, tidy } from "@/lib/utils";
 import { emailProblem, LIMITS, tooLong } from "@/lib/validate";
 import { announceNotice, clearNotice } from "@/server/notice";
-import { emailConfigured, sendEmail } from "@/server/email";
+import { emailConfigured } from "@/server/email";
+import { sendCredentials } from "@/server/credentials-email";
 import { redirectWithError } from "@/server/flash";
+import { isStale, STALE } from "@/server/version";
 import { listKey } from "@/lib/education";
-import { bulkIds, type BulkResult } from "@/lib/list-params";
+import { bulkIds, SEND_BATCH, type BulkResult, type SendResult } from "@/lib/list-params";
 
-async function guard(permission: string) {
-  const s = await requireSession();
-  if (!s.can(permission)) redirect("/forbidden");
-  return s;
-}
 /** Back to `path` with an error toast (the text goes in a cookie, not the URL). */
 const back = (path: string, { error }: { error: string }) => redirectWithError(path, error);
 
 // ------------------------------------------------------------------ users
+/** Whether any of these users ranks above `me` (a smaller level number): only they, or someone above, may change them. */
+async function ranksAbove(me: Session, ids: number[]) {
+  const [r] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(inArray(users.id, ids), lt(roles.level, me.user.level)));
+  return (r?.n ?? 0) > 0;
+}
+
+/** Why `me` can't save user `id` (null: a new one) with a role of `level`, or null when it's fine. The Super Admin is one person, and stays. */
+async function hierarchyProblem(me: Session, id: number | null, level: number): Promise<string | null> {
+  const now = id ? (await db.select({ level: roles.level }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1))[0]?.level : undefined;
+  const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.level, SUPER_LEVEL), id ? ne(users.id, id) : undefined));
+  return rankProblem(me.user.level, now, level, n);
+}
+
 export async function saveUserAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  await guard("settings.users");
+  const me = await requirePermission("settings.users");
   const errors: Record<string, string> = {};
   const name = tidy(str(form, "name"));
   const email = str(form, "email").toLowerCase();
@@ -51,15 +61,20 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
   }
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
 
+  const [chosen] = await db.select({ level: roles.level, type: roles.permissionType }).from(roles).where(eq(roles.id, roleId!)).limit(1);
+  if (!chosen) return { fieldErrors: { role_id: "Choose a role." }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
+  const ranked = await hierarchyProblem(me, id, chosen.level);
+  if (ranked) return { error: ranked, values: { ...echo(form), password: "" } };
+
+  let mailed: "created" | "reset" | null = null;
   if (id) {
-    const [cur] = await db.select({ email: users.email, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
+    const [cur] = await db.select({ name: users.name, email: users.email, roleId: users.roleId, authId: users.authId, active: users.active }).from(users).where(eq(users.id, id)).limit(1);
     if (!cur) return { error: "This user no longer exists." };
+    if (isStale(form, "user", cur)) return { error: STALE, values: { ...echo(form), password: "" } };
     const active = cur.active;
     // Never leave the system without an active administrator.
-    const [role] = await db.select({ type: roles.permissionType }).from(roles).where(eq(roles.id, roleId!)).limit(1);
-    if (active && role?.type !== "all") {
-      const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.permissionType, "all"), eq(users.active, true), ne(users.id, id)));
-      if (n === 0) return { error: "This is the only active administrator, so it must stay an active administrator.", values: { ...echo(form), password: "" } };
+    if (active && chosen.type !== "all") {
+      if ((await otherActiveAdmins([id])) === 0) return { error: "This is the only active administrator, so it must stay an active administrator.", values: { ...echo(form), password: "" } };
     }
     let authId = cur.authId ?? null;
     if (!authId) {
@@ -72,9 +87,20 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
       const err = await updateLogin(authId, { ...(password ? { password } : {}), ...(email !== cur.email ? { email } : {}) });
       if (err) return { fieldErrors: { [password && !err.includes("email") ? "password" : "email"]: err }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
     }
-    await db.update(users).set({ name, email, roleId: roleId!, authId }).where(eq(users.id, id));
-    // A user whose password was reset is signed out everywhere.
-    if (password) await db.delete(sessions).where(eq(sessions.userId, id));
+    try {
+      await db.transaction(async (tx) => {
+        await tx.update(users).set({ name, email, roleId: roleId!, authId }).where(eq(users.id, id));
+        // A user whose password was reset is signed out everywhere.
+        if (password) await tx.delete(sessions).where(eq(sessions.userId, id));
+      });
+    } catch (e) {
+      // Nothing was saved here, so the login must not keep a new email (or exist at all) on its own.
+      if (!cur.authId) await deleteLogin(authId);
+      else if (email !== cur.email) await updateLogin(authId, { email: cur.email });
+      throw e;
+    }
+    // A password someone else set is told to its owner; one you set for yourself needs no email.
+    if (password && id !== me.user.id) mailed = "reset";
   } else {
     const made = await createLogin(email, password);
     if (!made.ok) return { fieldErrors: { email: made.error }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
@@ -84,8 +110,15 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
       await deleteLogin(made.id); // don't leave an orphan login behind
       throw e;
     }
+    mailed = "created";
   }
   revalidatePath("/settings/users");
+  if (mailed && emailConfigured()) {
+    // The user is saved either way; if the email fails the administrator has to pass the password on by hand.
+    const sent = await sendCredentials({ name, email, password }, mailed);
+    if (!sent.ok) return redirectWithError("/settings/users", `Saved, but the login email wasn't sent (${sent.error}) Tell them their password yourself.`);
+    redirect("/settings/users?saved=sent");
+  }
   redirect("/settings/users?saved=saved");
 }
 
@@ -105,10 +138,13 @@ export async function setUserActiveAction(id: number, active: boolean): Promise<
   if (!me.can("settings.users")) return { ok: false, error: "You don't have permission to change users." };
   const [u] = await db.select({ id: users.id, name: users.name, type: roles.permissionType }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(eq(users.id, id)).limit(1);
   if (!u) return { ok: false, error: "This user no longer exists." };
+  if (await ranksAbove(me, [id])) return { ok: false, error: "This person ranks above you, so you can't change them." };
   if (!active && id === me.user.id) return { ok: false, error: "You can't turn off your own sign-in." };
   if (!active && u.type === "all" && (await otherActiveAdmins([id])) === 0) return { ok: false, error: "This is the only active administrator, so their sign-in must stay on." };
-  await db.update(users).set({ active: !!active }).where(eq(users.id, id));
-  if (!active) await db.delete(sessions).where(eq(sessions.userId, id));
+  await db.transaction(async (tx) => {
+    await tx.update(users).set({ active: !!active }).where(eq(users.id, id));
+    if (!active) await tx.delete(sessions).where(eq(sessions.userId, id));
+  });
   revalidatePath("/settings/users");
   return { ok: true, count: 1 };
 }
@@ -123,6 +159,7 @@ export async function bulkDeleteUsersAction(rawIds: unknown): Promise<BulkResult
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
   if (ids.includes(me.user.id)) return { ok: false, error: "You can't delete your own account. Untick yourself." };
+  if (await ranksAbove(me, ids)) return { ok: false, error: "Someone selected ranks above you, so you can't delete them." };
   if ((await otherActiveAdmins(ids)) === 0) return { ok: false, error: "That would leave no active administrator. Keep at least one." };
   const gone = await db.delete(users).where(inArray(users.id, ids)).returning({ authId: users.authId });
   for (const g of gone) if (g.authId) await deleteLogin(g.authId);
@@ -143,37 +180,41 @@ async function sendLoginDetails(id: number): Promise<string | null> {
   const err = await updateLogin(u.authId, { password });
   if (err) return `${u.name}: could not set a new password (${err}).`;
   await db.delete(sessions).where(eq(sessions.userId, id));
-  const sent = await sendEmail({
-    to: u.email,
-    subject: "Your deboTrack login",
-    text: `Hi ${u.name},\n\nHere are your deboTrack login details:\n\nEmail: ${u.email}\nPassword: ${password}\n\nThis replaces your previous password. Keep it private.\n`,
-  });
+  const sent = await sendCredentials({ name: u.name, email: u.email, password }, "reset");
   // The password is already changed; it is never put in a URL or a log, so the administrator sets one by hand.
   return sent.ok ? null : `${u.name}: the password was changed but the email failed (${sent.error}); set a new password on their edit page.`;
 }
 
-/** Emails login details to the selected users. Nothing happens until email sending is set up. */
-export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<BulkResult> {
+/**
+ * Emails login details to the selected users, at most SEND_BATCH per call (the first ones; the rest are counted in
+ * `remaining` for the caller to send again). Nothing happens until email sending is set up.
+ */
+export async function bulkSendLoginDetailsAction(rawIds: unknown): Promise<SendResult> {
   const me = await requireSession();
   if (!me.can("settings.users")) return { ok: false, error: "You don't have permission to change users." };
   if (!emailConfigured()) return { ok: false, error: "Email sending isn't set up yet, so nothing was sent and no password changed." };
   const ids = bulkIds(rawIds);
   if (ids.length === 0) return { ok: false, error: "Nothing is selected." };
-  const problems: string[] = [];
-  let sent = 0;
-  for (const id of ids) {
-    const problem = await sendLoginDetails(id);
-    if (problem) problems.push(problem);
-    else sent++;
+  if (ids.includes(me.user.id)) return { ok: false, error: "That would replace your own password. Untick yourself." };
+  if (await ranksAbove(me, ids)) return { ok: false, error: "Someone selected ranks above you, so you can't change their password." };
+  const batch = ids.slice(0, SEND_BATCH);
+  const remaining = ids.length - batch.length;
+  const done: number[] = [];
+  const failed: { id: number; reason: string }[] = [];
+  for (const id of batch) {
+    const reason = await sendLoginDetails(id);
+    if (reason) failed.push({ id, reason });
+    else done.push(id);
   }
   revalidatePath("/settings/users");
-  if (sent === 0) return { ok: false, error: problems.slice(0, 3).join(" ") || "Nothing was sent." };
-  return { ok: true, count: sent, ...(problems.length ? { error: problems.slice(0, 3).join(" ") } : {}) };
+  const error = failed.slice(0, 3).map((f) => f.reason).join(" ") || undefined;
+  if (done.length === 0) return { ok: false, error: error ?? "Nothing was sent.", done, failed, remaining };
+  return { ok: true, count: done.length, ...(error ? { error } : {}), done, failed, remaining };
 }
 
 // ------------------------------------------------------------------ roles
 export async function saveRoleAction(id: number | null, _prev: FormState, form: FormData): Promise<FormState> {
-  await guard("settings.roles");
+  await requirePermission("settings.roles");
   const name = tidy(str(form, "name"));
   if (!name) return { fieldErrors: { name: "Enter the role name." }, values: echo(form) };
   const lenErr = tooLong(name, LIMITS.name, "The role name") ?? tooLong(str(form, "description"), LIMITS.long, "The description");
@@ -181,17 +222,24 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
   const [dup] = await db.select({ id: roles.id }).from(roles).where(and(sql`lower(${roles.name}) = lower(${name})`, id ? ne(roles.id, id) : undefined)).limit(1);
   if (dup) return { fieldErrors: { name: "A role with this name already exists." }, values: echo(form) };
 
-  const permissionType = str(form, "permission_type") === "all" ? "all" : "custom";
+  const [saved] = id ? await db.select().from(roles).where(eq(roles.id, id)).limit(1) : [];
+  if (id && !saved) return { error: "This role no longer exists.", values: echo(form) };
+  if (saved && isStale(form, "role", saved)) return { error: STALE, values: echo(form) };
+  // The Super Admin role is fixed: level 1 and full access. Every other role takes level 2 or more.
+  const isSuper = saved?.level === SUPER_LEVEL;
+  const level = isSuper ? SUPER_LEVEL : (optionalInt(form, "level") ?? 0);
+  if (!isSuper && !(level > SUPER_LEVEL && level <= MAX_LEVEL)) return { fieldErrors: { level: `Enter a level from ${SUPER_LEVEL + 1} to ${MAX_LEVEL} (${SUPER_LEVEL} is the Super Admin).` }, error: "Please fix the highlighted fields.", values: echo(form) };
+
+  const permissionType = isSuper || str(form, "permission_type") === "all" ? "all" : "custom";
   const permissions = form.getAll("permissions").filter((p): p is string => typeof p === "string" && ALL_PERMISSIONS.includes(p));
-  const viewScope = str(form, "view_scope") === "own" ? "own" : "all";
+  const viewScope = isSuper || str(form, "view_scope") !== "own" ? "all" : "own";
   if (permissionType === "custom" && permissions.length === 0) return { error: "Tick at least one permission, or choose Full access. A role with nothing ticked can't open anything.", values: echo(form) };
-  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? [] : permissions, viewScope } as const;
+  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? [] : permissions, viewScope, level } as const;
 
   if (id) {
     if (permissionType !== "all") {
       const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).innerJoin(roles, eq(roles.id, users.roleId)).where(and(eq(roles.permissionType, "all"), eq(users.active, true), ne(roles.id, id)));
-      const [current] = await db.select({ type: roles.permissionType }).from(roles).where(eq(roles.id, id)).limit(1);
-      if (current?.type === "all" && n === 0) return { error: "This role is the only way to have an administrator, so it must keep full access.", values: echo(form) };
+      if (saved.permissionType === "all" && n === 0) return { error: "This role is the only way to have an administrator, so it must keep full access.", values: echo(form) };
     }
     await db.update(roles).set(values).where(eq(roles.id, id));
   } else {
@@ -202,7 +250,9 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
 }
 
 export async function deleteRoleAction(id: number) {
-  await guard("settings.roles");
+  await requirePermission("settings.roles");
+  const [role] = await db.select({ level: roles.level }).from(roles).where(eq(roles.id, id)).limit(1);
+  if (role?.level === SUPER_LEVEL) await back("/settings/roles", { error: "The Super Admin role can't be deleted." });
   const [{ n } = { n: 0 }] = await db.select({ n: count() }).from(users).where(eq(users.roleId, id));
   if (n > 0) await back("/settings/roles", { error: `${n} user(s) still have this role. Move them to another role first.` });
   await db.delete(roles).where(eq(roles.id, id));
@@ -216,7 +266,7 @@ const PIPE = "/settings/pipeline";
 
 /** A checked, unique name for a source or an activity type (redirects back with the problem otherwise). */
 async function uniqueName(table: typeof leadSources | typeof activityTypes, id: number | null, form: FormData) {
-  await guard("settings.pipeline");
+  await requirePermission("settings.pipeline");
   const name = tidy(str(form, "name"));
   if (!name) await back(PIPE, { error: "Enter a name." });
   if (name.length > 60) await back(PIPE, { error: "Keep the name to 60 characters." });
@@ -246,14 +296,13 @@ export async function saveActivityTypeAction(id: number | null, form: FormData) 
 }
 
 export async function deleteSourceAction(id: number) {
-  await guard("settings.pipeline");
+  await requirePermission("settings.pipeline");
   await db.delete(leadSources).where(eq(leadSources.id, id));
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
 }
 // ------------------------------------------------------------------ degrees, branches and designations
 const EDU = "/settings/education";
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 /** Each list, and what a rename must update so nobody is left on the old name (records keep the text, not an id). */
 const LISTS = {
   degree: { table: degrees, rename: (tx: Tx, from: string, to: string) => tx.update(learners).set({ qualification: to }).where(eq(learners.qualification, from)) },
@@ -270,22 +319,20 @@ type ListKind = keyof typeof LISTS;
 // `kind` arrives from the browser (a bound argument), so it is checked, never trusted.
 const listOf = (kind: unknown) => (kind === "degree" || kind === "branch" || kind === "designation" ? LISTS[kind] : null);
 
-/** Adds or renames an entry. A designation also saves "has a branch". */
-export async function saveListItemAction(kind: ListKind, id: number | null, form: FormData) {
-  await guard("settings.pipeline");
-  const l = listOf(kind);
-  if (!l) return back(EDU, { error: "Unknown list." });
-  const name = tidy(str(form, "name"));
-  if (!name) return back(EDU, { error: "Enter a name." });
-  if (name.length > LIMITS.short) return back(EDU, { error: `Keep the name to ${LIMITS.short} characters.` });
+/** Adds (`id` null) or renames one entry; a designation also saves "has a branch". Returns the problem, if any. */
+async function saveListItem(kind: ListKind, id: number | null, rawName: string, hasBranch: boolean): Promise<string | null> {
+  const l = LISTS[kind];
+  const name = tidy(rawName);
+  if (!name) return "Enter a name.";
+  if (name.length > LIMITS.short) return `Keep the name to ${LIMITS.short} characters.`;
   // Same matching as imports use ("B.E." = "BE"), so the list never holds two spellings of one entry.
   const others = await db.select({ id: l.table.id, name: l.table.name, sortOrder: l.table.sortOrder }).from(l.table);
   const dup = others.find((o) => o.id !== id && listKey(o.name) === listKey(name));
-  if (dup) return back(EDU, { error: `"${name}" is already in the list as "${dup.name}".` });
-  const flags = kind === "designation" ? { hasBranch: form.get("has_branch") === "on" } : {};
+  if (dup) return `"${name}" is already in the list as "${dup.name}".`;
+  const flags = kind === "designation" ? { hasBranch } : {};
   if (id) {
     const old = others.find((o) => o.id === id);
-    if (!old) return back(EDU, { error: "That entry no longer exists." });
+    if (!old) return "That entry no longer exists.";
     await db.transaction(async (tx) => {
       await tx.update(l.table).set({ name, ...flags }).where(eq(l.table.id, id));
       if (old.name !== name) await l.rename(tx, old.name, name);
@@ -294,18 +341,44 @@ export async function saveListItemAction(kind: ListKind, id: number | null, form
     // New entries go to the end of the list.
     await db.insert(l.table).values({ name, sortOrder: Math.max(0, ...others.map((o) => o.sortOrder)) + 1, ...flags });
   }
+  return null;
+}
+
+/**
+ * The page's one Save: every pending add / rename across the three lists. Each is saved on its own, so one refused
+ * entry (a duplicate, say) doesn't drop the rest; `errors` says which, keyed "kind:id" ("kind:new" for an added one).
+ */
+export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
+  await requirePermission("settings.pipeline");
+  const errors: Record<string, string> = {};
+  if (!Array.isArray(edits) || edits.length > 500) return { ok: false, error: "Nothing to save.", errors };
+  for (const e of edits) {
+    const kind = typeof e?.kind === "string" && listOf(e.kind) ? (e.kind as ListKind) : null;
+    const key = `${e?.kind}:${e?.id ?? "new"}`;
+    if (!kind || typeof e.name !== "string" || !(e.id === null || (Number.isInteger(e.id) && e.id > 0))) errors[key] = "Unknown list.";
+    else {
+      try {
+        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true);
+        if (problem) errors[key] = problem;
+      } catch (err) {
+        console.error("saveListsAction", key, err);
+        errors[key] = "Could not save this one.";
+      }
+    }
+  }
   revalidatePath(EDU);
-  redirect(`${EDU}?saved=saved`);
+  const failed = Object.keys(errors).length;
+  return { ok: failed === 0, error: failed ? `${failed} ${failed === 1 ? "change was" : "changes were"} not saved. See the fields marked in red.` : undefined, errors };
 }
 
 /** Removes it from the list. Records that have it keep it (it still shows on their dropdown). */
-export async function deleteListItemAction(kind: ListKind, id: number) {
-  await guard("settings.pipeline");
+export async function deleteListItemAction(kind: ListKind, id: number): Promise<{ ok: boolean; error?: string }> {
+  await requirePermission("settings.pipeline");
   const l = listOf(kind);
-  if (!l) return back(EDU, { error: "Unknown list." });
+  if (!l) return { ok: false, error: "Unknown list." };
   await db.delete(l.table).where(eq(l.table.id, id));
-  revalidatePath(EDU);
-  redirect(`${EDU}?saved=deleted`);
+  revalidatePath(EDU); // no redirect: it would remount the page and wipe the other unsaved edits
+  return { ok: true };
 }
 
 /** Saves a new order (from dragging in Settings): `ids` in the order they should be offered. */
@@ -325,7 +398,7 @@ export async function reorderListAction(kind: ListKind, rawIds: unknown): Promis
 
 /** Activities already logged keep their title and date; they just lose the kind's name. */
 export async function deleteActivityTypeAction(id: number) {
-  await guard("settings.pipeline");
+  await requirePermission("settings.pipeline");
   await db.delete(activityTypes).where(eq(activityTypes.id, id));
   revalidatePath(PIPE);
   redirect(`${PIPE}?saved=deleted`);
@@ -333,7 +406,7 @@ export async function deleteActivityTypeAction(id: number) {
 
 // ------------------------------------------------------------------ shutdown notice
 export async function announceNoticeAction(form: FormData) {
-  await guard("notice.manage");
+  await requirePermission("notice.manage");
   const minutes = Math.min(240, Math.max(1, optionalInt(form, "minutes") ?? 10));
   await announceNotice(minutes, str(form, "message"));
   revalidatePath("/settings/notice");
@@ -341,7 +414,7 @@ export async function announceNoticeAction(form: FormData) {
 }
 
 export async function clearNoticeAction() {
-  await guard("notice.manage");
+  await requirePermission("notice.manage");
   await clearNotice();
   revalidatePath("/settings/notice");
   redirect("/settings/notice?saved=saved");

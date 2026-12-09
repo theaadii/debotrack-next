@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/field";
 import { ConfirmButton } from "@/components/confirm-button";
+import { FreshOnVisit } from "@/components/fresh-on-visit";
 
 /** A Settings card for a plain list of names: rename or delete each row, add a new one at the bottom. */
 export function NameListCard({
@@ -27,6 +28,7 @@ export function NameListCard({
   maxLength?: number;
 }) {
   return (
+    <FreshOnVisit>
     <Card>
       <CardTitle className="mb-1">{title}</CardTitle>
       <p className="mb-3 text-xs text-muted-foreground">{hint}</p>
@@ -48,5 +50,6 @@ export function NameListCard({
         <Button type="submit" size="sm">Add</Button>
       </form>
     </Card>
+    </FreshOnVisit>
   );
 }

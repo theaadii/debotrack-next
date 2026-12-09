@@ -76,9 +76,8 @@ export function learnerErrors(l: { name: string; phones: string[]; emails: strin
 }
 
 /** The checks for a college in the list (add / edit form and the CSV import). */
-export function collegeErrors(c: { name: string; city: string | null; website: string | null }): Record<string, string> {
-  const e = lengthErrors({ name: [c.name, LIMITS.short, "The name"], city: [c.city, LIMITS.short, "The city"], website: [c.website, LIMITS.short, "The website"] });
+export function collegeErrors(c: { name: string; city: string | null }): Record<string, string> {
+  const e = lengthErrors({ name: [c.name, LIMITS.short, "The name"], city: [c.city, LIMITS.short, "The city"] });
   if (!c.name) e.name = "Enter the name.";
-  if (c.website && !/^https?:\/\/\S+$/i.test(c.website)) e.website = "Enter a full web address starting with http:// or https://.";
   return e;
 }

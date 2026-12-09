@@ -1,13 +1,14 @@
 "use server";
 
-import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
-import { attemptLogin, destroySession, passwordProblem } from "@/lib/auth";
+import { attemptLogin, passwordProblem } from "@/lib/auth";
 import { supabaseAdmin, supabaseAnon, updateLogin } from "@/lib/supabase";
+import { fromEmailLink } from "@/lib/reset-token";
+import { siteUrl } from "@/lib/site-url";
 
 export type LoginState = { error?: string; email?: string };
 
@@ -33,12 +34,7 @@ export async function forgotPasswordAction(_prev: ResetState, form: FormData): P
 
   // The Supabase project may hold other people's logins: only e-mail people who have an active account here.
   const [u] = await db.select({ id: users.id }).from(users).where(and(sql`lower(${users.email}) = ${email.toLowerCase()}`, eq(users.active, true))).limit(1);
-  if (u) {
-    const h = await headers();
-    const host = h.get("x-forwarded-host") ?? h.get("host");
-    const proto = h.get("x-forwarded-proto") ?? "https";
-    await supabaseAnon().auth.resetPasswordForEmail(email, { redirectTo: `${proto}://${host}/reset-password` });
-  }
+  if (u) await supabaseAnon().auth.resetPasswordForEmail(email, { redirectTo: `${await siteUrl()}/reset-password` });
   return { done: true, email };
 }
 
@@ -53,7 +49,8 @@ export async function resetPasswordAction(_prev: ResetState, form: FormData): Pr
   if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields." };
 
   const { data, error } = await supabaseAdmin().auth.getUser(token);
-  if (error || !data.user) return { error: "This reset link is invalid or has expired. Ask for a new one." };
+  // Only a token from an e-mailed link may set a password, not one from signing in (whose holder knows the old one).
+  if (error || !data.user || !fromEmailLink(token)) return { error: "This reset link is invalid or has expired. Ask for a new one." };
   const [u] = await db.select({ id: users.id, active: users.active }).from(users).where(eq(users.authId, data.user.id)).limit(1);
   if (!u || !u.active) return { error: "This reset link is invalid or has expired. Ask for a new one." };
 
@@ -61,9 +58,4 @@ export async function resetPasswordAction(_prev: ResetState, form: FormData): Pr
   if (err) return { error: err };
   await db.delete(sessions).where(eq(sessions.userId, u.id)); // sign out everywhere
   return { done: true };
-}
-
-export async function logoutAction() {
-  await destroySession();
-  redirect("/login");
 }

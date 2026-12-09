@@ -7,7 +7,6 @@ import { requirePermission } from "@/lib/auth";
 import { getQuote, quoteNumber } from "@/server/quotes";
 import { ButtonLink } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Avatar } from "@/components/ui/avatar";
 import { Blank } from "@/components/ui/blank";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -37,6 +36,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       <PageHeader
         title={q.subject}
         subtitle={quoteNumber(q.id)}
+        back="/quotes"
         crumbs={[{ label: "Quotes", href: "/quotes" }, { label: quoteNumber(q.id) }]}
         actions={
           <>
@@ -128,12 +128,9 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
 
           <Card>
             <CardTitle className="mb-3">Bill to</CardTitle>
-            <div className="mb-3 flex items-center gap-3">
-              <Avatar name={q.learner} />
-              <div className="min-w-0">
-                {q.learnerId && session.can("learners.view") ? <Link href={`/learners/${q.learnerId}`} className="truncate font-semibold hover:text-brand hover:underline">{niceName(q.learner)}</Link> : <p className="truncate font-semibold">{niceName(q.learner)}</p>}
-                <p className="truncate text-xs text-muted-foreground">{[q.recipientContact, q.phones[0], q.emails[0]].filter(Boolean).join(", ")}{!q.learnerId && <span className="capitalize"> · {q.recipientKind}</span>}</p>
-              </div>
+            <div className="mb-3 min-w-0">
+              {q.learnerId && session.can("learners.view") ? <Link href={`/learners/${q.learnerId}`} className="truncate font-semibold hover:text-brand hover:underline">{niceName(q.learner)}</Link> : <p className="truncate font-semibold">{niceName(q.learner)}</p>}
+              <p className="truncate text-xs text-muted-foreground">{[q.recipientContact, q.phones[0], q.emails[0]].filter(Boolean).join(", ")}{!q.learnerId && <span className="capitalize"> · {q.recipientKind}</span>}</p>
             </div>
             {addressLines.length > 0 ? <address className="text-sm not-italic text-muted-foreground">{addressLines.map((l) => <span key={l} className="block">{l}</span>)}</address> : <p className="text-sm text-muted-foreground">No billing address.</p>}
             {q.leadId && session.can("leads.view") && (

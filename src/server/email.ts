@@ -1,24 +1,37 @@
 import "server-only";
 
-export type Email = { to: string; subject: string; text: string };
+export type Email = { to: string; subject: string; text: string; html?: string };
 
-/** Flip to true once the provider's send call below is written. */
-const PROVIDER_READY = false;
-
-/** True once email can really be sent. Until then nothing that depends on email changes anything (no password is reset). */
+/** True once Resend is set up. Until then nothing that depends on email changes anything (no password is reset). */
 export function emailConfigured(): boolean {
-  return PROVIDER_READY && !!process.env.EMAIL_API_KEY && !!process.env.EMAIL_FROM;
+  return !!process.env.EMAIL_API_KEY && !!process.env.EMAIL_FROM;
 }
 
 /**
- * Sends one plain-text email. The provider isn't chosen yet: put its send call below (usually one `fetch` to its HTTP
- * API with the key in a header), set EMAIL_API_KEY and EMAIL_FROM, then set PROVIDER_READY to true.
+ * Sends one email through Resend. EMAIL_FROM must be on a domain verified in Resend (e.g. "deboTrack <no-reply@deboistech.in>");
+ * EMAIL_REPLY_TO is optional. The reason for a failure is for the administrator; the response body is only logged.
  */
 export async function sendEmail(msg: Email): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!emailConfigured()) return { ok: false, error: "Email sending isn't set up yet." };
-  // ponytail: provider call goes here once the API is given, e.g.
-  // const res = await fetch("<provider send URL>", { method: "POST", headers: { Authorization: `Bearer ${process.env.EMAIL_API_KEY}`, "Content-Type": "application/json" }, body: JSON.stringify({ from: process.env.EMAIL_FROM, to: msg.to, subject: msg.subject, text: msg.text }) });
-  // return res.ok ? { ok: true } : { ok: false, error: `The email service answered ${res.status}.` };
-  void msg;
-  return { ok: false, error: "Email sending isn't set up yet." };
+  try {
+    const res = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${process.env.EMAIL_API_KEY}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        from: process.env.EMAIL_FROM,
+        to: [msg.to],
+        ...(process.env.EMAIL_REPLY_TO ? { reply_to: process.env.EMAIL_REPLY_TO } : {}),
+        subject: msg.subject,
+        text: msg.text,
+        ...(msg.html ? { html: msg.html } : {}),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (res.ok) return { ok: true };
+    console.error("[email] Resend refused the message", res.status, await res.text().catch(() => ""));
+    return { ok: false, error: res.status === 429 ? "The email service is rate limiting, try again shortly." : "The email service refused the message." };
+  } catch (e) {
+    console.error("[email] send failed", e);
+    return { ok: false, error: "The email service could not be reached." };
+  }
 }

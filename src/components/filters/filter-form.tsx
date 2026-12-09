@@ -1,6 +1,12 @@
 "use client";
 
 import Form from "next/form";
+import { Select } from "@/components/ui/field";
+
+/** The sort dropdown beside the Filters button: choosing an order applies it right away (with the other filters as they stand). */
+export function SortSelect(props: React.ComponentProps<typeof Select>) {
+  return <Select {...props} onChange={(e) => e.currentTarget.form?.requestSubmit()} />;
+}
 
 /**
  * The search/filter form. It navigates client-side (no full page reload) and keeps the scroll position.

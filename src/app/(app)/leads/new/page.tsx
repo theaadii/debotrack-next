@@ -1,10 +1,7 @@
 import type { Metadata } from "next";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { learners } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
-import { learnerScope } from "@/server/scope";
+import { getLearner } from "@/server/learners";
 import { PageHeader } from "@/components/ui/page";
 import { LeadForm, type LeadFormValues } from "@/components/leads/lead-form";
 import { createLeadAction } from "../actions";
@@ -20,18 +17,14 @@ export default async function NewLeadPage({ searchParams }: PageProps<"/leads/ne
   let initial: LeadFormValues = {};
   let linked = false;
   if (Number.isInteger(learnerId) && learnerId > 0) {
-    const [l] = await db
-      .select({ l: learners })
-      .from(learners)
-      .where(and(eq(learners.id, learnerId), learnerScope(session)))
-      .limit(1);
+    const l = await getLearner(session, learnerId);
     if (l) {
       linked = true;
       initial = {
-        learner_id: String(l.l.id), name: l.l.name, phone: l.l.phones.join(", "), email: l.l.emails.join(", "),
-        kind: l.l.kind, college_id: l.l.collegeId ? String(l.l.collegeId) : "", company: l.l.company ?? "",
-        work_designation: l.l.workDesignation ?? "", experience_years: l.l.experienceYears === null ? "" : String(l.l.experienceYears),
-        branch: l.l.branch ?? "", year: l.l.year ? String(l.l.year) : "", city: l.l.city ?? "", qualification: l.l.qualification ?? "",
+        learner_id: String(l.id), name: l.name, phone: l.phones.join(", "), email: l.emails.join(", "),
+        kind: l.kind, college_id: l.collegeId ? String(l.collegeId) : "", company: l.company ?? "",
+        work_designation: l.workDesignation ?? "", experience_years: l.experienceYears === null ? "" : String(l.experienceYears),
+        branch: l.branch ?? "", year: l.year ? String(l.year) : "", city: l.city ?? "", qualification: l.qualification ?? "",
       };
     }
   }

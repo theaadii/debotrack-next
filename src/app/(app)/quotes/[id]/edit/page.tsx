@@ -8,6 +8,8 @@ import { QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form"
 import { quoteItem } from "@/lib/quote-calc";
 import { parseId } from "@/lib/utils";
 import { updateQuoteAction } from "../../actions";
+import { versionOf } from "@/server/version";
+import { savedOwner } from "@/server/learner-service";
 
 export const metadata: Metadata = { title: "Edit quote" };
 
@@ -18,13 +20,14 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
   const q = await getQuote(session, id);
   if (!q) notFound();
   const options = await getOptions();
+  const { ownerBarred, ownerValue, currentOwner } = await savedOwner(q.ownerId, q.owner);
 
   const a = q.billingAddress ?? {};
   const initial: QuoteFormValues = {
     subject: q.subject,
     description: q.description ?? "",
     expired_at: q.expiredAt ?? "",
-    owner_id: q.ownerId ? String(q.ownerId) : "",
+    owner_id: ownerValue,
     lead_id: q.leadId ? String(q.leadId) : "",
     adjustment: Number(q.adjustmentAmount) ? String(Number(q.adjustmentAmount)) : "",
     bill_address: a.address ?? "", bill_city: a.city ?? "", bill_state: a.state ?? "", bill_postcode: a.postcode ?? "", bill_country: a.country ?? "",
@@ -38,7 +41,7 @@ export default async function EditQuotePage({ params }: PageProps<"/quotes/[id]/
   return (
     <>
       <PageHeader title={`Edit ${quoteNumber(q.id)}`} crumbs={[{ label: "Quotes", href: "/quotes" }, { label: quoteNumber(q.id), href: `/quotes/${q.id}` }, { label: "Edit" }]} />
-      <QuoteForm action={updateQuoteAction.bind(null, id)} options={options} initial={initial} canPickOwner={session.user.viewScope === "all"} submitLabel="Save changes" cancelHref={`/quotes/${id}`} />
+      <QuoteForm version={versionOf("quote", q)} action={updateQuoteAction.bind(null, id)} options={options} initial={initial} canPickOwner={session.user.viewScope === "all"} currentOwner={currentOwner} ownerBarred={ownerBarred} submitLabel="Save changes" cancelHref={`/quotes/${id}`} />
     </>
   );
 }

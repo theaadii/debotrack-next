@@ -55,8 +55,18 @@ export function ConfirmHost() {
       setText("");
       setError(false);
     };
+    // Back / Forward while the box is open: the thing it asked about is gone, so it counts as cancelled.
+    const leave = () => {
+      setP((prev) => {
+        prev?.resolve(null);
+        return null;
+      });
+      dialog.current?.close();
+    };
+    window.addEventListener("popstate", leave);
     return () => {
       show = null;
+      window.removeEventListener("popstate", leave);
     };
   }, []);
 

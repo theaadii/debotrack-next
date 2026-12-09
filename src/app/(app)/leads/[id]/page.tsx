@@ -2,28 +2,29 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { CalendarClock, CheckCircle2, Circle, Info, StickyNote } from "lucide-react";
-import { requireSession } from "@/lib/auth";
+import { ArrowUpRight, Layers, Pencil, User, Wallet } from "lucide-react";
+import { requirePermission } from "@/lib/auth";
 import { getLead, getLeadActivities } from "@/server/leads";
 import { getOptions } from "@/server/options";
-import { Card, CardTitle } from "@/components/ui/card";
 import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
-import { Sheet } from "@/components/ui/sheet";
 import { StageSelect } from "@/components/leads/stage-select";
 import { StageBadge } from "@/components/stage-badge";
-import { ActivityForm } from "@/components/leads/activity-form";
+import { CardHead, FollowUpCard, NotesCard, Panel, ProgressCard, isNote, isOpenFollowUp } from "@/components/leads/lead-cards";
+import { ActivityLogCard } from "@/components/leads/activity-log-card";
 import { DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatDateTime, formatMoney, initials, parseId, niceName, niceTitle } from "@/lib/utils";
-import { addActivityAction, deleteLeadAction, toggleActivityAction } from "../actions";
+import { formatDate, formatMoney, parseId, niceName, niceTitle } from "@/lib/utils";
+import { deleteLeadAction } from "../actions";
 
 export const metadata: Metadata = { title: "Lead" };
 
+/** Rows of a details card: a hairline between them, on an 8px rhythm. */
+const ROWS = "divide-y divide-border [&>div]:py-2";
+
 export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
-  const session = await requireSession();
-  if (!session.can("leads.view")) return notFound();
+  const session = await requirePermission("leads.view");
   const id = parseId((await params).id);
   if (!Number.isInteger(id)) notFound();
   const lead = await getLead(session, id);
@@ -33,6 +34,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
   const canLog = session.can("activities.manage");
+  // A kind with a date is a follow-up; one without is a note. Each card only offers its own.
+  const followUpKinds = options.activityTypes.filter((t) => t.hasDate);
+  const noteKinds = options.activityTypes.filter((t) => !t.hasDate);
+  const openFollowUps = timeline.filter(isOpenFollowUp).sort((a, b) => a.startsAt!.getTime() - b.startsAt!.getTime() || a.id - b.id);
   const discount = lead.discountType && lead.discountValue ? (lead.discountType === "percent" ? `${Number(lead.discountValue)}% off` : `${formatMoney(lead.discountValue)} off`) : null;
 
   return (
@@ -47,11 +52,6 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         crumbs={[{ label: "Leads", href: "/leads" }, { label: `#${lead.id}` }]}
         actions={
           <>
-            {canLog && (
-              <Sheet label="Follow-up" variant="primary" title="Add a note or plan a follow-up" position="center">
-                <ActivityForm action={addActivityAction.bind(null, id)} types={options.activityTypes} />
-              </Sheet>
-            )}
             {canEdit && <ButtonLink href={`/leads/${id}/edit`} variant="secondary">Edit</ButtonLink>}
             {session.can("leads.delete") && (
               <form action={deleteLeadAction.bind(null, id)}>
@@ -62,85 +62,59 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         }
       />
 
-      <div className="grid items-start gap-4 lg:grid-cols-2">
-        <Card>
-          <div className="mb-3 flex items-center gap-3">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-tint text-sm font-bold text-brand">{initials(lead.learner)}</span>
-            <div className="min-w-0">
-              <CardTitle>{lead.kind === "professional" ? "Working professional" : "Student"}</CardTitle>
-              {session.can("learners.view") && (
-                <Link href={`/learners/${lead.learnerId}`} className="text-xs font-semibold text-brand hover:underline">Open profile</Link>
-              )}
-            </div>
-          </div>
-          <dl className="divide-y divide-border">
+      <div className="lead-grid">
+        <Panel id="student" area="student" className="flex flex-col">
+          <CardHead
+            panel="student"
+            icon={User}
+            title={lead.kind === "professional" ? "Professional Information" : "Student Information"}
+            sub="Basic details about the lead"
+            action={canEdit && <ButtonLink href={`/leads/${id}/edit`} variant="secondary" size="sm"><Pencil size={13} aria-hidden /> Edit<span className="sr-only"> lead details</span></ButtonLink>}
+          />
+          <dl className={ROWS}>
             <LearnerRows l={lead} />
           </dl>
-        </Card>
+          {session.can("learners.view") && (
+            <Link href={`/learners/${lead.learnerId}`} className="mt-auto inline-flex items-center gap-1 self-start rounded pt-3 text-xs font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
+              Open learner profile <ArrowUpRight size={13} aria-hidden />
+            </Link>
+          )}
+        </Panel>
 
-        <Card>
-          <CardTitle className="mb-2">Lead details</CardTitle>
-          <dl className="divide-y divide-border">
+        <Panel id="lead-details" area="lead">
+          <CardHead panel="lead-details" icon={Layers} title="Lead Details" sub="Admission and program information" />
+          <dl className={ROWS}>
             <Row label="Status">
-              {canEdit ? <StageSelect leadId={id} stageId={lead.stageId} stages={stages} /> : <StageBadge name={lead.stage} kind={lead.stageKind} />}
+              {canEdit ? <StageSelect key={lead.stageId} leadId={id} stageId={lead.stageId} stages={stages} /> : <StageBadge name={lead.stage} kind={lead.stageKind} />}
               {lead.stageKind === "lost" && lead.lostReason && <span className="ml-2 text-xs text-muted-foreground">({lead.lostReason})</span>}
             </Row>
             <Row label="Source">{lead.source}</Row>
             {lead.referredBy && <Row label="Referred by">{lead.referredBy}</Row>}
             <Row label="Program">{lead.program}</Row>
-            <Row label="Batch">{lead.batch}</Row>
-            <Row label="Course fee">{lead.courseFee ? formatMoney(lead.courseFee) : null}</Row>
-            <Row label="Discount">{discount}</Row>
-            <Row label="Final fee">{lead.finalFee ? <strong>{formatMoney(lead.finalFee)}</strong> : null}</Row>
             <Row label="Counsellor">{lead.owner}</Row>
-            <Row label="Expected enrolment">{lead.expectedCloseDate ? formatDate(lead.expectedCloseDate) : null}</Row>
-            <Row label="Lead date">{formatDate(lead.createdAt)}</Row>
+            <Row label="Lead date"><span className="tabular-nums">{formatDate(lead.createdAt)}</span></Row>
             <Row label="Remarks">{lead.remarks}</Row>
           </dl>
-        </Card>
+        </Panel>
 
-        <Card className="lg:col-span-2">
-          <CardTitle className="mb-3">Activity log</CardTitle>
-          {timeline.length === 0 ? (
-            <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>
-          ) : (
-            <ol className="space-y-4">
-              {timeline.map((a) => {
-                const planned = a.type === "user" && !!a.startsAt;
-                const Icon = a.type === "system" ? Info : planned ? CalendarClock : StickyNote;
-                return (
-                  <li key={a.id} className="flex gap-3">
-                    <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-tint text-brand" aria-hidden>
-                      <Icon size={15} />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                        <p className={`text-sm font-semibold ${a.done && planned ? "line-through opacity-60" : ""}`}>
-                          {a.title}
-                          {a.kind && a.kind !== a.title && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{a.kind}</span>}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{formatDateTime(a.createdAt)}{a.user ? ` · ${a.user}` : ""}</p>
-                      </div>
-                      {a.comment && <p className="mt-0.5 whitespace-pre-wrap text-sm text-muted-foreground">{a.comment}</p>}
-                      {planned && (
-                        <p className="mt-1 flex items-center gap-1 text-xs text-muted-foreground">
-                          <CalendarClock size={13} aria-hidden /> Planned for {formatDate(a.startsAt)}
-                        </p>
-                      )}
-                      {planned && canLog && (
-                        <form action={toggleActivityAction.bind(null, a.id, id)} className="mt-1">
-                          <button type="submit" className="inline-flex items-center gap-1 text-xs font-semibold text-brand hover:underline">
-                            {a.done ? <CheckCircle2 size={14} /> : <Circle size={14} />} {a.done ? "Done, mark as open" : "Mark as done"}
-                          </button>
-                        </form>
-                      )}
-                    </div>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </Card>
+        <Panel id="program-fees" area="fees">
+          <CardHead panel="program-fees" icon={Wallet} title="Program & Fees" sub="Batch and pricing" />
+          <dl className={ROWS}>
+            <Row label="Batch">{lead.batch}</Row>
+            <Row label="Course fee">{lead.courseFee ? <span className="tabular-nums">{formatMoney(lead.courseFee)}</span> : null}</Row>
+            <Row label="Discount">{discount && <span className="tabular-nums">{discount}</span>}</Row>
+            <Row label="Final fee">{lead.finalFee ? <strong className="tabular-nums">{formatMoney(lead.finalFee)}</strong> : null}</Row>
+            <Row label="Expected enrolment">{lead.expectedCloseDate ? <span className="tabular-nums">{formatDate(lead.expectedCloseDate)}</span> : null}</Row>
+          </dl>
+        </Panel>
+
+        <div className="lead-side">
+          <ProgressCard stages={stages} current={{ id: lead.stageId, name: lead.stage, kind: lead.stageKind }} />
+          <FollowUpCard leadId={id} open={openFollowUps} kinds={followUpKinds} canLog={canLog} />
+          <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} canLog={canLog} />
+        </div>
+
+        <ActivityLogCard leadId={id} entries={timeline} canLog={canLog} />
       </div>
     </>
   );

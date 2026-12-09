@@ -8,11 +8,14 @@ import { db } from "@/db";
 import { leads, learners, quoteItems, quotes } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { echo, type FormState } from "@/lib/form-state";
-import { calcLine, calcQuote } from "@/lib/quote-calc";
+import { calcLine, calcQuote, round2 } from "@/lib/quote-calc";
 import { optional, optionalInt, str, tidy } from "@/lib/utils";
 import { dateProblem, LIMITS, tooLong } from "@/lib/validate";
-import { logSystemActivity } from "@/server/leads";
-import { quoteScope } from "@/server/quotes";
+import { logSystemActivity } from "@/server/lead-service";
+import { defaultOwner, OWNER_PROBLEM, ownerAllowed } from "@/server/learner-service";
+import { getQuote, quoteScope } from "@/server/quotes";
+import { isStale, STALE } from "@/server/version";
+import { backToList } from "@/server/flash";
 import { leadScope, learnerScope } from "@/server/scope";
 
 const MAX_ITEMS = 50;
@@ -21,10 +24,11 @@ const itemSchema = z.object({
   sku: z.string().max(60, "The SKU can be at most 60 characters.").optional().default(""),
   name: z.string().trim().min(1, "Enter the item name.").max(LIMITS.short, `The item name can be at most ${LIMITS.short} characters.`),
   quantity: z.coerce.number("Quantity must be a number.").int("Quantity must be a whole number.").min(1, "Quantity must be at least 1.").max(100_000, "That quantity is too large."),
-  price: z.coerce.number("Price must be a number.").min(0, "The price cannot be negative.").max(100_000_000, "That price is too large."),
+  // An empty box is a mistake, not a free item.
+  price: z.preprocess((v) => (typeof v === "string" && !v.trim() ? undefined : v), z.coerce.number("Enter the price (0 if it's free).").min(0, "The price cannot be negative.").max(100_000_000, "That price is too large.")),
   discountKind: z.enum(["percent", "amount"]),
-  discountValue: z.coerce.number("The discount must be a number.").min(0, "The discount cannot be negative."),
-  taxPercent: z.coerce.number("Tax must be a number.").min(0, "Tax cannot be negative.").max(100, "Tax cannot be more than 100%."),
+  discountValue: z.coerce.number("The discount must be a number.").min(0, "The discount cannot be negative.").transform(round2),
+  taxPercent: z.coerce.number("Tax must be a number.").min(0, "Tax cannot be negative.").max(100, "Tax cannot be more than 100%.").transform(round2),
 });
 
 /** Reads the whole quote form; returns the cleaned values, or the errors keyed by the id of the field they belong to. */
@@ -88,6 +92,8 @@ function parse(form: FormData) {
 
   const totals = Object.keys(errors).length === 0 ? calcQuote(items.map((it) => ({ quantity: it.quantity, price: it.price, discountKind: it.discountKind, discountValue: it.discountValue, taxPercent: it.taxPercent })), adjustment) : null;
   if (totals && totals.grandTotal < 0) errors.adjustment = "The adjustment makes the total negative.";
+  // The database holds under 1,000 crore per figure; stop well before that with a message instead of a crash.
+  if (totals && Math.max(totals.subTotal + totals.taxAmount, totals.grandTotal) > 1_000_000_000) errors.items = "The total is over ₹100 crore. Check the prices and quantities.";
 
   return { errors, subject, description, expiredAt, adjustment, bill, items, totals };
 }
@@ -137,12 +143,6 @@ async function resolveLinks(session: Awaited<ReturnType<typeof requireSession>>,
   return { ok: true, learnerId: l.id, leadId: lead, kind, name: null, contact: null };
 }
 
-/** What the form shows again after a failed save. The items live in the form's own state, so only the plain fields are echoed. */
-const keep = (form: FormData) => {
-  const v = echo(form);
-  return v;
-};
-
 async function saveItems(tx: Pick<typeof db, "insert" | "delete">, quoteId: number, items: z.infer<typeof itemSchema>[]) {
   await tx.delete(quoteItems).where(eq(quoteItems.quoteId, quoteId));
   if (items.length === 0) return;
@@ -174,10 +174,11 @@ export async function createQuoteAction(_prev: FormState, form: FormData): Promi
   const p = parse(form);
   const rcpt = await resolveLinks(session, form, p.errors);
   const { leadId } = rcpt;
-  if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: keep(form) };
+  if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
-  // Counsellors who only see their own work always own what they create.
-  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? session.user.id) : session.user.id;
+  // Counsellors who only see their own work always own what they create. Nobody picked: the creator, but never someone who can't be a counsellor (then unassigned).
+  const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? defaultOwner(session)) : defaultOwner(session);
+  if (!(await ownerAllowed(ownerId, session.user.id))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
   const t = p.totals;
 
   const id = await db.transaction(async (tx) => {
@@ -207,12 +208,19 @@ export async function updateQuoteAction(id: number, _prev: FormState, form: Form
   const p = parse(form);
   const rcpt = await resolveLinks(session, form, p.errors);
   const { leadId } = rcpt;
-  if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: keep(form) };
+  if (Object.keys(p.errors).length || !p.totals || !rcpt.ok) return { fieldErrors: p.errors, error: "Please fix the highlighted fields.", values: echo(form) };
 
+  // Blank keeps the saved counsellor, which is refused when that person can't be a counsellor (level 1 or 4+): someone else must be chosen.
   const ownerId = session.user.viewScope === "all" ? (optionalInt(form, "owner_id") ?? current.ownerId) : current.ownerId;
+  if (!(await ownerAllowed(ownerId, current.ownerId))) return { fieldErrors: { owner_id: OWNER_PROBLEM }, error: "Please fix the highlighted fields.", values: echo(form) };
   const t = p.totals;
 
-  await db.transaction(async (tx) => {
+  const refused = await db.transaction(async (tx) => {
+    // Hold the row, then compare with what the form started from.
+    await tx.select({ id: quotes.id }).from(quotes).where(eq(quotes.id, id)).for("update");
+    const saved = await getQuote(session, id, tx);
+    if (!saved) return "This quote no longer exists.";
+    if (isStale(form, "quote", saved)) return STALE;
     await tx
       .update(quotes)
       .set({
@@ -222,7 +230,9 @@ export async function updateQuoteAction(id: number, _prev: FormState, form: Form
       })
       .where(eq(quotes.id, id));
     await saveItems(tx, id, p.items);
+    return null;
   });
+  if (refused) return { error: refused, values: echo(form) };
 
   revalidatePath("/quotes");
   revalidatePath(`/quotes/${id}`);
@@ -237,5 +247,5 @@ export async function deleteQuoteAction(id: number) {
   if (q) await db.delete(quotes).where(eq(quotes.id, id));
   revalidatePath("/quotes");
   if (q?.leadId) revalidatePath(`/leads/${q.leadId}`);
-  redirect("/quotes?saved=deleted");
+  await backToList("/quotes", "deleted");
 }

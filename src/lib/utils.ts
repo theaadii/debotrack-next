@@ -7,11 +7,13 @@ export function cn(...inputs: ClassValue[]) {
 }
 
 const inr = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 });
+const inrPaise = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 export function formatMoney(value: number | string | null | undefined): string {
   if (value === null || value === undefined || value === "") return "N/A";
   const n = Number(value);
-  return Number.isFinite(n) ? inr.format(n) : "N/A";
+  // Paise are shown when there are any (quotes), so the screen and the PDF agree.
+  return Number.isFinite(n) ? (Math.round(n * 100) % 100 ? inrPaise : inr).format(n) : "N/A";
 }
 
 /** Everyone using the CRM is in India: show and compare dates in IST, not in the server's time zone (UTC on Vercel). */
@@ -42,6 +44,9 @@ export function formatDateTime(value: Date | string | null | undefined): string 
   const d = toDate(value);
   return d ? `${formatDate(d)}, ${hm.format(d)}` : "N/A";
 }
+
+/** The India (IST) calendar day of a moment, as yyyy-mm-dd: what a follow-up's date field shows. */
+export const istDayOf = (d: Date): string => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 /** A typed or spreadsheet date, dd-mm-yyyy (also with / or .) or yyyy-mm-dd, as yyyy-mm-dd; null when it isn't a real date. */
 export function parseDay(s: string | null | undefined): string | null {

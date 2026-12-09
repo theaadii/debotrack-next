@@ -7,13 +7,12 @@ import { listQuotes, QUOTE_SORTS, quoteNumber } from "@/server/quotes";
 import { ButtonLink } from "@/components/ui/button";
 import { Badge, Card } from "@/components/ui/card";
 import { Select } from "@/components/ui/field";
-import { Avatar } from "@/components/ui/avatar";
 import { Blank } from "@/components/ui/blank";
 import { EmptyState, PageHeader, Pagination, Table, Td, Th } from "@/components/ui/page";
 import { ConfirmButton } from "@/components/confirm-button";
 import { FilterBar, FilterField, buildChips } from "@/components/filters/filter-bar";
 import { getOptions } from "@/server/options";
-import { isoDate, num, oneOf, text, pageFrom } from "@/lib/list-params";
+import { isoDate, num, oneOf, text, pageFrom, filterQuery, withQuery } from "@/lib/list-params";
 import { Flash } from "@/components/flash";
 import { formatDate, formatMoney, niceName } from "@/lib/utils";
 import { deleteQuoteAction } from "./actions";
@@ -40,17 +39,16 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
     { key: "q", label: "Search", value: q || undefined },
     { key: "kind", label: "For", value: filters.kind ? { learner: "Learner", college: "College / institute", vendor: "Vendor / company", other: "Other" }[filters.kind] : undefined },
     { key: "validity", label: "Validity", value: filters.validity === "active" ? "Still valid" : filters.validity === "expired" ? "Expired" : undefined },
-    { key: "owner", label: "Counsellor", value: options.counsellors.find((u) => u.id === filters.ownerId)?.name },
+    { key: "owner", label: "Counsellor", value: options.owners.find((u) => u.id === filters.ownerId)?.name },
     { key: "from", label: "Created from", value: filters.from },
     { key: "to", label: "Created to", value: filters.to },
   ]);
-  const query = new URLSearchParams();
-  for (const [k, v] of Object.entries(sp)) if (k !== "page" && k !== "saved" && typeof v === "string" && v) query.set(k, v);
-  const hrefFor = (p: number) => `/quotes?${new URLSearchParams({ ...Object.fromEntries(query), page: String(p) })}`;
-  clampPage(page, total, pageSize, hrefFor);
+  const hrefFor = (p: number) => withQuery("/quotes", filterQuery(sp), { page: String(p) });
+  clampPage(page, total, pageSize, hrefFor, sp.saved);
 
   const canEdit = session.can("quotes.edit");
   const canDelete = session.can("quotes.delete");
+  const canOpenLearner = session.can("learners.view");
 
   return (
     <>
@@ -90,7 +88,7 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
             <FilterField label="Counsellor">
               <Select name="owner" defaultValue={sp.owner as string} className="w-full">
                 <option value="">Everyone</option>
-                {options.counsellors.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+                {options.owners.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </Select>
             </FilterField>
           )}
@@ -118,13 +116,10 @@ export default async function QuotesPage({ searchParams }: PageProps<"/quotes">)
                     <tr key={r.id} className="hover:bg-muted/50"><Td className="tabular-nums text-muted-foreground">{(page - 1) * pageSize + i + 1}</Td>
                       <Td>
                         <Link href={`/quotes/${r.id}`} className="font-semibold hover:text-brand hover:underline">{r.subject}</Link>
-                        <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{r.owner ? ` · ${r.owner}` : ""}</p>
+                        <p className="text-xs text-muted-foreground">{quoteNumber(r.id)} · {formatDate(r.createdAt)}{` · ${r.owner ?? "N/A"}`}</p>
                       </Td>
                       <Td>
-                        <div className="flex items-center gap-3">
-                          <Avatar name={r.learner} />
-                          {r.learnerId ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
-                        </div>
+                        {r.learnerId ? (canOpenLearner ? <Link href={`/learners/${r.learnerId}`} className="hover:text-brand hover:underline">{niceName(r.learner)}</Link> : <span>{niceName(r.learner)}</span>) : <span>{r.learner} <Badge tone="muted" className="ml-1 capitalize">{r.recipientKind}</Badge></span>}
                       </Td>
                       <Td className="text-right font-semibold tabular-nums">{formatMoney(r.grandTotal)}</Td>
                       <Td className="whitespace-nowrap">

@@ -18,6 +18,7 @@ describe("calcLine", () => {
     expect(calcLine(line({ discountValue: 250 })).total).toBe(0);
     expect(calcLine(line({ price: Number.NaN })).total).toBe(0);
   });
+  it("works rates out at the 2 decimals that are saved", () => expect(calcLine(line({ price: 100000, taxPercent: 18.125 }))).toEqual(calcLine(line({ price: 100000, taxPercent: 18.13 }))));
   it("has no floating point drift", () => expect(calcLine(line({ quantity: 3, price: 0.1 })).total).toBe(0.3));
 });
 

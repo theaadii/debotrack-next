@@ -6,17 +6,19 @@ import { useRouter } from "next/navigation";
 import { Mail, Pencil, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button, ButtonLink } from "@/components/ui/button";
-import { Badge, Card } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { RoleBadge } from "@/components/role-badge";
 import { PageHeader, Table, Td, Th } from "@/components/ui/page";
 import { confirmDialog } from "@/components/ui/confirm";
-import type { BulkResult } from "@/lib/list-params";
+import { safely } from "@/lib/form-action";
+import type { BulkResult, SendResult } from "@/lib/list-params";
 import { cn, formatDateTime } from "@/lib/utils";
 
-type Row = { id: number; name: string; email: string; role: string; active: boolean; lastLoginAt: Date | null };
+type Row = { id: number; name: string; email: string; role: string; roleLevel: number; active: boolean; lastLoginAt: Date | null };
 type Mode = "email" | "delete";
 
 /** On / off switch for "can sign in". */
-function SignInSwitch({ row, meId, onChange }: { row: Row; meId: number; onChange: (id: number, active: boolean) => Promise<BulkResult> }) {
+function SignInSwitch({ row, meId, above, onChange }: { row: Row; meId: number; above: boolean; onChange: (id: number, active: boolean) => Promise<BulkResult> }) {
   const [on, setOn] = useState(row.active);
   const [pending, start] = useTransition();
   const self = row.id === meId && on;
@@ -26,13 +28,13 @@ function SignInSwitch({ row, meId, onChange }: { row: Row; meId: number; onChang
       role="switch"
       aria-checked={on}
       aria-label={`${row.name} can sign in`}
-      disabled={pending || self}
-      title={self ? "You can't turn off your own sign-in" : on ? "Can sign in. Click to turn off" : "Can't sign in. Click to turn on"}
+      disabled={pending || self || above}
+      title={above ? "This person ranks above you, so only they or someone above can change them" : self ? "You can't turn off your own sign-in" : on ? "Can sign in. Click to turn off" : "Can't sign in. Click to turn on"}
       onClick={() => {
         const next = !on;
         setOn(next);
         start(async () => {
-          const res = await onChange(row.id, next);
+          const res = await safely(() => onChange(row.id, next));
           if (!res.ok) {
             setOn(!next);
             toast.error(res.error ?? "Could not change it.");
@@ -57,6 +59,7 @@ function SignInSwitch({ row, meId, onChange }: { row: Row; meId: number; onChang
 export function UsersTable({
   rows,
   meId,
+  meLevel,
   emailReady,
   setActive,
   bulkDelete,
@@ -64,10 +67,12 @@ export function UsersTable({
 }: {
   rows: Row[];
   meId: number;
+  /** Your role's level: people at a smaller number rank above you and can't be changed. */
+  meLevel: number;
   emailReady: boolean;
   setActive: (id: number, active: boolean) => Promise<BulkResult>;
   bulkDelete: (ids: number[]) => Promise<BulkResult>;
-  bulkEmail: (ids: number[]) => Promise<BulkResult>;
+  bulkEmail: (ids: number[]) => Promise<SendResult>;
 }) {
   const [mode, setMode] = useState<Mode | null>(null);
   const [picked, setPicked] = useState<Set<number>>(new Set());
@@ -105,17 +110,18 @@ export function UsersTable({
       else n.add(id);
       return n;
     });
-  // Who can be picked: never yourself for delete; only users who can sign in for email.
-  const pickable = rows.filter((r) => (mode === "delete" ? r.id !== meId : mode === "email" ? r.active : false));
+  // Who can be picked: never yourself or anyone ranking above you; for email, only users who can sign in.
+  const pickable = rows.filter((r) => r.id !== meId && r.roleLevel >= meLevel && (mode === "delete" ? true : mode === "email" ? r.active : false));
   const all = pickable.length > 0 && pickable.every((r) => picked.has(r.id));
-  const ids = [...picked];
+  // A row that can no longer be picked (sign-in switched off meanwhile) doesn't count.
+  const ids = pickable.filter((r) => picked.has(r.id)).map((r) => r.id);
   const label = `${ids.length} user${ids.length === 1 ? "" : "s"}`;
 
   const run = async () => {
     if (mode === "delete") {
       if (!(await confirmDialog({ title: `Delete ${label}?`, message: "They're signed out and can never sign in again. Their leads, learners and quotes stay, unassigned.", confirmLabel: "Delete", danger: true }))) return;
       start(async () => {
-        const res = await bulkDelete(ids);
+        const res = await safely(() => bulkDelete(ids));
         if (!res.ok) return void toast.error(res.error ?? "Could not delete.");
         toast.success(`${res.count} user${res.count === 1 ? "" : "s"} deleted.`);
         stop();
@@ -124,11 +130,20 @@ export function UsersTable({
     } else if (mode === "email") {
       if (!(await confirmDialog({ title: `Email login details to ${label}?`, message: "Each gets a new password by email; their current password stops working.", confirmLabel: "Send" }))) return;
       start(async () => {
-        const res = await bulkEmail(ids);
-        if (!res.ok) return void toast.error(res.error ?? "Nothing was sent.");
-        toast.success(`Login details sent to ${res.count} user${res.count === 1 ? "" : "s"}.`);
+        const res = await safely(() => bulkEmail(ids));
+        const left = res.remaining ?? 0;
+        // Handled in pieces: the users that failed or weren't reached yet stay ticked, so one more press carries on.
+        const keep = new Set([...(res.failed ?? []).map((f) => f.id), ...ids.slice(ids.length - left)]);
+        const next = () => (keep.size ? setPicked(keep) : stop());
+        if (!res.ok) {
+          toast.error(res.error ?? "Nothing was sent.");
+          if (res.done) next();
+          return;
+        }
+        const total = ids.length;
+        toast.success(left > 0 ? `Sent to ${res.count} of ${total}. ${left} remaining: send again (they're still selected).` : `Login details sent to ${res.count} user${res.count === 1 ? "" : "s"}.`);
         if (res.error) toast.warning(res.error);
-        stop();
+        next();
         router.refresh();
       });
     }
@@ -182,22 +197,22 @@ export function UsersTable({
                       {mode ? (
                         <input
                           type="checkbox"
-                          checked={picked.has(u.id)}
+                          checked={canPick && picked.has(u.id)}
                           disabled={!canPick}
                           onChange={() => toggle(u.id)}
                           aria-label={`Select ${u.name}`}
-                          title={canPick ? undefined : mode === "delete" ? "You can't delete your own account" : "Their sign-in is off"}
+                          title={canPick ? undefined : u.roleLevel < meLevel ? "Ranks above you" : u.id !== meId ? "Their sign-in is off" : mode === "delete" ? "You can't delete your own account" : "Change your own password under Account"}
                           className="h-4 w-4 cursor-pointer accent-[var(--brand)] disabled:cursor-not-allowed"
                         />
                       ) : i + 1}
                     </Td>
-                    <Td>{mode ? <span className="font-semibold">{u.name}</span> : <Link href={`/settings/users/${u.id}/edit`} className="font-semibold text-brand hover:underline">{u.name}</Link>}</Td>
+                    <Td>{mode || u.roleLevel < meLevel ? <span className="font-semibold">{u.name}</span> : <Link href={`/settings/users/${u.id}/edit`} className="font-semibold text-brand hover:underline">{u.name}</Link>}</Td>
                     <Td>{u.email}</Td>
-                    <Td>{u.role === "Administrator" ? <Badge tone="brand">{u.role}</Badge> : u.role}</Td>
-                    <Td><SignInSwitch key={`${u.id}:${u.active}`} row={u} meId={meId} onChange={setActive} /></Td>
+                    <Td><RoleBadge name={u.role} level={u.roleLevel} /></Td>
+                    <Td><SignInSwitch key={`${u.id}:${u.active}`} row={u} meId={meId} above={u.roleLevel < meLevel} onChange={setActive} /></Td>
                     <Td>{formatDateTime(u.lastLoginAt)}</Td>
                     <Td className="text-right">
-                      {!mode && <ButtonLink href={`/settings/users/${u.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${u.name}`}><Pencil size={16} /></ButtonLink>}
+                      {!mode && u.roleLevel >= meLevel && <ButtonLink href={`/settings/users/${u.id}/edit`} variant="ghost" size="icon" aria-label={`Edit ${u.name}`}><Pencil size={16} /></ButtonLink>}
                     </Td>
                   </tr>
                 );

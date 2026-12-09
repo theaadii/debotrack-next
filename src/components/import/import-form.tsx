@@ -1,22 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { keepValues } from "@/components/form-chrome";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Field, Select } from "@/components/ui/field";
+import { Field, Input, Select } from "@/components/ui/field";
+import { useFormAction } from "@/lib/form-action";
 import type { ImportState } from "@/lib/import-state";
 import { useCloseSheet } from "@/components/ui/sheet";
 import { STUDY_YEARS } from "@/lib/year";
+import { canPick } from "@/lib/owner";
 import { yearLabel } from "@/lib/utils";
 
 type Opt = { id: number; name: string };
+type ProgramOpt = { id: number; name: string; batches: Opt[] };
 
 // Keep in step with src/server/spreadsheet.ts and the 4.5 MB request limit on Vercel.
 const MAX_BYTES = 4 * 1024 * 1024;
 
 /** A drop zone that shows what was chosen and refuses the obvious mistakes (wrong type, too large) before uploading. */
-function FilePicker({ onValid }: { onValid: (ok: boolean) => void }) {
+function FilePicker({ onValid }: { onValid: (ok: boolean, name?: string) => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -31,7 +36,7 @@ function FilePicker({ onValid }: { onValid: (ok: boolean) => void }) {
       else if (f.size > MAX_BYTES) p = "That file is larger than 4 MB. Split it into smaller files.";
     }
     setProblem(p);
-    onValid(!!f && !p);
+    onValid(!!f && !p, f?.name);
   };
 
   return (
@@ -87,15 +92,49 @@ function Failures({ failed }: { failed: { row: number; reason: string }[] }) {
 
 /** Every counsellor by name (you are preselected), or share the rows between counsellors. */
 function AssignSelect({ counsellors, meId }: { counsellors: Opt[]; meId?: number }) {
+  // Only Administrators and Counsellors are listed: anyone else importing leaves rows unassigned unless they pick someone.
+  const meOk = canPick(counsellors, meId);
   return (
-    <Select id="assign" name="assign" defaultValue={meId ? String(meId) : undefined}>
+    <Select id="assign" name="assign" defaultValue={meOk ? String(meId) : "me"}>
+      {!meOk && <option value="me">Leave unassigned</option>}
       {counsellors.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
       <option value="round_robin">Share equally between counsellors</option>
+      <option value="round_robin_all">Share equally among all administrators and counsellors</option>
     </Select>
   );
 }
 
-export function ImportForm({
+/** "Same for every row" program; its batches (optional) are offered only once a program is chosen. */
+function ProgramPick({ programs }: { programs: ProgramOpt[] }) {
+  const [program, setProgram] = useState("");
+  const batches = programs.find((p) => String(p.id) === program)?.batches ?? [];
+  return (
+    <>
+      <Field label="Program" htmlFor="all_program_id">
+        <Select id="all_program_id" name="all_program_id" value={program} onChange={(e) => setProgram(e.target.value)}>
+          <option value="">Use the file&apos;s column</option>
+          {programs.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </Select>
+      </Field>
+      {program && (
+        <Field label="Batch" htmlFor="all_batch_id" hint="Optional.">
+          <Select key={program} id="all_batch_id" name="all_batch_id" defaultValue="">
+            <option value="">Use the file&apos;s column</option>
+            {batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+          </Select>
+        </Field>
+      )}
+    </>
+  );
+}
+
+/** Starts clean on each visit (see ActionForm). */
+export function ImportForm(props: React.ComponentProps<typeof ImportFormBody>) {
+  const { bfcacheId } = useRouter();
+  return <ImportFormBody key={bfcacheId} {...props} />;
+}
+
+function ImportFormBody({
   action,
   mode,
   sources,
@@ -104,6 +143,7 @@ export function ImportForm({
   canAssign,
   meId,
   branches,
+  programs,
 }: {
   action: (state: ImportState, form: FormData) => Promise<ImportState>;
   mode: "leads" | "learners" | "connections" | "colleges";
@@ -114,20 +154,49 @@ export function ImportForm({
   meId?: number;
   /** Branch / Stream list for "same for every row" (leads and learners). */
   branches?: string[];
+  /** Programs with their batches for "same for every row" (leads import only). */
+  programs?: ProgramOpt[];
 }) {
   // In the import popup (Leads / Learners) the result offers Close instead of a link back to the list behind it.
   const closeSheet = useCloseSheet();
-  const [state, formAction, pending] = useActionState<ImportState, FormData>(action, {});
+  const [state, formAction, pending] = useFormAction<ImportState>(action);
   const [hasFile, setHasFile] = useState(false);
-  // React clears the file input after every import; start the picker afresh too, so it never shows a file that is gone.
+  // Every learner an import adds is tagged with this CSV's title (prefilled from the file name) and code.
+  const [title, setTitle] = useState("");
+  const [code, setCode] = useState("");
+  const [autoTitle, setAutoTitle] = useState("");
+  // Start the picker afresh after every import, so the same file isn't sent twice by accident.
   const [seen, setSeen] = useState(state);
   const [round, setRound] = useState(0);
+  // After an import with nothing skipped the choices below start again too: the next file may be another college's.
+  // With skipped rows they stay, for the corrected file.
+  const [finished, setFinished] = useState(0);
   if (seen !== state) {
     setSeen(state);
-    setHasFile(false);
-    setRound((n) => n + 1);
+    // A refused form (no result: say, the code is taken) keeps its file and values, so it can be fixed and sent again.
+    const done = state.result ?? state.added;
+    if (done) {
+      setHasFile(false);
+      setRound((n) => n + 1);
+      if (done.failed.length === 0) {
+        setFinished((n) => n + 1);
+        setTitle("");
+        setCode("");
+        setAutoTitle("");
+      } else setAutoTitle("\n"); // rows were skipped: the corrected file carries on this CSV, so keep its title whatever the file is called
+    }
   }
   const learners = mode === "learners";
+  const tagged = mode === "leads" || learners;
+  const onFile = (ok: boolean, name?: string) => {
+    setHasFile(ok);
+    if (!ok || !name) return;
+    const t = name.replace(/\.[^.]+$/, "");
+    // The title follows the file name until it has been edited by hand.
+    setTitle((cur) => (cur === "" || cur === autoTitle ? t : cur));
+    setAutoTitle(t);
+  };
+  const ready = hasFile && (!tagged || (!!title.trim() && !!code.trim()));
   const r = state.result;
 
   return (
@@ -138,7 +207,7 @@ export function ImportForm({
           {mode === "connections"
             ? "Columns: Name, Designation, Phone, Email, School / College, Notes. The School / College must already be in the college list."
             : mode === "colleges"
-            ? "Columns: Name, City, Website. Names already in the list are skipped."
+            ? "Columns: Name, City. Names already in the list are skipped."
             : "Required: Learner Name, and a Phone or an Email (at least one). Everything else is optional and saved as empty when missing. Type is Student unless it says Working professional; a student's School / College must be in the college list, a professional's company is any text. Your own file works too: columns are matched by their titles, in any order."}
         </p>
         <div className="flex gap-2">
@@ -147,19 +216,30 @@ export function ImportForm({
         </div>
       </Card>
 
-      <form action={formAction} className="space-y-4">
+      <form action={formAction} onSubmit={keepValues(formAction)} className="space-y-4">
         {learners && <input type="hidden" name="learners_only" value="1" />}
         <Card>
           <CardTitle className="mb-3">2. Upload your file</CardTitle>
           <p className="mb-2 text-sm text-muted-foreground">CSV or Excel, up to 4 MB and 10,000 rows.</p>
-          <FilePicker key={round} onValid={setHasFile} />
+          <FilePicker key={round} onValid={onFile} />
+          {tagged && (
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
+              <Field label="CSV title" htmlFor="csv_title" required hint="Filled from the file name. Change it if you like.">
+                <Input id="csv_title" name="csv_title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} required autoComplete="off" />
+              </Field>
+              <Field label="CSV code" htmlFor="csv_code" required hint="A short code for this CSV, used once. It is shown against every learner this import adds.">
+                <Input id="csv_code" name="csv_code" value={code} onChange={(e) => setCode(e.target.value)} maxLength={40} required autoComplete="off" />
+              </Field>
+            </div>
+          )}
         </Card>
 
-        {(mode === "leads" || learners) && (
+        <Fragment key={finished}>
+        {tagged && (
           <Card>
             <CardTitle className="mb-1">3. Same for every row <span className="text-xs font-normal text-muted-foreground">(optional)</span></CardTitle>
             <p className="mb-3 text-sm text-muted-foreground">
-              Got a list that is all one college, branch or year? Choose it here and that column is skipped in the file: every row gets this value instead.
+              Got a list that is all one college, branch, year{mode === "leads" ? " or program" : ""}? Choose it here and that column is skipped in the file: every row gets this value instead.
             </p>
             <div className="grid gap-4 md:grid-cols-3">
               <Field label="College" htmlFor="all_college_id">
@@ -180,6 +260,7 @@ export function ImportForm({
                   {STUDY_YEARS.map((y) => <option key={y} value={y}>{yearLabel(y)}</option>)}
                 </Select>
               </Field>
+              {mode === "leads" && programs && programs.length > 0 && <ProgramPick programs={programs} />}
             </div>
           </Card>
         )}
@@ -212,10 +293,12 @@ export function ImportForm({
           </Card>
         )}
 
+        </Fragment>
+
         {state.error && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 px-3 py-2 text-sm text-danger">{state.error}</p>}
         <div className={`sticky z-10 flex items-center gap-3 border-t border-border bg-background py-3 ${closeSheet ? "-mx-4 bottom-0 px-4 md:-mx-5 md:px-5" : "bottom-[var(--footer-h)] -mx-3 px-3 md:-mx-5 md:px-5"}`}>
-          <Button type="submit" disabled={pending || !hasFile} aria-busy={pending}>{pending ? "Importing… please wait" : "Import"}</Button>
-          {!hasFile && <span className="text-xs text-muted-foreground">Choose a file to continue.</span>}
+          <Button type="submit" disabled={pending || !ready} aria-busy={pending}>{pending ? "Importing… please wait" : "Import"}</Button>
+          {!ready && <span className="text-xs text-muted-foreground">{!hasFile ? "Choose a file to continue." : "Enter the CSV title and code to continue."}</span>}
         </div>
       </form>
 

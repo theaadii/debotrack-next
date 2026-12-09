@@ -15,7 +15,7 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
     group: "Learners & colleges",
     items: [
       { key: "learners.view", label: "View learners and colleges" },
-      { key: "learners.manage", label: "Add, edit and delete learners and colleges" },
+      { key: "learners.manage", label: "Add, edit, delete and export learners and colleges" },
     ],
   },
   {
@@ -48,8 +48,6 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
   {
     group: "Administration",
     items: [
-      { key: "settings.users", label: "Manage users" },
-      { key: "settings.roles", label: "Manage roles" },
       { key: "settings.pipeline", label: "Manage lead sources, activity types, degrees, branches and designations" },
       { key: "notice.manage", label: "Send server shutdown notices" },
     ],
@@ -58,11 +56,38 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
 
 export const ALL_PERMISSIONS = PERMISSION_GROUPS.flatMap((g) => g.items.map((i) => i.key));
 
+/** The one Super Admin's level. Higher numbers rank lower; a user manages only people at their own level or below. */
+export const SUPER_LEVEL = 1;
+/** The seeded Administrator and Counsellor roles' levels. */
+export const ADMIN_LEVEL = 2;
+export const COUNSELLOR_LEVEL = 3;
+/** Only an Administrator or a Counsellor can be a lead / learner / quote's counsellor: not the Super Admin, not a custom role. */
+export const canBeCounsellor = (level: number) => level === ADMIN_LEVEL || level === COUNSELLOR_LEVEL;
+/** The lowest rank (highest number) a role can be given. */
+export const MAX_LEVEL = 99;
+
 export type AccessInfo = {
   permissionType: "all" | "custom";
   permissions: string[];
+  level: number;
 };
 
 export function hasPermission(access: AccessInfo, key: string): boolean {
-  return access.permissionType === "all" || access.permissions.includes(key);
+  // Roles and permissions: the Super Admin alone, not even another full-access administrator.
+  if (key === "settings.roles") return access.permissionType === "all" && access.level === SUPER_LEVEL;
+  // Managing users is for full-access roles only, whatever a role has stored.
+  return access.permissionType === "all" || (key !== "settings.users" && access.permissions.includes(key));
+}
+
+/**
+ * Why someone at level `me` can't save a user (now at level `now`; undefined for a new user) with a role of `level`, or null.
+ * `otherSupers`: how many other people already hold the Super Admin level. You manage only people at your level or below,
+ * and the Super Admin is one person who stays.
+ */
+export function rankProblem(me: number, now: number | undefined, level: number, otherSupers: number): string | null {
+  if (now !== undefined && now < me) return "This person ranks above you, so only someone at their level or above can change them.";
+  if (level < me) return "You can't give a role that ranks above your own.";
+  if (now === SUPER_LEVEL && level !== SUPER_LEVEL) return "The Super Admin can't be moved to another role.";
+  if (level === SUPER_LEVEL && otherSupers > 0) return "There is only one Super Admin.";
+  return null;
 }

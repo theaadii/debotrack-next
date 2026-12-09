@@ -6,7 +6,7 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-const CloseCtx = createContext<(() => void) | null>(null);
+export const CloseCtx = createContext<(() => void) | null>(null);
 /** Inside a Sheet: closes it (null elsewhere, e.g. on a full page). */
 export const useCloseSheet = () => useContext(CloseCtx);
 
@@ -17,19 +17,30 @@ export const useCloseSheet = () => useContext(CloseCtx);
  */
 export function Sheet({
   label,
+  labelText,
   title,
   variant = "secondary",
+  size,
+  triggerClassName,
   position = "bottom",
   openParam,
   initialOpen = false,
+  onClosed,
   children,
 }: {
   label: React.ReactNode;
+  /** Accessible name for the button when `label` is only an icon or a short word that needs context. */
+  labelText?: string;
   title: string;
-  variant?: "primary" | "secondary";
+  variant?: "primary" | "secondary" | "ghost";
+  /** Size and extra classes of the opening button (defaults to a normal button). */
+  size?: "sm" | "md";
+  triggerClassName?: string;
   position?: "bottom" | "center";
   openParam?: string;
   initialOpen?: boolean;
+  /** Runs whenever the popup closes (✕, Esc, outside click or a Cancel/Save inside): reset what it showed. */
+  onClosed?: () => void;
   children: React.ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -38,13 +49,18 @@ export function Sheet({
   const router = useRouter();
   const pathname = usePathname();
 
+  // The cleanup also runs when the page is left (it stays mounted, hidden): a modal must not stay open behind it.
   useEffect(() => {
-    if (initialOpen) dialog.current?.showModal();
+    const el = dialog.current;
+    if (initialOpen) el?.showModal();
+    return () => el?.close();
   }, [initialOpen]);
 
   const close = () => dialog.current?.close();
   const onClose = () => {
-    if (!openParam) return;
+    if (!dialog.current?.open) onClosed?.();
+    // Open again already (the close event arrives late): leave the URL alone.
+    if (!openParam || dialog.current?.open) return;
     const params = new URLSearchParams(window.location.search);
     if (!params.has(openParam)) return;
     params.delete(openParam);
@@ -54,7 +70,7 @@ export function Sheet({
 
   return (
     <>
-      <Button type="button" variant={variant} onClick={() => dialog.current?.showModal()}>{label}</Button>
+      <Button type="button" variant={variant} size={size} className={triggerClassName} aria-label={labelText} onClick={() => dialog.current?.showModal()}>{label}</Button>
       <dialog
         ref={dialog}
         onClose={onClose}

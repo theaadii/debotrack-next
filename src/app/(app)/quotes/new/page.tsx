@@ -1,11 +1,8 @@
 import type { Metadata } from "next";
-import { and, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { learners } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { getOptions } from "@/server/options";
 import { getLead } from "@/server/leads";
-import { learnerScope } from "@/server/scope";
+import { getLearner } from "@/server/learners";
 import { PageHeader } from "@/components/ui/page";
 import { QuoteForm, type QuoteFormValues } from "@/components/quotes/quote-form";
 import { quoteItem } from "@/lib/quote-calc";
@@ -46,11 +43,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   } else {
     const learnerId = parseId(sp.learner);
     if (Number.isInteger(learnerId)) {
-      const [l] = await db
-        .select({ id: learners.id, name: learners.name, phones: learners.phones, emails: learners.emails, city: learners.city })
-        .from(learners)
-        .where(and(eq(learners.id, learnerId), learnerScope(session)))
-        .limit(1);
+      const l = await getLearner(session, learnerId);
       if (l) {
         base.learner = { id: l.id, name: l.name, phone: l.phones[0] ?? "", email: l.emails[0] ?? "", city: l.city ?? "" };
         base.bill_city = l.city ?? "";
@@ -61,7 +54,7 @@ export default async function NewQuotePage({ searchParams }: PageProps<"/quotes/
   return (
     <>
       <PageHeader title="Create quote" crumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Quotes", href: "/quotes" }, { label: "Create" }]} />
-      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} submitLabel="Save quote" defaultValidDays={30} cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
+      <QuoteForm action={createQuoteAction} options={options} initial={base} canPickOwner={session.user.viewScope === "all"} meId={session.user.id} submitLabel="Save quote" defaultValidDays={30} cancelHref={lead ? `/leads/${lead.id}` : "/quotes"} />
     </>
   );
 }

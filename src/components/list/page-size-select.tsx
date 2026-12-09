@@ -5,14 +5,14 @@ import { setPageSizeAction } from "@/app/page-size-actions";
 import { Select } from "@/components/ui/field";
 import { PAGE_SIZES } from "@/lib/list-params";
 
-/** "25 / 50 / 100 per page", next to a list's search box. Changing it goes back to the first page. */
+/** "25 / 50 / 100" rows per page (just the number; the accessible name says what it is), next to a list's search box. Changing it goes back to the first page. */
 export function PageSizeSelect({ value }: { value: number }) {
   const [pending, start] = useTransition();
   return (
     <Select
       aria-label="Rows per page"
       searchable={false}
-      className="w-36"
+      className="w-20"
       value={String(value)}
       disabled={pending}
       onChange={(e) => {
@@ -23,7 +23,7 @@ export function PageSizeSelect({ value }: { value: number }) {
         start(() => setPageSizeAction(size, paged ? url.pathname + url.search : undefined));
       }}
     >
-      {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} per page</option>)}
+      {PAGE_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
     </Select>
   );
 }
