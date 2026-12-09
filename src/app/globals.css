@@ -139,24 +139,3 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .page-enter > *, .page-enter tbody tr { animation: none; }
 }
-
-/* Lead profile cards: one column on phones, two from md, three from xl. The side stack (progress, follow-up, notes) is
-   a flat part of the grid until xl, where it becomes its own column. */
-.lead-grid { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); grid-template-areas: "student" "lead" "fees" "progress" "followup" "notes" "log"; }
-.lead-grid [data-area="student"] { grid-area: student; }
-.lead-grid [data-area="lead"] { grid-area: lead; }
-.lead-grid [data-area="fees"] { grid-area: fees; }
-.lead-grid [data-area="progress"] { grid-area: progress; }
-.lead-grid [data-area="followup"] { grid-area: followup; }
-.lead-grid [data-area="notes"] { grid-area: notes; }
-.lead-grid [data-area="log"] { grid-area: log; }
-.lead-side { display: contents; }
-@media (min-width: 48rem) {
-  .lead-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-areas: "student lead" "student fees" "progress followup" "notes notes" "log log"; }
-}
-@media (min-width: 80rem) {
-  .lead-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "student lead side" "student fees side" "log log side"; }
-  .lead-side { display: flex; flex-direction: column; gap: 1rem; grid-area: side; }
-  .lead-side > [data-area] { grid-area: auto; }
-}
-

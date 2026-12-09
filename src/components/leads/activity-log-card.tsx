@@ -21,7 +21,7 @@ export function ActivityLogCard({ leadId, entries, canLog }: { leadId: number; e
   const [filter, setFilter] = useState<Filter>("all");
   const shown = entries.filter(FILTERS[filter].has);
   return (
-    <Panel id="activity-log" area="log">
+    <Panel id="activity-log" className="md:col-span-2">
       <CardHead
         panel="activity-log"
         icon={History}
