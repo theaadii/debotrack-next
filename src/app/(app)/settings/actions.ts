@@ -89,7 +89,8 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
     }
     try {
       await db.transaction(async (tx) => {
-        await tx.update(users).set({ name, email, roleId: roleId!, authId }).where(eq(users.id, id));
+        // A password set for someone else must be replaced by them at their next sign-in; one you set for yourself is yours.
+        await tx.update(users).set({ name, email, roleId: roleId!, authId, ...(password ? { mustChangePassword: id !== me.user.id } : {}) }).where(eq(users.id, id));
         // A user whose password was reset is signed out everywhere.
         if (password) await tx.delete(sessions).where(eq(sessions.userId, id));
       });
@@ -105,7 +106,7 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
     const made = await createLogin(email, password);
     if (!made.ok) return { fieldErrors: { email: made.error }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
     try {
-      await db.insert(users).values({ name, email, roleId: roleId!, active: true, authId: made.id });
+      await db.insert(users).values({ name, email, roleId: roleId!, active: true, authId: made.id, mustChangePassword: true });
     } catch (e) {
       await deleteLogin(made.id); // don't leave an orphan login behind
       throw e;
@@ -179,6 +180,7 @@ async function sendLoginDetails(id: number): Promise<string | null> {
   const password = `Dt-${randomBytes(9).toString("base64url")}9a`;
   const err = await updateLogin(u.authId, { password });
   if (err) return `${u.name}: could not set a new password (${err}).`;
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, id));
   await db.delete(sessions).where(eq(sessions.userId, id));
   const sent = await sendCredentials({ name: u.name, email: u.email, password }, "reset");
   // The password is already changed; it is never put in a URL or a log, so the administrator sets one by hand.

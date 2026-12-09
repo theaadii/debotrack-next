@@ -48,6 +48,8 @@ export const users = app.table(
     authId: uuid("auth_id").unique(),
     roleId: integer("role_id").notNull().references(() => roles.id),
     active: boolean("active").notNull().default(true),
+    /** Set when an administrator chose or generated the password: the person must pick their own before using the app. */
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
   },

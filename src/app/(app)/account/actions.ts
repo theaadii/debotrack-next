@@ -28,6 +28,7 @@ export async function changePasswordAction(_prev: FormState, form: FormData): Pr
   const [me] = await db.select({ authId: users.authId }).from(users).where(eq(users.id, session.user.id)).limit(1);
   const err = me?.authId ? await updateLogin(me.authId, { password: next }) : "Your login is not linked yet. Ask an administrator.";
   if (err) return { error: err };
+  await db.update(users).set({ mustChangePassword: false }).where(eq(users.id, session.user.id));
   // Sign out every other device; this one stays signed in.
   const token = (await cookies()).get("dt_session")?.value;
   if (token) await db.delete(sessions).where(and(eq(sessions.userId, session.user.id), ne(sessions.id, createHash("sha256").update(token).digest("hex"))));
