@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,8 @@ import type { FormState } from "@/lib/form-state";
 import { DateInput } from "@/components/ui/date-input";
 
 type Kind = { id: number; name: string; hasDate: boolean };
+/** What an edit starts from: the saved kind, day (yyyy-mm-dd), title and details. */
+export type ActivityInitial = { typeId: number | null; startsAt: string; title: string; comment: string };
 
 /** Log a note or plan a follow-up. The kinds come from Settings; a kind "with a date" asks when it is planned. */
 export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody>) {
@@ -19,9 +21,10 @@ export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody
   return <ActivityFormBody key={bfcacheId} {...props} />;
 }
 
-function ActivityFormBody({ action, types, saved = "Saved to the activity log." }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[]; saved?: string }) {
+function ActivityFormBody({ action, types, saved = "Saved to the activity log.", initial, submit }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[]; saved?: string; initial?: ActivityInitial; submit?: string }) {
   const [state, formAction, pending] = useFormAction<FormState>(action);
-  const [typeId, setTypeId] = useState(String(types[0]?.id ?? ""));
+  const uid = useId(); // several forms (add, edit) sit on one page: their ids must not clash
+  const [typeId, setTypeId] = useState(String((types.find((t) => t.id === initial?.typeId) ?? types[0])?.id ?? ""));
   const planned = types.find((t) => String(t.id) === typeId)?.hasDate ?? false;
   const handled = useRef(state);
   const closeSheet = useCloseSheet();
@@ -44,8 +47,8 @@ function ActivityFormBody({ action, types, saved = "Saved to the activity log." 
       <div className="md:col-span-2 empty:hidden"><ErrorSummary state={state} /></div>
       {/* A single kind (a note, or the only dated kind) needs no choosing. */}
       {types.length > 1 ? (
-        <Field label="What" htmlFor="act-type" error={state.fieldErrors?.type_id}>
-          <Select id="act-type" name="type_id" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
+        <Field label="What" htmlFor={`${uid}-type`} error={state.fieldErrors?.type_id}>
+          <Select id={`${uid}-type`} name="type_id" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
             {types.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </Select>
         </Field>
@@ -53,21 +56,21 @@ function ActivityFormBody({ action, types, saved = "Saved to the activity log." 
         <input type="hidden" name="type_id" value={typeId} />
       )}
       {planned && (
-        <Field label="On" htmlFor="act-when" required error={state.fieldErrors?.starts_at}>
-          <DateInput key={state.values?.starts_at ?? "init"} id="act-when" name="starts_at" defaultValue={state.values?.starts_at ?? ""} clearable={false} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />
+        <Field label="On" htmlFor={`${uid}-when`} required error={state.fieldErrors?.starts_at}>
+          <DateInput key={state.values?.starts_at ?? initial?.startsAt ?? "init"} id={`${uid}-when`} name="starts_at" defaultValue={state.values?.starts_at ?? initial?.startsAt ?? ""} clearable={false} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />
         </Field>
       )}
       {planned && (
-        <Field label="Title" htmlFor="act-title" className="md:col-span-2">
-          <Input id="act-title" name="title" placeholder="e.g. Call about the fee" maxLength={200} defaultValue={state.values?.title ?? ""} />
+        <Field label="Title" htmlFor={`${uid}-title`} className="md:col-span-2">
+          <Input id={`${uid}-title`} name="title" placeholder="e.g. Call about the fee" maxLength={200} defaultValue={state.values?.title ?? initial?.title ?? ""} />
         </Field>
       )}
-      <Field label={planned ? "Details (optional)" : "Note"} htmlFor="act-comment" required={!planned} error={state.fieldErrors?.comment} className="md:col-span-2">
-        <Textarea id="act-comment" name="comment" className="min-h-24" maxLength={2000} defaultValue={state.values?.comment ?? ""} aria-invalid={state.fieldErrors?.comment ? true : undefined} />
+      <Field label={planned ? "Details (optional)" : "Note"} htmlFor={`${uid}-comment`} required={!planned} error={state.fieldErrors?.comment} className="md:col-span-2">
+        <Textarea id={`${uid}-comment`} name="comment" className="min-h-24" maxLength={2000} defaultValue={state.values?.comment ?? initial?.comment ?? ""} aria-invalid={state.fieldErrors?.comment ? true : undefined} />
       </Field>
       <div className="flex justify-end gap-2 md:col-span-2">
         {closeSheet && <Button type="button" variant="secondary" onClick={closeSheet}>Cancel</Button>}
-        <Button type="submit" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : planned ? "Plan it" : "Save note"}</Button>
+        <Button type="submit" disabled={pending} aria-busy={pending}>{pending ? "Saving…" : submit ?? (planned ? "Plan it" : "Save note")}</Button>
       </div>
     </form>
   );

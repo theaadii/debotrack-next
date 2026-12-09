@@ -294,6 +294,45 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   return {};
 }
 
+/**
+ * Edit a follow-up (kind, day, title, details) or a note (its text) a person logged. Done stays as it was; a system entry can't be edited.
+ * Same checks as addActivityAction; the activity must belong to this lead.
+ */
+export async function updateActivityAction(leadId: number, activityId: number, _prev: FormState, form: FormData): Promise<FormState> {
+  const session = await requireSession();
+  if (!session.can("activities.manage")) return { error: "You don't have permission to edit activities." };
+  const lead = await getLead(session, leadId);
+  if (!lead) return { error: "This lead no longer exists." };
+  const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
+  if (!a || a.type === "system") return { error: "This entry can't be edited." };
+
+  const comment = optional(form, "comment");
+  const lenErr = tooLong(comment, LIMITS.long, "The note") ?? tooLong(str(form, "title"), LIMITS.short, "The title");
+  if (lenErr) return { error: lenErr, values: echo(form) };
+
+  let set: Partial<typeof activities.$inferInsert>;
+  if (!a.startsAt) {
+    // A note: only its text changes (its kind and title stay).
+    if (!comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
+    set = { comment };
+  } else {
+    const typeId = optionalInt(form, "type_id");
+    const [kind] = typeId ? await db.select().from(activityTypes).where(eq(activityTypes.id, typeId)).limit(1) : [];
+    if (!kind?.hasDate) return { fieldErrors: { type_id: "Choose what this is." }, values: echo(form) };
+    const day = parseDay(optional(form, "starts_at"));
+    if (!day) return { fieldErrors: { starts_at: "Choose the day it is planned for." }, values: echo(form) };
+    set = { typeId: kind.id, title: str(form, "title") || kind.name, comment, startsAt: new Date(`${day}T00:00:00+05:30`) };
+  }
+
+  await db.update(activities).set(set).where(eq(activities.id, activityId));
+  await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, leadId));
+  revalidatePath("/leads");
+  revalidatePath(`/leads/${leadId}`);
+  revalidatePath("/activities");
+  revalidatePath("/dashboard");
+  return {};
+}
+
 export async function toggleActivityAction(activityId: number, leadId: number, done: boolean): Promise<{ ok: boolean; error?: string }> {
   const session = await requireSession();
   if (!session.can("activities.manage")) return { ok: false, error: "You don't have permission to update activities." };

@@ -1,13 +1,13 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarClock, CalendarPlus, Check, CheckCircle2, Circle, History, Info, NotebookPen, Plus, Route, StickyNote, X } from "lucide-react";
-import { ActivityForm } from "@/components/leads/activity-form";
+import { CalendarClock, CalendarPlus, Check, NotebookPen, Pencil, Plus, Route, StickyNote, X } from "lucide-react";
+import { ActivityForm, type ActivityInitial } from "@/components/leads/activity-form";
 import { StageBadge } from "@/components/stage-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Sheet } from "@/components/ui/sheet";
-import { cn, formatDate, formatDateTime } from "@/lib/utils";
+import { cn, formatDate, istDayOf } from "@/lib/utils";
 import type { getLeadActivities } from "@/server/leads";
-import { addActivityAction, toggleActivityFormAction } from "@/app/(app)/leads/actions";
+import { addActivityAction, toggleActivityFormAction, updateActivityAction } from "@/app/(app)/leads/actions";
 
 export type Entry = Awaited<ReturnType<typeof getLeadActivities>>[number];
 type Kind = { id: number; name: string; hasDate: boolean };
@@ -99,6 +99,16 @@ function MarkDone({ id, leadId, what, compact }: { id: number; leadId: number; w
   );
 }
 
+/** "Edit" for one follow-up or note: the same form as adding, filled in, in its own popup. `types`: the kinds to choose from (a note keeps its own). */
+function EditActivity({ leadId, id, what, types, initial, saved }: { leadId: number; id: number; what: string; types: Kind[]; initial: ActivityInitial; saved: string }) {
+  return (
+    <Sheet label={<><Pencil size={13} aria-hidden /> Edit</>} labelText={`Edit: ${what}`} title={initial.startsAt ? "Edit follow-up" : "Edit note"} position="center" variant="ghost" size="sm">
+      <ActivityForm action={updateActivityAction.bind(null, leadId, id)} types={types} initial={initial} saved={saved} submit="Save changes" />
+    </Sheet>
+  );
+}
+const followUpInitial = (a: Entry): ActivityInitial => ({ typeId: a.typeId, startsAt: a.startsAt ? istDayOf(a.startsAt) : "", title: a.title, comment: a.comment ?? "" });
+
 /** The earliest open dated activity (overdue ones first), then the others planned after it. `open` is sorted, earliest first. */
 export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; open: Entry[]; kinds: Kind[]; canLog: boolean }) {
   const [next, ...later] = open;
@@ -141,6 +151,7 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
           {(canLog || canPlan) && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {canLog && <MarkDone id={next.id} leadId={leadId} what={next.title} />}
+              {canPlan && <EditActivity leadId={leadId} id={next.id} what={next.title} types={kinds} initial={followUpInitial(next)} saved="Follow-up updated" />}
               {schedule(false)}
             </div>
           )}
@@ -154,7 +165,12 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
                       <span className={cn("font-semibold tabular-nums", whenTone(a.when))}>{formatDate(a.startsAt)}{a.when === "overdue" && " · Overdue"}{a.when === "today" && " · Today"}</span>
                       <span className="text-muted-foreground"> · {a.title}</span>
                     </p>
-                    {canLog && <MarkDone id={a.id} leadId={leadId} what={a.title} compact />}
+                    {canLog && (
+                      <span className="flex shrink-0 items-center gap-1">
+                        {canPlan && <EditActivity leadId={leadId} id={a.id} what={a.title} types={kinds} initial={followUpInitial(a)} saved="Follow-up updated" />}
+                        <MarkDone id={a.id} leadId={leadId} what={a.title} compact />
+                      </span>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -210,60 +226,16 @@ export function NotesCard({ leadId, notes, kinds, canLog }: { leadId: number; no
                   <p className="text-xs tabular-nums text-muted-foreground">{formatDate(n.createdAt)}</p>
                 </div>
                 <p className="mt-0.5 line-clamp-4 whitespace-pre-wrap break-words text-sm text-muted-foreground" title={n.comment ?? undefined}>{n.comment}</p>
+                {canLog && (
+                  <div className="mt-1">
+                    <EditActivity leadId={leadId} id={n.id} what={`note by ${n.user ?? "a former user"}`} types={[{ id: n.typeId ?? 0, name: n.kind ?? "Note", hasDate: false }]} initial={followUpInitial(n)} saved="Note updated" />
+                  </div>
+                )}
               </li>
             ))}
           </ul>
           {notes.length > SHOWN_NOTES && <a href="#activity-log" className="mt-3 inline-block text-xs font-semibold text-brand hover:underline">All {notes.length} notes are in the Activity Log</a>}
         </>
-      )}
-    </Panel>
-  );
-}
-
-// ---------------------------------------------------------------- activity log
-
-export function ActivityLogCard({ leadId, entries, canLog }: { leadId: number; entries: Entry[]; canLog: boolean }) {
-  return (
-    <Panel id="activity-log" area="log">
-      <CardHead panel="activity-log" icon={History} title="Activity Log" sub="All interactions and updates for this lead" />
-      {entries.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">Nothing yet.</p>
-      ) : (
-        <ol>
-          {entries.map((a) => {
-            const planned = a.type === "user" && !!a.startsAt;
-            const Icon = a.type === "system" ? Info : planned ? CalendarClock : StickyNote;
-            return (
-              <li key={a.id} className="relative flex gap-3 pb-5 before:absolute before:bottom-0 before:left-4 before:top-9 before:w-px before:-translate-x-1/2 before:bg-border last:pb-0 last:before:hidden">
-                <span className={cn("z-10 mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full", a.type === "system" ? "bg-muted text-muted-foreground" : "bg-brand-tint text-brand")} aria-hidden>
-                  <Icon size={15} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <p className={cn("min-w-0 break-words text-sm font-semibold", a.done && planned && "line-through opacity-60")}>
-                      {a.title}
-                      {a.kind && a.kind !== a.title && <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{a.kind}</span>}
-                    </p>
-                    <p className="text-xs tabular-nums text-muted-foreground">{formatDateTime(a.createdAt)}{a.user ? ` · ${a.user}` : ""}</p>
-                  </div>
-                  {a.comment && <p className="mt-0.5 whitespace-pre-wrap break-words text-sm text-muted-foreground">{a.comment}</p>}
-                  {planned && (
-                    <p className={cn("mt-1 flex items-center gap-1 text-xs", !a.done && a.when === "overdue" ? "text-danger" : "text-muted-foreground")}>
-                      <CalendarClock size={13} aria-hidden /> Planned for {formatDate(a.startsAt)}{!a.done && a.when === "overdue" && " · Overdue"}{!a.done && a.when === "today" && " · Today"}
-                    </p>
-                  )}
-                  {planned && canLog && (
-                    <form action={toggleActivityFormAction.bind(null, a.id, leadId, !a.done)} className="mt-1">
-                      <button type="submit" className="inline-flex items-center gap-1 rounded py-0.5 text-xs font-semibold text-brand hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand">
-                        {a.done ? <CheckCircle2 size={14} aria-hidden /> : <Circle size={14} aria-hidden />} {a.done ? "Done, mark as open" : "Mark as done"}
-                      </button>
-                    </form>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ol>
       )}
     </Panel>
   );

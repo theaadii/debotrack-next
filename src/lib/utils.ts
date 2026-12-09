@@ -45,6 +45,9 @@ export function formatDateTime(value: Date | string | null | undefined): string 
   return d ? `${formatDate(d)}, ${hm.format(d)}` : "N/A";
 }
 
+/** The India (IST) calendar day of a moment, as yyyy-mm-dd: what a follow-up's date field shows. */
+export const istDayOf = (d: Date): string => d.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
 /** A typed or spreadsheet date, dd-mm-yyyy (also with / or .) or yyyy-mm-dd, as yyyy-mm-dd; null when it isn't a real date. */
 export function parseDay(s: string | null | undefined): string | null {
   const t = (s ?? "").trim();

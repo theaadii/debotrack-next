@@ -532,15 +532,60 @@ describe("importSpreadsheet: existing contacts", () => {
     expect((await learnerRow(x)).phones).toEqual([p]);
     expect((await learnerRow(holder)).phones).toEqual([q]);
   });
-  // KNOWN GAP (importer.ts is being changed by another agent; the proposed fix is in the report): the forms ask about another
-  // counsellor's learner, the import silently saves a second one. Change to it() once the importer refuses the row.
-  it.fails("an 'own' counsellor's row whose number belongs to another counsellor's learner is NOT silently saved as a second learner", async () => {
+  // The forms ask about another counsellor's learner; the import can't ask, so an 'own' counsellor's row is refused instead.
+  it("an 'own' counsellor's row whose number belongs to another counsellor's learner is NOT silently saved as a second learner", async () => {
     const p = num(); await mk("Ravi's", [p], [], ravi);
     const l0 = await learnerCount();
     const r = await imp(asha, [["Same Person", p, "", ""]], { learnersOnly: true });
     expect(await learnerCount()).toBe(l0);
     expect(r.failed).toHaveLength(1);
     expect(r.failed[0]!.reason).not.toContain(p);
+  });
+  it("same refusal in a leads import (phone or email), with no learner and no lead made; the message names nobody", async () => {
+    const [p, q] = [num(), num()]; await mk("Ravi Secret Person", [p, q], ["secret.person@x.test"], ravi);
+    const [l0, d0] = [await learnerCount(), await leadCount()];
+    const r = await imp(asha, [["Row A", `+91 ${p.slice(0, 5)}-${p.slice(5)}`, "", "Web"], ["Row B", "", "SECRET.person@x.test", "Web"]]);
+    expect(r).toMatchObject({ rows: 2, learnersCreated: 0, leadsCreated: 0 });
+    expect(r.failed.map((f) => f.row)).toEqual([2, 3]);
+    expect([await learnerCount(), await leadCount()]).toEqual([l0, d0]);
+    for (const f of r.failed) {
+      expect(f.reason).toContain("Another counsellor");
+      for (const leak of ["Secret", "Ravi", p, q, p.slice(5), "secret.person"]) expect(f.reason.toLowerCase(), leak).not.toContain(leak.toLowerCase());
+    }
+  });
+  it("a refused row does not stop the rest of the file", async () => {
+    const [p, fresh] = [num(), num()]; await mk("Ravi's 2", [p], [], ravi);
+    const r = await imp(asha, [["Blocked", p, "", ""], ["Fine", fresh, "", ""]], { learnersOnly: true });
+    expect(r).toMatchObject({ rows: 2, learnersCreated: 1 });
+    expect(r.failed.map((f) => f.row)).toEqual([2]);
+    expect((await db.select().from(s.learners).where(eq(s.learners.name, "Fine")))).toHaveLength(1);
+  });
+  it("an administrator importing the same row still merges into the other counsellor's learner", async () => {
+    const p = num(); const x = await mk("Ravi's 3", [p], [], ravi); const l0 = await learnerCount();
+    const r = await imp(admin, [["Ravi's 3", p, "", "Web"]]);
+    expect(r).toMatchObject({ learnersCreated: 0, leadsCreated: 1, failed: [] });
+    expect(await learnerCount()).toBe(l0);
+    expect((await db.select().from(s.leads).where(eq(s.leads.learnerId, x)))).toHaveLength(1);
+  });
+  it("an 'own' counsellor's row matching their OWN learner still merges", async () => {
+    const p = num(); const x = await mk("Asha's", [p], [], asha); const l0 = await learnerCount();
+    const r = await imp(asha, [["Asha's", p, "", "Web"]]);
+    expect(r).toMatchObject({ learnersCreated: 0, leadsCreated: 1, failed: [] });
+    expect(await learnerCount()).toBe(l0);
+    expect((await db.select().from(s.leads).where(eq(s.leads.learnerId, x)))).toHaveLength(1);
+  });
+  it("an 'own' counsellor's learner reached through a lead they own is in scope: merges", async () => {
+    const p = num(); const x = await mk("Shared", [p], [], ravi); await mkLead(x, asha); const l0 = await learnerCount();
+    const r = await imp(asha, [["Shared", p, "", ""]], { learnersOnly: true });
+    expect(r.failed).toEqual([]);
+    expect(await learnerCount()).toBe(l0);
+  });
+  it("an 'own' counsellor's file with the same new person twice: first saved, second refused as before (not as 'another counsellor')", async () => {
+    const p = num();
+    const r = await imp(asha, [["Twice Own", p, "", "Web"], ["Twice Own", p, "", "Web"]]);
+    expect(r).toMatchObject({ learnersCreated: 1, leadsCreated: 1 });
+    expect(r.failed.map((f) => f.row)).toEqual([3]);
+    expect(r.failed[0]!.reason).toContain("already has an open lead");
   });
   it("a row with an extension / letters in the phone is refused, not read as a different number", async () => {
     const l0 = await learnerCount();

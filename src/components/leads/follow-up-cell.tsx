@@ -4,15 +4,15 @@ import { createContext, useContext, useEffect, useRef, useState, useTransition }
 import { unstable_rethrow } from "next/navigation";
 import { X } from "lucide-react";
 import { toast } from "sonner";
-import { addActivityAction, toggleActivityAction } from "@/app/(app)/leads/actions";
+import { addActivityAction, toggleActivityAction, updateActivityAction } from "@/app/(app)/leads/actions";
 import { ActivityForm } from "@/components/leads/activity-form";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
 import { CloseCtx } from "@/components/ui/sheet";
 import { SAVE_FAILED } from "@/lib/form-action";
-import { cn, formatDate, niceName } from "@/lib/utils";
+import { cn, formatDate, istDayOf, niceName } from "@/lib/utils";
 
-type Next = { id: number; title: string; comment: string | null; startsAt: Date; when: "overdue" | "today" | "upcoming" };
+type Next = { id: number; typeId: number | null; title: string; comment: string | null; startsAt: Date; when: "overdue" | "today" | "upcoming" };
 type Kind = { id: number; name: string; hasDate: boolean };
 type Target = { leadId: number; learner: string; next?: Next };
 
@@ -24,12 +24,13 @@ const Ctx = createContext<((t: Target, from: HTMLElement) => void) | null>(null)
 
 /**
  * One popup for the whole Leads table: a cell's button opens it for that lead, with no navigation.
- * A lead with an open follow-up shows it (Mark done / Plan another); one without goes straight to the plan form.
+ * A lead with an open follow-up shows it (Mark done / Edit / Plan another); one without goes straight to the plan form.
  * Focus moves to the first control on open and back to the clicked cell on close; Esc, ✕, Cancel and an outside click close it.
  */
 export function FollowUpHost({ types, children }: { types: Kind[]; children: React.ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
   const [planning, setPlanning] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [pending, start] = useTransition();
   const dialog = useRef<HTMLDialogElement>(null);
   const from = useRef<HTMLElement | null>(null);
@@ -39,6 +40,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
   const open = (t: Target, el: HTMLElement) => {
     from.current = el;
     setPlanning(false);
+    setEditing(false);
     setTarget(t);
   };
   const onClose = () => {
@@ -52,10 +54,10 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
     if (!target || !d) return;
     if (!d.open) d.showModal();
     d.querySelector<HTMLElement>("[data-autofocus], form select, form input")?.focus();
-  }, [target, planning]);
+  }, [target, planning, editing]);
 
   const n = target?.next;
-  const viewing = !!n && !planning;
+  const viewing = !!n && !planning && !editing;
   const plannable = types.filter((t) => t.hasDate); // a note is not a follow-up
   const markDone = () =>
     start(async () => {
@@ -84,7 +86,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-3 backdrop-blur">
           <h2 id="follow-up-title" className="min-w-0 truncate text-lg font-bold">
-            {viewing ? "Follow-up" : "Plan follow-up"}{target && ` · ${niceName(target.learner)}`}
+            {viewing ? "Follow-up" : editing ? "Edit follow-up" : "Plan follow-up"}{target && ` · ${niceName(target.learner)}`}
           </h2>
           <button type="button" onClick={close} aria-label="Close" className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
             <X size={18} />
@@ -92,7 +94,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
         </div>
         {target && (
           <div className="p-4 md:p-5">
-            {n && !planning ? (
+            {viewing ? (
               <div className="grid gap-4">
                 <div>
                   <p className="text-sm font-semibold">{n.title}</p>
@@ -100,10 +102,22 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                   {n.comment && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{n.comment}</p>}
                 </div>
                 <div className="flex justify-end gap-2">
+                  <Button type="button" variant="secondary" onClick={() => setEditing(true)}>Edit</Button>
                   <Button type="button" variant="secondary" onClick={() => setPlanning(true)}>Plan another</Button>
                   <Button type="button" data-autofocus onClick={markDone} disabled={pending} aria-busy={pending}>{pending ? "Saving…" : "Mark done"}</Button>
                 </div>
               </div>
+            ) : editing && n ? (
+              <CloseCtx.Provider value={close}>
+                <ActivityForm
+                  key={`edit-${n.id}`}
+                  action={(prev, form) => updateActivityAction(target.leadId, n.id, prev, form)}
+                  types={plannable}
+                  initial={{ typeId: n.typeId, startsAt: istDayOf(n.startsAt), title: n.title, comment: n.comment ?? "" }}
+                  submit="Save changes"
+                  saved="Follow-up updated"
+                />
+              </CloseCtx.Provider>
             ) : (
               <CloseCtx.Provider value={close}>
                 <ActivityForm

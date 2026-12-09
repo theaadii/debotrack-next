@@ -150,6 +150,9 @@ export async function importSpreadsheet(session: Session, grid: string[][], opts
       // from the row only when the row's Type agrees (or is empty), so a college name never lands in a company or the reverse.
       // A student's college must be in the college list (otherwise the row is skipped); a professional's company is free text.
       const existingId = lead?.learnerId ?? (await findExistingLearner(phones, emails, scope));
+      // A restricted counsellor can't see (or merge into) someone else's learner, and an import can't ask the way the forms do:
+      // refuse the row rather than quietly save a second learner with the same contact. No name or number is given away.
+      if (!existingId && scope && (await findExistingLearner(phones, emails))) throw new ImportError("Another counsellor already looks after a learner with this phone or email. Ask them or an administrator.");
       const [existing] = existingId ? await db.select({ kind: learners.kind, name: learners.name }).from(learners).where(eq(learners.id, existingId)).limit(1) : [];
       // One open lead per learner: a second import of the same person is skipped (the file's Lead ID column updates instead).
       if (existingId && wantsEnquiry && !lead) {

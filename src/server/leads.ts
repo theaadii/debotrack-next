@@ -170,13 +170,14 @@ export async function listLeads(session: Session, f: LeadFilters, page: number, 
  * One query for the whole page. `when` is decided by the database in IST, so no clock is read while rendering.
  */
 export async function nextFollowUps(leadIds: number[]) {
-  const out = new Map<number, { id: number; title: string; comment: string | null; startsAt: Date; when: "overdue" | "today" | "upcoming" }>();
+  const out = new Map<number, { id: number; typeId: number | null; title: string; comment: string | null; startsAt: Date; when: "overdue" | "today" | "upcoming" }>();
   if (leadIds.length === 0) return out;
   const day = istDay(activities.startsAt);
   const rows = await db
     .selectDistinctOn([activities.leadId], {
       leadId: activities.leadId,
       id: activities.id,
+      typeId: activities.typeId,
       title: activities.title,
       comment: activities.comment,
       startsAt: activities.startsAt,
@@ -185,7 +186,7 @@ export async function nextFollowUps(leadIds: number[]) {
     .from(activities)
     .where(and(inArray(activities.leadId, leadIds), eq(activities.type, "user"), eq(activities.done, false), isNotNull(activities.startsAt)))
     .orderBy(activities.leadId, asc(activities.startsAt), asc(activities.id));
-  for (const r of rows) if (r.leadId && r.startsAt) out.set(r.leadId, { id: r.id, title: r.title, comment: r.comment, startsAt: r.startsAt, when: r.when });
+  for (const r of rows) if (r.leadId && r.startsAt) out.set(r.leadId, { id: r.id, typeId: r.typeId, title: r.title, comment: r.comment, startsAt: r.startsAt, when: r.when });
   return out;
 }
 
@@ -226,6 +227,7 @@ export async function getLeadActivities(leadId: number) {
       id: activities.id,
       type: activities.type,
       kind: activityTypes.name,
+      typeId: activities.typeId,
       hasDate: activityTypes.hasDate,
       when: sql<"overdue" | "today" | "upcoming" | null>`case when ${activities.startsAt} is null then null when ${day} < ${istToday} then 'overdue' when ${day} = ${istToday} then 'today' else 'upcoming' end`,
       title: activities.title,
