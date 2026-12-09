@@ -16,6 +16,14 @@ describe("permissions", () => {
     expect(hasPermission(custom, "settings.roles")).toBe(false); // even if a role has it stored
   });
 
+  it("keeps deleting notes and follow-ups to the Super Admin, until it is ticked for someone else", () => {
+    expect(hasPermission(superAdmin, "activities.delete")).toBe(true);
+    expect(hasPermission(admin, "activities.delete")).toBe(false); // full access does not include it
+    expect(hasPermission({ ...admin, permissions: ["activities.delete"] }, "activities.delete")).toBe(true);
+    expect(hasPermission({ ...custom, permissions: ["activities.delete"] }, "activities.delete")).toBe(true);
+    expect(hasPermission(custom, "activities.delete")).toBe(false);
+  });
+
   it("lets you manage only people at your level or below, and keeps the Super Admin one person", () => {
     expect(rankProblem(2, 3, 3, 0)).toBeNull(); // an Administrator edits a Counsellor
     expect(rankProblem(2, undefined, 2, 0)).toBeNull(); // ...or adds another Administrator

@@ -1,14 +1,15 @@
 import type { LucideIcon } from "lucide-react";
-import { CalendarClock, CalendarPlus, CalendarSync, Check, NotebookPen, Pencil, Plus, Route, StickyNote, X } from "lucide-react";
+import { CalendarClock, CalendarPlus, CalendarSync, Check, NotebookPen, Pencil, Plus, Route, StickyNote, Trash2, X } from "lucide-react";
 import { ActivityForm, type ActivityInitial } from "@/components/leads/activity-form";
 import { RescheduleForm } from "@/components/leads/reschedule-form";
 import { StageBadge } from "@/components/stage-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Sheet } from "@/components/ui/sheet";
 import { cn, formatDate, istDayOf } from "@/lib/utils";
 import type { getLeadActivities } from "@/server/leads";
-import { addActivityAction, rescheduleActivityAction, toggleActivityFormAction, updateActivityAction } from "@/app/(app)/leads/actions";
+import { addActivityAction, deleteActivityFormAction, rescheduleActivityAction, toggleActivityFormAction, updateActivityAction } from "@/app/(app)/leads/actions";
 
 export type Entry = Awaited<ReturnType<typeof getLeadActivities>>[number];
 type Kind = { id: number; name: string; hasDate: boolean };
@@ -101,11 +102,19 @@ function MarkDone({ id, leadId, what, compact }: { id: number; leadId: number; w
 }
 
 /** "Edit" for one follow-up or note: the same form as adding, filled in, in its own popup. `types`: the kinds to choose from (a note keeps its own). */
-function EditActivity({ leadId, id, what, types, initial, saved }: { leadId: number; id: number; what: string; types: Kind[]; initial: ActivityInitial; saved: string }) {
+function EditActivity({ leadId, id, what, types, titles, initial, saved }: { leadId: number; id: number; what: string; types: Kind[]; titles?: string[]; initial: ActivityInitial; saved: string }) {
   return (
     <Sheet label={<><Pencil size={13} aria-hidden /> Edit</>} labelText={`Edit: ${what}`} title={initial.startsAt ? "Edit follow-up" : "Edit note"} position="center" variant="ghost" size="sm">
-      <ActivityForm action={updateActivityAction.bind(null, leadId, id)} types={types} initial={initial} saved={saved} submit="Save changes" />
+      <ActivityForm action={updateActivityAction.bind(null, leadId, id)} types={types} titles={titles} initial={initial} saved={saved} submit="Save changes" />
     </Sheet>
+  );
+}
+/** "Delete" for one note or follow-up, behind an "Are you sure?". Shown only to people with "Delete notes and follow-ups". */
+export function DeleteActivity({ leadId, id, what }: { leadId: number; id: number; what: string }) {
+  return (
+    <form action={deleteActivityFormAction.bind(null, id, leadId)}>
+      <ConfirmButton message={`Delete ${what}? This can't be undone.`} variant="ghost" size="sm" className="text-danger" aria-label={`Delete ${what}`}><Trash2 size={13} aria-hidden /> Delete</ConfirmButton>
+    </form>
   );
 }
 /** "Reschedule" for one open follow-up: moves it to another day (the same entry, no new one). */
@@ -119,7 +128,7 @@ function RescheduleActivity({ leadId, a, ghost }: { leadId: number; a: Entry; gh
 const followUpInitial = (a: Entry): ActivityInitial => ({ typeId: a.typeId, startsAt: a.startsAt ? istDayOf(a.startsAt) : "", title: a.title, comment: a.comment ?? "" });
 
 /** The earliest open dated activity (overdue ones first), then the others planned after it. `open` is sorted, earliest first. */
-export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; open: Entry[]; kinds: Kind[]; canLog: boolean }) {
+export function FollowUpCard({ leadId, open, kinds, titles, canLog, canDelete }: { leadId: number; open: Entry[]; kinds: Kind[]; titles: string[]; canLog: boolean; canDelete: boolean }) {
   const [next, ...later] = open;
   const canPlan = canLog && kinds.length > 0;
   const schedule =
@@ -131,7 +140,7 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
         variant="primary"
         triggerClassName="w-full"
       >
-        <ActivityForm action={addActivityAction.bind(null, leadId)} types={kinds} saved="Follow-up scheduled" />
+        <ActivityForm action={addActivityAction.bind(null, leadId)} types={kinds} titles={titles} saved="Follow-up scheduled" />
       </Sheet>
     );
   const when = next?.when ?? "upcoming";
@@ -156,11 +165,12 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
             {next.kind && next.kind !== next.title && <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">{next.kind}</span>}
           </p>
           {next.comment && <p className="mt-1 line-clamp-3 whitespace-pre-wrap break-words text-sm text-muted-foreground" title={next.comment}>{next.comment}</p>}
-          {(canLog || canPlan) && (
+          {(canLog || canPlan || canDelete) && (
             <div className="mt-4 flex flex-wrap items-center gap-2">
               {canLog && <MarkDone id={next.id} leadId={leadId} what={next.title} />}
-              {canPlan && <EditActivity leadId={leadId} id={next.id} what={next.title} types={kinds} initial={followUpInitial(next)} saved="Follow-up updated" />}
+              {canPlan && <EditActivity leadId={leadId} id={next.id} what={next.title} types={kinds} titles={titles} initial={followUpInitial(next)} saved="Follow-up updated" />}
               {canLog && <RescheduleActivity leadId={leadId} a={next} />}
+              {canDelete && <DeleteActivity leadId={leadId} id={next.id} what={`follow-up: ${next.title}`} />}
             </div>
           )}
           {later.length > 0 && (
@@ -173,11 +183,12 @@ export function FollowUpCard({ leadId, open, kinds, canLog }: { leadId: number; 
                       <span className={cn("font-semibold tabular-nums", whenTone(a.when))}>{formatDate(a.startsAt)}{a.when === "overdue" && " · Overdue"}{a.when === "today" && " · Today"}</span>
                       <span className="text-muted-foreground"> · {a.title}</span>
                     </p>
-                    {canLog && (
+                    {(canLog || canDelete) && (
                       <span className="flex shrink-0 items-center gap-1">
-                        <RescheduleActivity leadId={leadId} a={a} ghost />
-                        {canPlan && <EditActivity leadId={leadId} id={a.id} what={a.title} types={kinds} initial={followUpInitial(a)} saved="Follow-up updated" />}
-                        <MarkDone id={a.id} leadId={leadId} what={a.title} compact />
+                        {canLog && <RescheduleActivity leadId={leadId} a={a} ghost />}
+                        {canLog && canPlan && <EditActivity leadId={leadId} id={a.id} what={a.title} types={kinds} titles={titles} initial={followUpInitial(a)} saved="Follow-up updated" />}
+                        {canLog && <MarkDone id={a.id} leadId={leadId} what={a.title} compact />}
+                        {canDelete && <DeleteActivity leadId={leadId} id={a.id} what={`follow-up: ${a.title}`} />}
                       </span>
                     )}
                   </li>
@@ -202,7 +213,7 @@ export const isOpenFollowUp = (a: Entry) => a.type === "user" && !!a.startsAt &&
 
 const SHOWN_NOTES = 5;
 
-export function NotesCard({ leadId, notes, kinds, canLog }: { leadId: number; notes: Entry[]; kinds: Kind[]; canLog: boolean }) {
+export function NotesCard({ leadId, notes, kinds, canLog, canDelete }: { leadId: number; notes: Entry[]; kinds: Kind[]; canLog: boolean; canDelete: boolean }) {
   const canAdd = canLog && kinds.length > 0;
   return (
     <Panel id="notes" area="notes">
@@ -235,9 +246,10 @@ export function NotesCard({ leadId, notes, kinds, canLog }: { leadId: number; no
                   <p className="text-xs tabular-nums text-muted-foreground">{formatDate(n.createdAt)}</p>
                 </div>
                 <p className="mt-0.5 line-clamp-4 whitespace-pre-wrap break-words text-sm text-muted-foreground" title={n.comment ?? undefined}>{n.comment}</p>
-                {canLog && (
-                  <div className="mt-1">
-                    <EditActivity leadId={leadId} id={n.id} what={`note by ${n.user ?? "a former user"}`} types={[{ id: n.typeId ?? 0, name: n.kind ?? "Note", hasDate: false }]} initial={followUpInitial(n)} saved="Note updated" />
+                {(canLog || canDelete) && (
+                  <div className="mt-1 flex items-center gap-1">
+                    {canLog && <EditActivity leadId={leadId} id={n.id} what={`note by ${n.user ?? "a former user"}`} types={[{ id: n.typeId ?? 0, name: n.kind ?? "Note", hasDate: false }]} initial={followUpInitial(n)} saved="Note updated" />}
+                    {canDelete && <DeleteActivity leadId={leadId} id={n.id} what={`the note by ${n.user ?? "a former user"}`} />}
                   </div>
                 )}
               </li>

@@ -237,7 +237,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </div>
           </>
         ) : (
-          <FollowUpHost types={options.activityTypes}>
+          <FollowUpHost types={options.activityTypes} titles={options.followUpTitles}>
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>

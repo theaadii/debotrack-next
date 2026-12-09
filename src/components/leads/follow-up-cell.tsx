@@ -28,7 +28,7 @@ const Ctx = createContext<((t: Target, from: HTMLElement) => void) | null>(null)
  * A lead with an open follow-up shows it (Mark done / Edit / Reschedule); one without goes straight to the plan form.
  * Focus moves to the first control on open and back to the clicked cell on close; Esc, ✕, Cancel and an outside click close it.
  */
-export function FollowUpHost({ types, children }: { types: Kind[]; children: React.ReactNode }) {
+export function FollowUpHost({ types, titles, children }: { types: Kind[]; titles: string[]; children: React.ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -114,6 +114,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                   key={`edit-${n.id}`}
                   action={(prev, form) => updateActivityAction(target.leadId, n.id, prev, form)}
                   types={plannable}
+                  titles={titles}
                   initial={{ typeId: n.typeId, startsAt: istDayOf(n.startsAt), title: n.title, comment: n.comment ?? "" }}
                   submit="Save changes"
                   saved="Follow-up updated"
@@ -129,6 +130,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                   key={target.leadId}
                   action={(prev, form) => addActivityAction(target.leadId, prev, form)}
                   types={plannable.length ? plannable : types}
+                  titles={titles}
                   saved={plannable.length ? "Follow-up planned" : "Activity saved"}
                 />
               </CloseCtx.Provider>

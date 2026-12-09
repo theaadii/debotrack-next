@@ -34,6 +34,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
   const canLog = session.can("activities.manage");
+  const canDelete = session.can("activities.delete");
   // A kind with a date is a follow-up; one without is a note. Each card only offers its own.
   const followUpKinds = options.activityTypes.filter((t) => t.hasDate);
   const noteKinds = options.activityTypes.filter((t) => !t.hasDate);
@@ -110,11 +111,11 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
         <div className="lead-side">
           <ProgressCard stages={stages} current={{ id: lead.stageId, name: lead.stage, kind: lead.stageKind }} />
-          <FollowUpCard leadId={id} open={openFollowUps} kinds={followUpKinds} canLog={canLog} />
-          <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} canLog={canLog} />
+          <FollowUpCard leadId={id} open={openFollowUps} kinds={followUpKinds} titles={options.followUpTitles} canLog={canLog} canDelete={canDelete} />
+          <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} canLog={canLog} canDelete={canDelete} />
         </div>
 
-        <ActivityLogCard leadId={id} entries={timeline} canLog={canLog} />
+        <ActivityLogCard leadId={id} entries={timeline} canLog={canLog} canDelete={canDelete} />
       </div>
     </>
   );

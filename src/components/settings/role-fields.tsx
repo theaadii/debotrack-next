@@ -9,6 +9,8 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
   const [type, setType] = useState(d?.permissionType ?? "custom");
   const [chosen, setChosen] = useState(() => new Set(d?.permissions ?? []));
   const full = type === "all";
+  // Delete notes and follow-ups is never part of Full access: the Super Admin has it, and ticks it for anyone else.
+  const OWN = "activities.delete";
   const toggle = (keys: string[], on: boolean) =>
     setChosen((prev) => {
       const next = new Set(prev);
@@ -32,7 +34,7 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
         <TextField name="level" label="Level" type="number" min={SUPER_LEVEL + 1} max={MAX_LEVEL} required={!isSuper} disabled={isSuper} defaultValue={isSuper ? SUPER_LEVEL : (d?.level ?? COUNSELLOR_LEVEL)} hint={isSuper ? `The Super Admin is level ${SUPER_LEVEL} and can't change.` : `Lower numbers rank higher (Administrator ${ADMIN_LEVEL}, Counsellor ${COUNSELLOR_LEVEL}). A person manages only people at their own level or below.`} />
         <SelectField name="view_scope" label="Which leads and learners can they see?" emptyLabel={null} disabled={isSuper} defaultValue={d?.viewScope ?? "all"} hint="“Only their own” shows just the leads, learners and quotes assigned to them, and their Dashboard counts only those." options={[{ value: "all", label: "Everyone's" }, { value: "own", label: "Only their own" }]} />
         <AreaField name="description" label="Description" defaultValue={d?.description} className="md:col-span-2" />
-        <SelectField name="permission_type" label="Access" emptyLabel={null} disabled={isSuper} defaultValue={type} onChange={(e) => setType(e.target.value)} className="md:col-span-2" hint="“Full access” ignores the checkboxes below: it is for administrators." options={[{ value: "custom", label: "Only what is ticked below" }, { value: "all", label: "Full access (administrator)" }]} />
+        <SelectField name="permission_type" label="Access" emptyLabel={null} disabled={isSuper} defaultValue={type} onChange={(e) => setType(e.target.value)} className="md:col-span-2" hint="“Full access” ignores the checkboxes below, except Delete notes and follow-ups: it is for administrators." options={[{ value: "custom", label: "Only what is ticked below" }, { value: "all", label: "Full access (administrator)" }]} />
       </FormGrid>
       <fieldset className="space-y-4">
         <legend className="mb-1 text-sm font-bold">Permissions</legend>
@@ -41,7 +43,7 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
           <button type="button" disabled={full} onClick={() => setChosen(new Set(counsellorKeys))} className="rounded-full border border-border px-3 py-1 font-semibold hover:bg-muted disabled:opacity-50">Counsellor preset</button>
           <button type="button" disabled={full} onClick={() => setChosen(new Set(all))} className="rounded-full border border-border px-3 py-1 font-semibold hover:bg-muted disabled:opacity-50">Tick all</button>
           <button type="button" disabled={full} onClick={() => setChosen(new Set())} className="rounded-full border border-border px-3 py-1 font-semibold hover:bg-muted disabled:opacity-50">Clear</button>
-          <span className="text-muted-foreground" aria-live="polite">{full ? "Full access: every permission is on." : `${chosen.size} of ${all.length} ticked`}</span>
+          <span className="text-muted-foreground" aria-live="polite">{full ? "Full access: every permission is on, except Delete notes and follow-ups." : `${chosen.size} of ${all.length} ticked`}</span>
         </div>
         {PERMISSION_GROUPS.map((g) => (
           <div key={g.group}>
@@ -54,7 +56,7 @@ export function RoleFields({ d }: { d?: { name?: string; description?: string | 
             <div className="grid gap-1.5 sm:grid-cols-2">
               {g.items.map((i) => (
                 <label key={i.key} className="flex items-start gap-2 text-sm">
-                  <input type="checkbox" name="permissions" value={i.key} checked={full || chosen.has(i.key)} disabled={full} onChange={(e) => toggle([i.key], e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand)]" />
+                  <input type="checkbox" name="permissions" value={i.key} checked={isSuper && i.key === OWN ? true : (full && i.key !== OWN) || chosen.has(i.key)} disabled={(full && i.key !== OWN) || (isSuper && i.key === OWN)} onChange={(e) => toggle([i.key], e.target.checked)} className="mt-0.5 h-4 w-4 accent-[var(--brand)]" />
                   {i.label}
                 </label>
               ))}

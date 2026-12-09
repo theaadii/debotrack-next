@@ -93,13 +93,16 @@ export const pipelineStages = app.table("pipeline_stages", {
   probability: smallint("probability").notNull().default(0),
 }).enableRLS();
 
-export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique() }).enableRLS();
+export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique(), sortOrder: integer("sort_order").notNull().default(0) }).enableRLS();
 /** What a counsellor can log on a lead (Note, Call…); editable in Settings. `hasDate`: it is planned for a date and time. */
 export const activityTypes = app.table("activity_types", {
   id: id(),
   name: text("name").notNull().unique(),
   hasDate: boolean("has_date").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
 }).enableRLS();
+/** The titles a counsellor picks from when planning a follow-up (Call back, Fee discussion…); edited in Settings. A follow-up keeps the title as text. */
+export const followUpTitles = app.table("follow_up_titles", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("follow_up_titles_name_key").on(sql`lower(${t.name})`)]).enableRLS();
 
 export const programs = app.table("programs", {
   id: id(),

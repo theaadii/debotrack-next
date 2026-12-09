@@ -95,6 +95,18 @@ describe("changing a lead's counsellor moves the learner's counsellor with it", 
   });
 });
 
+describe("the Learners list shows the counsellor of the learner's newest lead, even if the stored copy is stale", () => {
+  it("column and filter follow the lead, not learners.owner_id", async () => {
+    const { learnerId } = await learnerWithLead(asha);
+    await addLead(learnerId, ravi); // the newest lead
+    await db.update(s.learners).set({ ownerId: asha.user.id }).where(eq(s.learners.id, learnerId)); // stale copy
+    const rows = async (f: object) => (await listLearners(admin, f, 1, 500)).rows.filter((r) => r.id === learnerId);
+    expect((await rows({}))[0]?.owner).toBe("Ravi");
+    expect(await rows({ ownerId: ravi.user.id })).toHaveLength(1);
+    expect(await rows({ ownerId: asha.user.id })).toHaveLength(0);
+  });
+});
+
 describe("lead counts on the Learners list are scoped to what the person may see", () => {
   it("'own' scope counts only their own leads; no leads.view counts none; the learner stays listed", async () => {
     const { learnerId } = await learnerWithLead(asha);

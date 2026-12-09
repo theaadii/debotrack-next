@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { CalendarClock, CheckCircle2, Circle, History, Info, StickyNote } from "lucide-react";
-import { CardHead, Panel, type Entry } from "@/components/leads/lead-cards";
+import { CardHead, DeleteActivity, Panel, type Entry } from "@/components/leads/lead-cards";
 import { Select } from "@/components/ui/select";
 import { cn, formatDate, formatDateTime } from "@/lib/utils";
 import { toggleActivityFormAction } from "@/app/(app)/leads/actions";
@@ -17,7 +17,7 @@ const FILTERS = {
 type Filter = keyof typeof FILTERS;
 
 /** The lead's timeline. The filter works on the entries already loaded: no refetch. */
-export function ActivityLogCard({ leadId, entries, canLog }: { leadId: number; entries: Entry[]; canLog: boolean }) {
+export function ActivityLogCard({ leadId, entries, canLog, canDelete }: { leadId: number; entries: Entry[]; canLog: boolean; canDelete: boolean }) {
   const [filter, setFilter] = useState<Filter>("all");
   const shown = entries.filter(FILTERS[filter].has);
   return (
@@ -67,6 +67,7 @@ export function ActivityLogCard({ leadId, entries, canLog }: { leadId: number; e
                         </button>
                       </form>
                     )}
+                    {canDelete && a.type === "user" && <DeleteActivity leadId={leadId} id={a.id} what={planned ? `follow-up: ${a.title}` : `the note by ${a.user ?? "a former user"}`} />}
                   </div>
                 </li>
               );

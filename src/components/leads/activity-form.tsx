@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary, keepValues } from "@/components/form-chrome";
-import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Field, Select, Textarea } from "@/components/ui/field";
 import { useCloseSheet } from "@/components/ui/sheet";
 import { useFormAction } from "@/lib/form-action";
 import type { FormState } from "@/lib/form-state";
@@ -21,11 +21,12 @@ export function ActivityForm(props: React.ComponentProps<typeof ActivityFormBody
   return <ActivityFormBody key={bfcacheId} {...props} />;
 }
 
-function ActivityFormBody({ action, types, saved = "Saved to the activity log.", initial, submit }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[]; saved?: string; initial?: ActivityInitial; submit?: string }) {
+function ActivityFormBody({ action, types, titles = [], saved = "Saved to the activity log.", initial, submit }: { action: (state: FormState, form: FormData) => Promise<FormState>; types: Kind[]; /** The Settings list of follow-up titles to pick from; empty: no title is asked. */ titles?: string[]; saved?: string; initial?: ActivityInitial; submit?: string }) {
   const [state, formAction, pending] = useFormAction<FormState>(action);
   const uid = useId(); // several forms (add, edit) sit on one page: their ids must not clash
   const [typeId, setTypeId] = useState(String((types.find((t) => t.id === initial?.typeId) ?? types[0])?.id ?? ""));
   const planned = types.find((t) => String(t.id) === typeId)?.hasDate ?? false;
+  const chosenTitle = state.values?.title ?? initial?.title ?? "";
   const handled = useRef(state);
   const closeSheet = useCloseSheet();
   const ref = useRef<HTMLFormElement>(null);
@@ -60,9 +61,13 @@ function ActivityFormBody({ action, types, saved = "Saved to the activity log.",
           <DateInput key={state.values?.starts_at ?? initial?.startsAt ?? "init"} id={`${uid}-when`} name="starts_at" defaultValue={state.values?.starts_at ?? initial?.startsAt ?? ""} clearable={false} aria-invalid={state.fieldErrors?.starts_at ? true : undefined} />
         </Field>
       )}
-      {planned && (
-        <Field label="Title" htmlFor={`${uid}-title`} className="md:col-span-2">
-          <Input id={`${uid}-title`} name="title" placeholder="e.g. Call about the fee" maxLength={200} defaultValue={state.values?.title ?? initial?.title ?? ""} />
+      {planned && titles.length > 0 && (
+        <Field label="Title" htmlFor={`${uid}-title`} required error={state.fieldErrors?.title} className="md:col-span-2">
+          <Select id={`${uid}-title`} name="title" defaultValue={chosenTitle} aria-invalid={state.fieldErrors?.title ? true : undefined}>
+            <option value="">Choose a title…</option>
+            {/* A title the list no longer has stays choosable on the follow-up that already uses it. */}
+            {[...(initial?.title && !titles.includes(initial.title) ? [initial.title] : []), ...titles].map((t) => <option key={t} value={t}>{t}</option>)}
+          </Select>
         </Field>
       )}
       <Field label={planned ? "Details (optional)" : "Note"} htmlFor={`${uid}-comment`} required={!planned} error={state.fieldErrors?.comment} className="md:col-span-2">
