@@ -169,7 +169,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               <span className="text-xs text-muted-foreground">{d.followUpCount} planned</span>
             </div>
             {d.followUps.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">No calls or meetings planned for today.</p>
+              <p className="py-6 text-center text-sm text-muted-foreground">No tasks planned for today.</p>
             ) : (
               <ul className="divide-y divide-border">
                 {d.followUps.map((f) => (

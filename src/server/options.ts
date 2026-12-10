@@ -32,8 +32,8 @@ export const getOptions = cache(async () => {
     stages,
     sources,
     activityTypes: activityKinds,
-    /** The titles offered when planning a follow-up, in Settings order. */
-    followUpTitles: titleRows.map((t) => t.name),
+    /** The titles offered on a note or a task, in Settings order. */
+    followUpTitles: titleRows.map((t) => ({ name: t.name, forNote: t.forNote, forTask: t.forTask })),
     /** Every program whatever its status, for the filters: a completed program's leads must still be filterable. */
     allPrograms: allProgramRows.map((p) => ({ id: p.id, name: p.name })),
     programs: programRows.map((p) => ({

@@ -29,7 +29,7 @@ export async function listActivities(session: Session, tab: ActivityTab, page: n
 
   const [rows, [{ total } = { total: 0 }]] = await Promise.all([
     db
-      .select({ id: activities.id, kind: activityTypes.name, title: activities.title, comment: activities.comment, startsAt: activities.startsAt, done: activities.done, leadId: leads.id, learner: learners.name, user: users.name })
+      .select({ id: activities.id, kind: activityTypes.name, title: activities.title, comment: activities.comment, startsAt: activities.startsAt, done: activities.done, leadId: leads.id, learner: learners.name, user: users.name, /** The lead has a task open: a done one can't be reopened beside it. */ taskOpen: sql<boolean>`exists (select 1 from app.activities o where o.lead_id = app.activities.lead_id and o.type = 'user' and o.starts_at is not null and not o.done)` })
       .from(activities)
       .leftJoin(leads, eq(leads.id, activities.leadId))
       .leftJoin(learners, eq(learners.id, sql`coalesce(${activities.learnerId}, ${leads.learnerId})`))

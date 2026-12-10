@@ -104,7 +104,8 @@ export const activityTypes = app.table("activity_types", {
   sortOrder: integer("sort_order").notNull().default(0),
 }).enableRLS();
 /** The titles a counsellor picks from when planning a follow-up (Call back, Fee discussion…); edited in Settings. A follow-up keeps the title as text. */
-export const followUpTitles = app.table("follow_up_titles", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0) }, (t) => [uniqueIndex("follow_up_titles_name_key").on(sql`lower(${t.name})`)]).enableRLS();
+/** `forNote` / `forTask`: which of the two forms offers the title. */
+export const followUpTitles = app.table("follow_up_titles", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0), forNote: boolean("for_note").notNull().default(true), forTask: boolean("for_task").notNull().default(true) }, (t) => [uniqueIndex("follow_up_titles_name_key").on(sql`lower(${t.name})`)]).enableRLS();
 
 export const programs = app.table("programs", {
   id: id(),

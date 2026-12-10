@@ -279,8 +279,8 @@ const LISTS = {
   // Leads and activities point at a source / type by id, so a rename needs no follow-up.
   source: { table: leadSources },
   activity_type: { table: activityTypes },
-  // A follow-up keeps its title as text: a renamed title follows it, so no planned follow-up is left on the old one.
-  followup_title: { table: followUpTitles, rename: (tx: Tx, from: string, to: string) => tx.update(activities).set({ title: to }).where(and(eq(activities.type, "user"), eq(activities.title, from), sql`${activities.startsAt} is not null`)) },
+  // A note or task keeps its title as text: a renamed title follows it, so nothing is left on the old one.
+  followup_title: { table: followUpTitles, rename: (tx: Tx, from: string, to: string) => tx.update(activities).set({ title: to }).where(and(eq(activities.type, "user"), eq(activities.title, from))) },
 } as const;
 type ListKind = keyof typeof LISTS;
 // `kind` arrives from the browser (a bound argument), so it is checked, never trusted.
@@ -288,8 +288,8 @@ const listOf = (kind: unknown) => (typeof kind === "string" && Object.hasOwn(LIS
 /** The page that shows a list, so only it is refreshed. */
 const pageOf = (kind: ListKind) => (kind === "source" || kind === "activity_type" || kind === "followup_title" ? PIPE : EDU);
 
-/** Adds (`id` null) or renames one entry; a designation also saves "has a branch", an activity type "has a date" (`flag`). Returns the problem, if any. */
-async function saveListItem(kind: ListKind, id: number | null, rawName: string, flag: boolean): Promise<string | null> {
+/** Adds (`id` null) or renames one entry; a designation also saves "has a branch", an activity type "has a date" (`flag`), a title its Note (`flag`) and Task (`flag2`) ticks. Returns the problem, if any. */
+async function saveListItem(kind: ListKind, id: number | null, rawName: string, flag: boolean, flag2: boolean): Promise<string | null> {
   const l = LISTS[kind];
   const name = tidy(rawName);
   if (!name) return "Enter a name.";
@@ -299,8 +299,9 @@ async function saveListItem(kind: ListKind, id: number | null, rawName: string, 
   const same = (x: string) => listKey(x) || x.toLowerCase(); // a name with no letters or digits (Hindi, Marathi) still compares as itself
   const dup = others.find((o) => o.id !== id && same(o.name) === same(name));
   if (dup) return `"${name}" is already in the list as "${dup.name}".`;
+  if (kind === "followup_title" && !flag && !flag2) return "Tick Note, Task or both.";
   // A designation's flag is "has a branch", an activity type's "has a date".
-  const flags = kind === "designation" ? { hasBranch: flag } : kind === "activity_type" ? { hasDate: flag } : {};
+  const flags = kind === "designation" ? { hasBranch: flag } : kind === "activity_type" ? { hasDate: flag } : kind === "followup_title" ? { forNote: flag, forTask: flag2 } : {};
   if (id) {
     const old = others.find((o) => o.id === id);
     if (!old) return "That entry no longer exists.";
@@ -319,7 +320,7 @@ async function saveListItem(kind: ListKind, id: number | null, rawName: string, 
  * A page's one Save: every pending add / rename across its three lists. Each is saved on its own, so one refused
  * entry (a duplicate, say) doesn't drop the rest; `errors` says which, keyed "kind:id" ("kind:new" for an added one).
  */
-export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
+export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean; flag2?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
   await requirePermission("settings.pipeline");
   const errors: Record<string, string> = {};
   if (!Array.isArray(edits) || edits.length > 500) return { ok: false, error: "Nothing to save.", errors };
@@ -329,7 +330,7 @@ export async function saveListsAction(edits: { kind: string; id: number | null; 
     if (!kind || typeof e.name !== "string" || !(e.id === null || (Number.isInteger(e.id) && e.id > 0))) errors[key] = "Unknown list.";
     else {
       try {
-        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true);
+        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true, e.flag2 === true);
         if (problem) errors[key] = problem;
       } catch (err) {
         console.error("saveListsAction", key, err);

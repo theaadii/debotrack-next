@@ -156,7 +156,10 @@ body {
 }
 @media (min-width: 80rem) {
   .lead-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-areas: "student lead side" "student fees side" "log log side"; }
+  /* Spare height goes to the log's row only, so Notes and the Activity Log end on the same line. */
+  .lead-grid { grid-template-rows: auto auto 1fr; }
   .lead-side { display: flex; flex-direction: column; gap: 1rem; grid-area: side; }
   .lead-side > [data-area] { grid-area: auto; }
+  .lead-side > [data-area="notes"] { flex: 1; }
 }
 

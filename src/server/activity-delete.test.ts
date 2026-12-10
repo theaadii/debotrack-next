@@ -62,7 +62,7 @@ describe("deleteActivityFormAction", () => {
 });
 
 describe("the follow-up title is one of the Settings list", () => {
-  const plan = (title: string) => { current = boss; return actions.addActivityAction(leadId, {}, form({ type_id: String(followUp), starts_at: "2030-05-01", title })); };
+  const plan = async (title: string) => { current = boss; await db.update(s.activities).set({ done: true }); return actions.addActivityAction(leadId, {}, form({ type_id: String(followUp), starts_at: "2030-05-01", title, comment: "why" })); };
   it("takes any text while the list is empty (the type's name when blank)", async () => {
     expect(await plan("")).toEqual({});
     expect((await db.select().from(s.activities).where(eq(s.activities.title, "Call"))).length).toBe(1);
@@ -72,5 +72,30 @@ describe("the follow-up title is one of the Settings list", () => {
     expect((await plan("")).fieldErrors?.title).toBeTruthy();
     expect((await plan("Something else")).fieldErrors?.title).toBeTruthy();
     expect(await plan("Fee discussion")).toEqual({});
+  });
+});
+
+describe("notes and tasks", () => {
+  const add = (o: Record<string, string>) => { current = boss; return actions.addActivityAction(leadId, {}, form(o)); };
+  const task = () => ({ type_id: String(followUp), starts_at: "2030-06-01", title: "Fee discussion", comment: "why" });
+  const aNote = (title: string, comment = "text") => ({ type_id: String(noteKind), title, comment });
+
+  it("a note needs a title ticked for notes and a description; a task needs a description too", async () => {
+    await db.update(s.activities).set({ done: true });
+    await db.update(s.followUpTitles).set({ forNote: false });
+    await db.insert(s.followUpTitles).values({ name: "General note", sortOrder: 2, forTask: false });
+    expect((await add(aNote("Fee discussion"))).fieldErrors?.title).toBeTruthy();
+    expect((await add({ ...task(), title: "General note" })).fieldErrors?.title).toBeTruthy();
+    expect((await add(aNote("General note", " "))).fieldErrors?.comment).toBeTruthy();
+    expect((await add({ ...task(), comment: " " })).fieldErrors?.comment).toBeTruthy();
+    expect(await add(aNote("General note"))).toEqual({});
+  });
+  it("one open task at a time: no second one and no reopening beside it, while notes are still taken", async () => {
+    await db.update(s.activities).set({ done: true });
+    expect(await add(task())).toEqual({});
+    expect((await add(task())).error).toMatch(/open task/);
+    expect(await add(aNote("General note"))).toEqual({});
+    const [done] = await db.select().from(s.activities).where(and(eq(s.activities.leadId, leadId), eq(s.activities.title, "Call")));
+    expect(await actions.toggleActivityAction(done!.id, leadId, false)).toMatchObject({ ok: false, error: expect.stringMatching(/open task/) });
   });
 });

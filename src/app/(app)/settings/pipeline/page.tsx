@@ -34,14 +34,16 @@ export default async function PipelinePage() {
           del={deleteListItemAction.bind(null, "source")} reorder={reorderListAction.bind(null, "source")} deleteNote="Leads that used it will show it as not set."
         />
         <SortableListCard
-          title="Activity types" hint="What can be logged on a lead. Tick “Has a date” for follow-ups (calls, meetings); leave it off for notes." noun="type" kind="activity_type"
+          title="Activity types" hint="What can be logged on a lead. Tick “Has a date” for tasks (they ask for a day and stay open until done); leave it off for notes." noun="type" kind="activity_type"
           rows={kinds.map((k) => ({ id: k.id, name: k.name, flag: k.hasDate }))}
           del={deleteListItemAction.bind(null, "activity_type")} reorder={reorderListAction.bind(null, "activity_type")} deleteNote="Activities already logged keep their title and date."
           flag={{ label: "Has a date", hint: "Asks when it is planned, and shows under Activities" }}
         />
         <SortableListCard
-          title="Follow-up titles" hint="What a counsellor picks as the title when planning a follow-up: Call back, Fee discussion…" noun="title" kind="followup_title" rows={titles}
-          del={deleteListItemAction.bind(null, "followup_title")} reorder={reorderListAction.bind(null, "followup_title")} deleteNote="Follow-ups already planned keep their title."
+          title="Note & task titles" hint="What a counsellor picks as the title. Tick where each one is offered: on notes, tasks or both." noun="title" kind="followup_title"
+          rows={titles.map((t) => ({ id: t.id, name: t.name, flag: t.forNote, flag2: t.forTask }))}
+          flag={{ label: "Note", hint: "Offered when adding a note" }} flag2={{ label: "Task", hint: "Offered when adding a task" }}
+          del={deleteListItemAction.bind(null, "followup_title")} reorder={reorderListAction.bind(null, "followup_title")} deleteNote="Notes and tasks already saved keep their title."
         />
       </div>
     </EducationDrafts>

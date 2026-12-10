@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, isNotNull, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, activityTypes, batches, followUpTitles, leads, learners, pipelineStages, programs, leadSources, quotes } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
@@ -261,16 +261,23 @@ export async function deleteLeadAction(leadId: number) {
 }
 
 /**
- * The title of a planned follow-up: one of the Settings list (Follow-up titles). A follow-up being edited may keep a title it already
- * has that was since removed from the list. With an empty list there is nothing to choose: the activity type's name is the title.
+ * The title of a note or task: one of the Settings list, ticked for that form. One being edited may keep a title it already has that
+ * was since removed or unticked. With nothing ticked there is nothing to choose: the activity type's name is the title.
  */
-async function followUpTitle(form: FormData, kindName: string, current?: string): Promise<{ title: string } | { error: string }> {
+async function followUpTitle(form: FormData, kind: { name: string; hasDate: boolean }, current?: string): Promise<{ title: string } | { error: string }> {
   const given = str(form, "title");
-  const listed = await db.select({ name: followUpTitles.name }).from(followUpTitles);
-  if (listed.length === 0) return { title: given || current || kindName }; // no title field is shown, so an edit keeps the title it has
+  const listed = await db.select({ name: followUpTitles.name }).from(followUpTitles).where(eq(kind.hasDate ? followUpTitles.forTask : followUpTitles.forNote, true));
+  if (listed.length === 0) return { title: given || current || kind.name }; // no title field is shown, so an edit keeps the title it has
   if (!given) return { error: "Choose a title." };
   if (given !== current && !listed.some((t) => t.name === given)) return { error: "Choose a title from the list." };
   return { title: given };
+}
+
+/** A lead has one open task at a time. */
+async function hasOpenTask(leadId: number) {
+  const [open] = await db.select({ id: activities.id }).from(activities)
+    .where(and(eq(activities.leadId, leadId), eq(activities.type, "user"), isNotNull(activities.startsAt), eq(activities.done, false))).limit(1);
+  return !!open;
 }
 
 export async function addActivityAction(leadId: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -285,11 +292,12 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
   const comment = optional(form, "comment");
   const lenErr = tooLong(comment, LIMITS.long, "The note") ?? tooLong(str(form, "title"), LIMITS.short, "The title");
   if (lenErr) return { error: lenErr, values: echo(form) };
-  // A kind without a date (a note) is only its text.
-  if (!kind.hasDate && !comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
-  const picked = kind.hasDate ? await followUpTitle(form, kind.name) : { title: kind.name };
+  // ponytail: a check, not a database constraint (leads already holding two open tasks would break one); the button is disabled while saving.
+  if (kind.hasDate && (await hasOpenTask(leadId))) return { error: "This lead already has an open task. Mark it done first.", values: echo(form) };
+  const picked = await followUpTitle(form, kind);
   if ("error" in picked) return { fieldErrors: { title: picked.error }, values: echo(form) };
   const { title } = picked;
+  if (!comment) return { fieldErrors: { comment: "Write the description." }, values: echo(form) };
 
   // A follow-up is planned for a day (no time): stored as the start of that day in India Standard Time.
   const when = optional(form, "starts_at");
@@ -310,7 +318,7 @@ export async function addActivityAction(leadId: number, _prev: FormState, form: 
 }
 
 /**
- * Edit a follow-up (kind, day, title, details) or a note (its text) a person logged. Done stays as it was; a system entry can't be edited.
+ * Edit a task (kind, day, title, description) or a note (title, description) a person logged. Done stays as it was; a system entry can't be edited.
  * Same checks as addActivityAction; the activity must belong to this lead.
  */
 export async function updateActivityAction(leadId: number, activityId: number, _prev: FormState, form: FormData): Promise<FormState> {
@@ -327,17 +335,20 @@ export async function updateActivityAction(leadId: number, activityId: number, _
 
   let set: Partial<typeof activities.$inferInsert>;
   if (!a.startsAt) {
-    // A note: only its text changes (its kind and title stay).
-    if (!comment) return { fieldErrors: { comment: "Write the note." }, values: echo(form) };
-    set = { comment };
+    // A note: its title and text change (its kind stays).
+    const picked = await followUpTitle(form, { name: a.title, hasDate: false }, a.title);
+    if ("error" in picked) return { fieldErrors: { title: picked.error }, values: echo(form) };
+    if (!comment) return { fieldErrors: { comment: "Write the description." }, values: echo(form) };
+    set = { title: picked.title, comment };
   } else {
     const typeId = optionalInt(form, "type_id");
     const [kind] = typeId ? await db.select().from(activityTypes).where(eq(activityTypes.id, typeId)).limit(1) : [];
     if (!kind?.hasDate) return { fieldErrors: { type_id: "Choose what this is." }, values: echo(form) };
     const day = parseDay(optional(form, "starts_at"));
     if (!day) return { fieldErrors: { starts_at: "Choose the day it is planned for." }, values: echo(form) };
-    const picked = await followUpTitle(form, kind.name, a.title);
+    const picked = await followUpTitle(form, kind, a.title);
     if ("error" in picked) return { fieldErrors: { title: picked.error }, values: echo(form) };
+    if (!comment) return { fieldErrors: { comment: "Write the description." }, values: echo(form) };
     set = { typeId: kind.id, title: picked.title, comment, startsAt: new Date(`${day}T00:00:00+05:30`) };
   }
 
@@ -388,6 +399,7 @@ export async function toggleActivityAction(activityId: number, leadId: number, d
   if (!(await getLead(session, leadId))) return { ok: false, error: "This lead no longer exists." };
   const [a] = await db.select().from(activities).where(and(eq(activities.id, activityId), eq(activities.leadId, leadId))).limit(1);
   if (!a || a.type === "system" || !a.startsAt) return { ok: false, error: "This follow-up can't be changed." };
+  if (done !== true && a.done && (await hasOpenTask(leadId))) return { ok: false, error: "This lead already has an open task. Mark it done first." };
   await db.update(activities).set({ done: done === true }).where(eq(activities.id, activityId));
   revalidatePath("/leads");
   revalidatePath(`/leads/${leadId}`);
