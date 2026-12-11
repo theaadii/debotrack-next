@@ -11,11 +11,11 @@ import { cn } from "@/lib/utils";
 import { safely } from "@/lib/form-action";
 import { draftKey, useDrafts } from "./education-drafts";
 
-type Row = { id: number; name: string; flag?: boolean };
+type Row = { id: number; name: string; flag?: boolean; flag2?: boolean };
 
 /**
  * A Settings list whose order is the order everyone picks from: drag a row by its handle and the new order
- * is saved at once. Each row can be renamed or deleted; `flag` adds a tick box per row (e.g. "Has a branch").
+ * is saved at once. Each row can be renamed or deleted; `flag` (and `flag2`) add a tick box per row (e.g. "Has a branch").
  * Renames and additions are not saved here: they wait in <EducationDrafts> for the page's one Save button.
  * The card starts folded; its header is the toggle, and the editing UI stays mounted while folded.
  */
@@ -29,6 +29,7 @@ export function SortableListCard({
   reorder,
   deleteNote,
   flag,
+  flag2,
   extra,
   className,
 }: {
@@ -41,6 +42,7 @@ export function SortableListCard({
   reorder: (ids: number[]) => Promise<{ ok: boolean; error?: string }>;
   deleteNote: string;
   flag?: { label: string; hint: string };
+  flag2?: { label: string; hint: string };
   /** Shown beside the hint inside the open card (e.g. the degree "Map" button). */
   extra?: React.ReactNode;
   className?: string;
@@ -58,6 +60,7 @@ export function SortableListCard({
     if (errorCount > seenErrors) setOpen(true);
   }
   const newKey = draftKey(kind, null);
+  const boxes = [flag && { ...flag, field: "flag" as const }, flag2 && { ...flag2, field: "flag2" as const }].filter((b) => !!b);
   // Enter in a field saves, as it did when each row was its own form.
   const enterSaves = (e: React.KeyboardEvent) => {
     if (e.key !== "Enter") return;
@@ -140,6 +143,8 @@ export function SortableListCard({
       >
         {rows.map((r, i) => {
           const key = draftKey(kind, r.id);
+          const saved = { name: r.name, flag: r.flag, flag2: r.flag2 };
+          const now = drafts[key] ?? saved;
           return (
           <li
             key={r.id}
@@ -182,17 +187,17 @@ export function SortableListCard({
             </span>
             <div className="flex flex-1 items-center gap-2">
               <Input
-                value={drafts[key]?.name ?? r.name}
-                onChange={(e) => edit(key, { name: e.target.value, flag: drafts[key]?.flag ?? r.flag }, { name: r.name, flag: r.flag })}
+                value={now.name}
+                onChange={(e) => edit(key, { ...now, name: e.target.value }, saved)}
                 onKeyDown={enterSaves}
                 aria-label={`${title}: ${r.name}`} aria-invalid={!!errors[key]} aria-describedby={errors[key] ? `${bodyId}-${r.id}` : undefined} maxLength={200}
               />
-              {flag && (
-                <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground" title={flag.hint}>
-                  <input type="checkbox" checked={!!(drafts[key]?.flag ?? r.flag)} onChange={(e) => edit(key, { name: drafts[key]?.name ?? r.name, flag: e.target.checked }, { name: r.name, flag: r.flag })} className="h-4 w-4 accent-[var(--brand)]" aria-label={`${r.name}: ${flag.label}`} />
-                  {flag.label}
+              {boxes.map((b) => (
+                <label key={b.field} className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground" title={b.hint}>
+                  <input type="checkbox" checked={!!now[b.field]} onChange={(e) => edit(key, { ...now, [b.field]: e.target.checked }, saved)} className="h-4 w-4 accent-[var(--brand)]" aria-label={`${r.name}: ${b.label}`} />
+                  {b.label}
                 </label>
-              )}
+              ))}
             </div>
             <form action={async () => {
               const res = await safely(() => del(r.id));
@@ -211,15 +216,15 @@ export function SortableListCard({
       <div className="mt-3 border-t border-border pt-3">
         <div className="flex items-center gap-2">
           <Input
-            value={drafts[newKey]?.name ?? ""} onChange={(e) => edit(newKey, { name: e.target.value, flag: drafts[newKey]?.flag }, { name: "" })}
+            value={drafts[newKey]?.name ?? ""} onChange={(e) => edit(newKey, { ...drafts[newKey], name: e.target.value }, { name: "" })}
             onKeyDown={enterSaves} placeholder={`Add a ${noun}…`} aria-label={`Add a ${noun}`} aria-invalid={!!errors[newKey]} aria-describedby={errors[newKey] ? `${bodyId}-new` : undefined} maxLength={200}
           />
-          {flag && (
-            <label className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground" title={flag.hint}>
-              <input type="checkbox" checked={!!drafts[newKey]?.flag} onChange={(e) => edit(newKey, { name: drafts[newKey]?.name ?? "", flag: e.target.checked }, { name: "" })} className="h-4 w-4 accent-[var(--brand)]" aria-label={`New ${noun}: ${flag.label}`} />
-              {flag.label}
+          {boxes.map((b) => (
+            <label key={b.field} className="flex shrink-0 items-center gap-1.5 text-xs font-semibold text-muted-foreground" title={b.hint}>
+              <input type="checkbox" checked={!!drafts[newKey]?.[b.field]} onChange={(e) => edit(newKey, { ...drafts[newKey], name: drafts[newKey]?.name ?? "", [b.field]: e.target.checked }, { name: "" })} className="h-4 w-4 accent-[var(--brand)]" aria-label={`New ${noun}: ${b.label}`} />
+              {b.label}
             </label>
-          )}
+          ))}
         </div>
         <FieldError id={`${bodyId}-new`} message={errors[newKey]} />
       </div>

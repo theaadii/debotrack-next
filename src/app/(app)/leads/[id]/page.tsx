@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
-import { ArrowUpRight, Layers, Pencil, User, Wallet } from "lucide-react";
+import { ArrowUpRight, Layers, User, Wallet } from "lucide-react";
 import { requirePermission } from "@/lib/auth";
 import { getLead, getLeadActivities } from "@/server/leads";
 import { getOptions } from "@/server/options";
@@ -10,12 +10,13 @@ import { ButtonLink } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { StageSelect } from "@/components/leads/stage-select";
 import { StageBadge } from "@/components/stage-badge";
-import { CardHead, FollowUpCard, NotesCard, Panel, ProgressCard, isNote, isOpenFollowUp } from "@/components/leads/lead-cards";
+import { CardHead, FollowUpCard, Panel, ProgressCard, isNote, isOpenFollowUp } from "@/components/leads/lead-cards";
 import { ActivityLogCard } from "@/components/leads/activity-log-card";
+import { NotesCard } from "@/components/leads/notes-card";
 import { DetailRow as Row, LearnerRows } from "@/components/learners/learner-details";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Flash } from "@/components/flash";
-import { formatDate, formatMoney, parseId, niceName, niceTitle } from "@/lib/utils";
+import { formatDate, formatMoney, parseId, niceName } from "@/lib/utils";
 import { deleteLeadAction } from "../actions";
 
 export const metadata: Metadata = { title: "Lead" };
@@ -34,8 +35,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const stages = options.stages.map((s) => ({ id: s.id, name: s.name, kind: s.kind }));
   const canEdit = session.can("leads.edit");
   const canLog = session.can("activities.manage");
-  // A kind with a date is a follow-up; one without is a note. Each card only offers its own.
-  const followUpKinds = options.activityTypes.filter((t) => t.hasDate);
+  const canDelete = session.can("activities.delete");
+  // A kind with a date is a task; one without is a note.
   const noteKinds = options.activityTypes.filter((t) => !t.hasDate);
   const openFollowUps = timeline.filter(isOpenFollowUp).sort((a, b) => a.startsAt!.getTime() - b.startsAt!.getTime() || a.id - b.id);
   const discount = lead.discountType && lead.discountValue ? (lead.discountType === "percent" ? `${Number(lead.discountValue)}% off` : `${formatMoney(lead.discountValue)} off`) : null;
@@ -47,7 +48,6 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
       </Suspense>
       <PageHeader
         title={niceName(lead.learner)}
-        subtitle={niceTitle(lead.title)}
         back="/leads"
         crumbs={[{ label: "Leads", href: "/leads" }, { label: `#${lead.id}` }]}
         actions={
@@ -62,14 +62,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         }
       />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      {/* From xl, spare height goes to the log's row only, so Notes and the Activity Log end on the same line. */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 xl:grid-rows-[auto_auto_1fr]">
         <Panel id="student" className="flex flex-col md:row-span-2">
           <CardHead
             panel="student"
             icon={User}
             title={lead.kind === "professional" ? "Professional Information" : "Student Information"}
             sub="Basic details about the lead"
-            action={canEdit && <ButtonLink href={`/leads/${id}/edit`} variant="secondary" size="sm"><Pencil size={13} aria-hidden /> Edit<span className="sr-only"> lead details</span></ButtonLink>}
           />
           <dl className={ROWS}>
             <LearnerRows l={lead} />
@@ -101,20 +101,21 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           <CardHead panel="program-fees" icon={Wallet} title="Program & Fees" sub="Batch and pricing" />
           <dl className={ROWS}>
             <Row label="Batch">{lead.batch}</Row>
-            <Row label="Course fee">{lead.courseFee ? <span className="tabular-nums">{formatMoney(lead.courseFee)}</span> : null}</Row>
-            <Row label="Discount">{discount && <span className="tabular-nums">{discount}</span>}</Row>
-            <Row label="Final fee">{lead.finalFee ? <strong className="tabular-nums">{formatMoney(lead.finalFee)}</strong> : null}</Row>
-            <Row label="Expected enrolment">{lead.expectedCloseDate ? <span className="tabular-nums">{formatDate(lead.expectedCloseDate)}</span> : null}</Row>
+            {/* Only what was filled in: every one of these is a lead column set from the lead form or an import, but most leads have no fee or date yet. */}
+            {lead.courseFee && <Row label="Course fee"><span className="tabular-nums">{formatMoney(lead.courseFee)}</span></Row>}
+            {discount && <Row label="Discount"><span className="tabular-nums">{discount}</span></Row>}
+            {lead.finalFee && <Row label="Final fee"><strong className="tabular-nums">{formatMoney(lead.finalFee)}</strong></Row>}
+            {lead.expectedCloseDate && <Row label="Expected enrolment"><span className="tabular-nums">{formatDate(lead.expectedCloseDate)}</span></Row>}
           </dl>
         </Panel>
 
         <div className="contents xl:col-start-3 xl:row-span-3 xl:row-start-1 xl:flex xl:flex-col xl:gap-4">
           <ProgressCard stages={stages} current={{ id: lead.stageId, name: lead.stage, kind: lead.stageKind }} />
-          <FollowUpCard leadId={id} open={openFollowUps} kinds={followUpKinds} canLog={canLog} />
-          <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} canLog={canLog} />
+          <FollowUpCard leadId={id} open={openFollowUps} kinds={options.activityTypes} titles={options.followUpTitles} canLog={canLog} canDelete={canDelete} />
+          <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} titles={options.followUpTitles} taskOpen={openFollowUps.length > 0} canLog={canLog} canDelete={canDelete} />
         </div>
 
-        <ActivityLogCard leadId={id} entries={timeline} canLog={canLog} />
+        <ActivityLogCard leadId={id} entries={timeline} canLog={canLog} canDelete={canDelete} />
       </div>
     </>
   );

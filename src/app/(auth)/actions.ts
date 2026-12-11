@@ -5,7 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
-import { attemptLogin, passwordProblem } from "@/lib/auth";
+import { attemptLogin, getPendingSession, passwordProblem, verifyPassword } from "@/lib/auth";
 import { supabaseAdmin, supabaseAnon, updateLogin } from "@/lib/supabase";
 import { fromEmailLink } from "@/lib/reset-token";
 import { siteUrl } from "@/lib/site-url";
@@ -56,6 +56,29 @@ export async function resetPasswordAction(_prev: ResetState, form: FormData): Pr
 
   const err = await updateLogin(data.user.id, { password });
   if (err) return { error: err };
+  await db.update(users).set({ mustChangePassword: false }).where(eq(users.id, u.id)); // they chose this one themselves
   await db.delete(sessions).where(eq(sessions.userId, u.id)); // sign out everywhere
   return { done: true };
+}
+
+/** First sign-in with a password an administrator set or generated: the person chooses their own, and only then gets into the app. */
+export async function firstPasswordAction(_prev: ResetState, form: FormData): Promise<ResetState> {
+  const session = await getPendingSession();
+  if (!session) redirect("/login");
+  if (!session.user.mustChangePassword) redirect("/dashboard");
+  const current = String(form.get("current") ?? "");
+  const password = String(form.get("password") ?? "");
+  const errors: Record<string, string> = {};
+  if (!current || !(await verifyPassword(session.user.id, current))) errors.current = "That is not the password you were sent.";
+  const problem = passwordProblem(password);
+  if (problem) errors.password = problem;
+  else if (password === current) errors.password = "Choose a different password from the one you were sent.";
+  if (password !== form.get("confirm")) errors.confirm = "The two passwords don't match.";
+  if (Object.keys(errors).length) return { fieldErrors: errors, error: "Please fix the highlighted fields." };
+
+  const [me] = await db.select({ authId: users.authId }).from(users).where(eq(users.id, session.user.id)).limit(1);
+  const err = me?.authId ? await updateLogin(me.authId, { password }) : "Your login is not linked yet. Ask an administrator.";
+  if (err) return { error: err };
+  await db.update(users).set({ mustChangePassword: false }).where(eq(users.id, session.user.id));
+  redirect("/dashboard");
 }

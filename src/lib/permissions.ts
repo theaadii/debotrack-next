@@ -43,7 +43,10 @@ export const PERMISSION_GROUPS: { group: string; items: { key: string; label: st
   },
   {
     group: "Activities",
-    items: [{ key: "activities.manage", label: "Log notes, calls, meetings and tasks" }],
+    items: [
+      { key: "activities.manage", label: "Log notes, calls, meetings and tasks" },
+      { key: "activities.delete", label: "Delete notes and follow-ups" },
+    ],
   },
   {
     group: "Administration",
@@ -75,6 +78,8 @@ export type AccessInfo = {
 export function hasPermission(access: AccessInfo, key: string): boolean {
   // Roles and permissions: the Super Admin alone, not even another full-access administrator.
   if (key === "settings.roles") return access.permissionType === "all" && access.level === SUPER_LEVEL;
+  // Deleting notes and follow-ups: on for the Super Admin; anyone else only when the Super Admin ticked it, even a full-access role.
+  if (key === "activities.delete") return (access.permissionType === "all" && access.level === SUPER_LEVEL) || access.permissions.includes(key);
   // Managing users is for full-access roles only, whatever a role has stored.
   return access.permissionType === "all" || (key !== "settings.users" && access.permissions.includes(key));
 }

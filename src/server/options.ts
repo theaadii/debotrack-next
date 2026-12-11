@@ -4,14 +4,15 @@ import { asc, eq, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { canBeCounsellor } from "@/lib/permissions";
 import { educationLists } from "./learner-service";
-import { activityTypes, batches, colleges, designations, leads, leadSources, learners, pipelineStages, programs, quotes, roles, users } from "@/db/schema";
+import { activityTypes, batches, colleges, designations, followUpTitles, leads, leadSources, learners, pipelineStages, programs, quotes, roles, users } from "@/db/schema";
 
 /** Everything the enquiry forms and filters need to offer as choices. Cached for the request. */
 export const getOptions = cache(async () => {
-  const [stages, sources, activityKinds, programRows, allProgramRows, batchRows, collegeRows, people, lists, roles_] = await Promise.all([
+  const [stages, sources, activityKinds, titleRows, programRows, allProgramRows, batchRows, collegeRows, people, lists, roles_] = await Promise.all([
     db.select().from(pipelineStages).orderBy(asc(pipelineStages.sortOrder)),
-    db.select().from(leadSources).orderBy(asc(leadSources.name)),
-    db.select().from(activityTypes).orderBy(asc(activityTypes.id)),
+    db.select().from(leadSources).orderBy(asc(leadSources.sortOrder), asc(leadSources.id)),
+    db.select().from(activityTypes).orderBy(asc(activityTypes.sortOrder), asc(activityTypes.id)),
+    db.select().from(followUpTitles).orderBy(asc(followUpTitles.sortOrder), asc(followUpTitles.id)),
     db.select().from(programs).where(eq(programs.status, "active")).orderBy(asc(programs.name)),
     db.select({ id: programs.id, name: programs.name }).from(programs).orderBy(asc(programs.name)),
     db.select().from(batches).orderBy(asc(batches.startDate), asc(batches.name)),
@@ -31,6 +32,8 @@ export const getOptions = cache(async () => {
     stages,
     sources,
     activityTypes: activityKinds,
+    /** The titles offered on a note or a task, in Settings order. */
+    followUpTitles: titleRows.map((t) => ({ name: t.name, forNote: t.forNote, forTask: t.forTask })),
     /** Every program whatever its status, for the filters: a completed program's leads must still be filterable. */
     allPrograms: allProgramRows.map((p) => ({ id: p.id, name: p.name })),
     programs: programRows.map((p) => ({

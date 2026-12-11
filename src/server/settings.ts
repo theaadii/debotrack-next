@@ -2,7 +2,7 @@ import "server-only";
 import { cacheLife } from "next/cache";
 import { asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activityTypes, branches, degrees, designations, leadSources, roles, settings, users } from "@/db/schema";
+import { activityTypes, branches, degrees, designations, followUpTitles, leadSources, roles, settings, users } from "@/db/schema";
 
 /** What the Settings pages (and the app frame) read. */
 
@@ -43,9 +43,13 @@ export function educationEntries() {
   ]);
 }
 
-/** Lead sources and activity types. */
+/** Lead sources, activity types and follow-up titles, each in the order they are offered. */
 export function pipelineEntries() {
-  return Promise.all([db.select().from(leadSources).orderBy(asc(leadSources.name)), db.select().from(activityTypes).orderBy(asc(activityTypes.id))]);
+  return Promise.all([
+    db.select().from(leadSources).orderBy(asc(leadSources.sortOrder), asc(leadSources.id)),
+    db.select().from(activityTypes).orderBy(asc(activityTypes.sortOrder), asc(activityTypes.id)),
+    db.select().from(followUpTitles).orderBy(asc(followUpTitles.sortOrder), asc(followUpTitles.id)),
+  ]);
 }
 
 /**

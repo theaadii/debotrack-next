@@ -50,10 +50,19 @@ async function main() {
     { name: "Lost", kind: "lost", sortOrder: 6, probability: 0 },
   ]).onConflictDoNothing();
 
-  if (await isEmpty(s.leadSources)) await db.insert(s.leadSources).values(["Email", "Web", "Web Form", "Phone", "Direct", "Walk-in", "Referral", "College visit"].map((name) => ({ name })));
+  if (await isEmpty(s.leadSources)) await db.insert(s.leadSources).values(["College visit", "Direct", "Email", "Phone", "Referral", "Walk-in", "Web", "Web Form"].map((name, i) => ({ name, sortOrder: i + 1 })));
   if (await isEmpty(s.degrees)) await db.insert(s.degrees).values(DEFAULT_DEGREES.map((name) => ({ name })));
   if (await isEmpty(s.branches)) await db.insert(s.branches).values(DEFAULT_BRANCHES.map((name) => ({ name })));
-  if (await isEmpty(s.activityTypes)) await db.insert(s.activityTypes).values([{ name: "Note" }, { name: "Call", hasDate: true }, { name: "Meeting", hasDate: true }, { name: "Task", hasDate: true }]);
+  if (await isEmpty(s.activityTypes)) await db.insert(s.activityTypes).values([{ name: "Note" }, { name: "Task", hasDate: true }].map((t, i) => ({ ...t, sortOrder: i + 1 })));
+
+  // [title, offered on notes, offered on tasks]
+  const titles: [string, boolean, boolean][] = [
+    ["Call - connected", true, false], ["Call - no answer", true, false], ["Call back", false, true],
+    ["WhatsApp / email sent", true, false], ["Send details", false, true], ["Counselling session", true, true],
+    ["Demo / campus visit", true, true], ["Fee discussion", true, true], ["Documents follow-up", true, true],
+    ["Payment update", true, false], ["Payment reminder", false, true], ["Enrolment follow-up", false, true], ["General note", true, false],
+  ];
+  if (await isEmpty(s.followUpTitles)) await db.insert(s.followUpTitles).values(titles.map(([name, forNote, forTask], i) => ({ name, forNote, forTask, sortOrder: i + 1 })));
 
   await db.insert(s.settings).values({ key: "footer_message", value: "Ready to turn today's leads into admissions?" }).onConflictDoNothing();
 

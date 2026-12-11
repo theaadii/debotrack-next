@@ -21,7 +21,6 @@ import { QuickLook } from "@/components/quick-look";
 import { Sheet } from "@/components/ui/sheet";
 import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
-import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
 import { EnrolmentBadge } from "@/components/enrolment-badge";
 import { DateRangeInput } from "@/components/ui/date-range-input";
@@ -169,7 +168,7 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
-                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>College / Company</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}{seeLeads && <Th>Status</Th>}{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
+                <tr><Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Phone</Th><Th>College / Company</Th>{allScope && <Th>Counsellor</Th>}{seeLeads && <Th>Status</Th>}{session.can("leads.create") && <Th><span className="sr-only">Create lead</span></Th>}</tr>
               </thead>
               <tbody>
                 {rows.map((r, i) => (
@@ -186,10 +185,11 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                       >
                         <div className="min-w-0">
                           <Link href={`/learners/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.name)}</Link>
-                          <p className="truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.emails[0]].filter(Boolean).join(" · ") || "N/A"}</p>
+                          <p className="truncate text-xs tabular-nums text-muted-foreground">{r.emails[0] ?? "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>
+                    <Td className="whitespace-nowrap tabular-nums">{r.phones[0] ?? <Blank />}</Td>
                     <Td>
                       {r.college || placeDetail(r) ? (
                         <>
@@ -198,7 +198,6 @@ export default async function LearnersPage({ searchParams }: PageProps<"/learner
                         </>
                       ) : <Blank />}
                     </Td>
-                    <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td>{r.owner ?? <Blank />}</Td>}
                     {seeLeads && <Td><EnrolmentBadge enrolled={r.enrolled} open={r.openEnquiries} lost={r.lostEnquiries} total={r.enquiries} /></Td>}
                     {session.can("leads.create") && (

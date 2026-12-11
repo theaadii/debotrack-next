@@ -79,7 +79,7 @@ describe("updateActivityAction", () => {
   });
   it("edits a note's text only", async () => {
     expect((await edit(asha, leadId, note, { type_id: String(noteKind), comment: "  " })).fieldErrors?.comment).toBeTruthy();
-    expect(await edit(asha, leadId, note, { type_id: String(followUp), title: "ignored", comment: "better" })).toEqual({});
+    expect(await edit(asha, leadId, note, { type_id: String(followUp), comment: "better" })).toEqual({});
     expect(await row(note)).toMatchObject({ title: "Note", comment: "better", typeId: noteKind, startsAt: null, done: true });
   });
 });

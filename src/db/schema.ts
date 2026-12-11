@@ -48,6 +48,8 @@ export const users = app.table(
     authId: uuid("auth_id").unique(),
     roleId: integer("role_id").notNull().references(() => roles.id),
     active: boolean("active").notNull().default(true),
+    /** Set when an administrator chose or generated the password: the person must pick their own before using the app. */
+    mustChangePassword: boolean("must_change_password").notNull().default(false),
     lastLoginAt: timestamp("last_login_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
@@ -93,13 +95,17 @@ export const pipelineStages = app.table("pipeline_stages", {
   probability: smallint("probability").notNull().default(0),
 }).enableRLS();
 
-export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique() }).enableRLS();
+export const leadSources = app.table("lead_sources", { id: id(), name: text("name").notNull().unique(), sortOrder: integer("sort_order").notNull().default(0) }).enableRLS();
 /** What a counsellor can log on a lead (Note, Call…); editable in Settings. `hasDate`: it is planned for a date and time. */
 export const activityTypes = app.table("activity_types", {
   id: id(),
   name: text("name").notNull().unique(),
   hasDate: boolean("has_date").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
 }).enableRLS();
+/** The titles a counsellor picks from when planning a follow-up (Call back, Fee discussion…); edited in Settings. A follow-up keeps the title as text. */
+/** `forNote` / `forTask`: which of the two forms offers the title. */
+export const followUpTitles = app.table("follow_up_titles", { id: id(), name: text("name").notNull(), sortOrder: integer("sort_order").notNull().default(0), forNote: boolean("for_note").notNull().default(true), forTask: boolean("for_task").notNull().default(true) }, (t) => [uniqueIndex("follow_up_titles_name_key").on(sql`lower(${t.name})`)]).enableRLS();
 
 export const programs = app.table("programs", {
   id: id(),

@@ -73,6 +73,7 @@ describe("saveUserAction: user hierarchy", () => {
   });
   it("the only active administrator can't be turned into a Counsellor", async () => {
     await db.update(s.users).set({ active: false }).where(eq(s.users.id, uid.Sue!));
+    await db.update(s.users).set({ authId: crypto.randomUUID() }).where(eq(s.users.id, uid.Adam!)); // so the save only updates the login
     expect(await save(as("Adam", ADMIN_LEVEL), uid.Adam!, { email: "adam@x.test", role_id: String(roleIds.counsellor) })).toMatchObject({ error: expect.stringContaining("only active administrator") });
   });
 });
@@ -139,5 +140,28 @@ describe("bulkSendLoginDetailsAction", () => {
     expect(await a.bulkSendLoginDetailsAction([uid.Adam!])).toMatchObject({ ok: false });
     expect(await a.bulkSendLoginDetailsAction([uid.Sue!])).toMatchObject({ ok: false, error: expect.stringContaining("ranks above you") });
     expect(login.updateLogin).not.toHaveBeenCalled();
+  });
+});
+
+describe("a password someone else set must be replaced at first sign-in", () => {
+  const flagOf = async (id: number) => (await db.select().from(s.users).where(eq(s.users.id, id)))[0]!.mustChangePassword;
+  it("a new user, a reset by an administrator and 'Send login details' all set it; setting your own password does not", async () => {
+    login.createLogin.mockResolvedValueOnce({ ok: true, id: crypto.randomUUID() }); // the shared mock's id is already taken
+    expect(await save(as("Adam", ADMIN_LEVEL), null, { email: "fresh@x.test", role_id: String(roleIds.counsellor) })).toBe("saved");
+    expect((await db.select().from(s.users).where(eq(s.users.email, "fresh@x.test")))[0]!.mustChangePassword).toBe(true);
+
+    const [pat] = await db.insert(s.users).values({ name: "Pat", email: "pat@x.test", roleId: roleIds.counsellor, authId: crypto.randomUUID() }).returning();
+    expect(await flagOf(pat!.id)).toBe(false);
+    expect(await save(as("Adam", ADMIN_LEVEL), pat!.id, { email: "pat@x.test", role_id: String(roleIds.counsellor) })).toBe("saved");
+    expect(await flagOf(pat!.id)).toBe(true);
+
+    await db.update(s.users).set({ authId: crypto.randomUUID() }).where(eq(s.users.id, uid.Adam!)); // so the save only updates the login
+    expect(await save(as("Adam", ADMIN_LEVEL), uid.Adam!, { email: "adam@x.test", role_id: String(roleIds.admin) })).toBe("saved");
+    expect(await flagOf(uid.Adam!)).toBe(false);
+
+    await db.update(s.users).set({ mustChangePassword: false }).where(eq(s.users.id, pat!.id));
+    current = as("Adam", ADMIN_LEVEL);
+    expect(await a.bulkSendLoginDetailsAction([pat!.id])).toMatchObject({ ok: true });
+    expect(await flagOf(pat!.id)).toBe(true);
   });
 });

@@ -6,9 +6,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { safely } from "@/lib/form-action";
 
-export type Draft = { name: string; flag?: boolean };
+export type Draft = { name: string; flag?: boolean; flag2?: boolean };
 type Result = { ok: boolean; error?: string; errors: Record<string, string> };
-type Edit = { kind: string; id: number | null; name: string; hasBranch?: boolean };
+type Edit = { kind: string; id: number | null; name: string; hasBranch?: boolean; flag2?: boolean };
 
 type Ctx = {
   drafts: Record<string, Draft>;
@@ -42,7 +42,7 @@ export function EducationDrafts({ save, children }: { save: (edits: Edit[]) => P
   const clearError = (key: string) => setErrors((cur) => without(cur, key));
   const drop = (key: string) => { setDrafts((cur) => without(cur, key)); clearError(key); };
   const edit: Ctx["edit"] = (key, next, saved) => {
-    if (next.name === saved.name && !!next.flag === !!saved.flag) drop(key);
+    if (next.name === saved.name && !!next.flag === !!saved.flag && !!next.flag2 === !!saved.flag2) drop(key);
     else { setDrafts((cur) => ({ ...cur, [key]: next })); clearError(key); }
   };
 
@@ -59,7 +59,7 @@ export function EducationDrafts({ save, children }: { save: (edits: Edit[]) => P
     if (pending) return;
     const edits = Object.entries(drafts).map(([key, d]): Edit => {
       const [kind, id] = key.split(":");
-      return { kind: kind!, id: id === "new" ? null : Number(id), name: d.name, hasBranch: d.flag };
+      return { kind: kind!, id: id === "new" ? null : Number(id), name: d.name, hasBranch: d.flag, flag2: d.flag2 };
     });
     if (edits.length === 0) return;
     const sentDrafts = drafts;
@@ -72,7 +72,7 @@ export function EducationDrafts({ save, children }: { save: (edits: Edit[]) => P
       // typed while the save was on its way (its value differs from what was sent).
       setDrafts((cur) => Object.fromEntries(Object.entries(cur).filter(([k, d]) => {
         const sent = sentDrafts[k];
-        return k in bad || !sent || sent.name !== d.name || !!sent.flag !== !!d.flag;
+        return k in bad || !sent || sent.name !== d.name || !!sent.flag !== !!d.flag || !!sent.flag2 !== !!d.flag2;
       })));
       if (res.ok) toast.success("Saved.");
       else toast.error(res.error ?? "Could not save.");

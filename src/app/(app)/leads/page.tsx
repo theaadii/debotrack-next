@@ -23,7 +23,6 @@ import { Sheet } from "@/components/ui/sheet";
 import { ImportForm } from "@/components/import/import-form";
 import { importAction } from "@/app/import-actions";
 import { StageBadge } from "@/components/stage-badge";
-import { CsvCell } from "@/components/learners/learner-details";
 import { Blank } from "@/components/ui/blank";
 import { DateRangeInput } from "@/components/ui/date-range-input";
 import { clampPage, getPageSize } from "@/server/page-size";
@@ -237,12 +236,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </div>
           </>
         ) : (
-          <FollowUpHost types={options.activityTypes}>
+          <FollowUpHost types={options.activityTypes} titles={options.followUpTitles}>
           <div className="px-1 pb-3 md:px-2">
             <Table>
               <thead>
                 <tr>
-                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Status</Th><Th>Program · Batch</Th><Th>CSV</Th>{allScope && <Th>Counsellor</Th>}<Th className="text-right">Final fee</Th><Th>Follow up</Th>
+                  <Th className="w-12"><SelectHead /></Th><Th>Learner</Th><Th>Phone</Th><Th>Status</Th><Th>Program · Batch</Th>{allScope && <Th>Counsellor</Th>}<Th>Follow up</Th>
                 </tr>
               </thead>
               <tbody>
@@ -259,10 +258,11 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       >
                         <div className="min-w-0">
                           <Link href={`/leads/${r.id}`} className="font-semibold hover:text-brand hover:underline">{niceName(r.learner)}</Link>
-                          <p className="max-w-56 truncate text-xs tabular-nums text-muted-foreground">{[r.phones[0], r.college].filter(Boolean).join(" · ") || "N/A"}</p>
+                          <p className="max-w-56 truncate text-xs tabular-nums text-muted-foreground">{r.college ?? "N/A"}</p>
                         </div>
                       </QuickLook>
                     </Td>
+                    <Td className="whitespace-nowrap tabular-nums">{r.phones[0] ?? <Blank />}</Td>
                     <Td>
                       {canEdit ? <StageSelect key={`${r.id}:${r.stageId}`} leadId={r.id} stageId={r.stageId} stages={stages} /> : <span className="text-xs font-semibold">{r.stage}</span>}
                     </Td>
@@ -273,9 +273,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         </p>
                       ) : <Blank />}
                     </Td>
-                    <Td><CsvCell code={r.csvCode} title={r.csvTitle} /></Td>
                     {allScope && <Td className="whitespace-nowrap">{r.owner ?? <Blank />}</Td>}
-                    <Td className="text-right tabular-nums">{formatMoney(r.finalFee ?? r.courseFee)}</Td>
                     <Td className="whitespace-nowrap"><FollowUpCell leadId={r.id} learner={r.learner} next={followUps.get(r.id)} canLog={canLog} /></Td>
                   </tr>
                 ))}

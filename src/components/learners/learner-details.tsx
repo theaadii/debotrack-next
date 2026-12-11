@@ -1,4 +1,5 @@
 import { Blank } from "@/components/ui/blank";
+import { CopyButton } from "@/components/copy-button";
 import { experienceLabel, yearLabel } from "@/lib/utils";
 
 /** One "label: value" line of a details card; an empty value shows N/A. */
@@ -26,8 +27,8 @@ export function LearnerRows({ l }: { l: L }) {
   const pro = l.kind === "professional";
   return (
     <>
-      <DetailRow label="Phone">{l.phones.length > 0 && l.phones.map((p) => <a key={p} href={`tel:${p}`} className="mr-2 text-brand hover:underline">{p}</a>)}</DetailRow>
-      <DetailRow label="Email">{l.emails.length > 0 && l.emails.map((e) => <a key={e} href={`mailto:${e}`} className="mr-2 text-brand hover:underline">{e}</a>)}</DetailRow>
+      <DetailRow label="Phone">{l.phones.length > 0 && l.phones.map((p) => <span key={p} className="mr-3 inline-flex items-center gap-1"><a href={`tel:${p}`} className="text-brand hover:underline">{p}</a><CopyButton value={p} what="phone number" /></span>)}</DetailRow>
+      <DetailRow label="Email">{l.emails.length > 0 && l.emails.map((e) => <span key={e} className="mr-3 inline-flex items-center gap-1"><a href={`mailto:${e}`} className="break-all text-brand hover:underline">{e}</a><CopyButton value={e} what="email" /></span>)}</DetailRow>
       <DetailRow label="Type">{pro ? "Working professional" : "Student"}</DetailRow>
       {pro ? (
         <>

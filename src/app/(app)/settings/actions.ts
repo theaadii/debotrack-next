@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, count, eq, inArray, lt, ne, notInArray, sql } from "drizzle-orm";
 import { db, type Tx } from "@/db";
 import { randomBytes } from "node:crypto";
-import { activityTypes, branches, connections, degrees, designations, leadSources, learners, roles, sessions, users } from "@/db/schema";
+import { activities, activityTypes, branches, connections, degrees, designations, followUpTitles, leadSources, learners, roles, sessions, users } from "@/db/schema";
 import { passwordProblem, requirePermission, requireSession, type Session } from "@/lib/auth";
 import { createLogin, deleteLogin, updateLogin } from "@/lib/supabase";
 import { echo, type FormState } from "@/lib/form-state";
@@ -89,7 +89,8 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
     }
     try {
       await db.transaction(async (tx) => {
-        await tx.update(users).set({ name, email, roleId: roleId!, authId }).where(eq(users.id, id));
+        // A password set for someone else must be replaced by them at their next sign-in; one you set for yourself is yours.
+        await tx.update(users).set({ name, email, roleId: roleId!, authId, ...(password ? { mustChangePassword: id !== me.user.id } : {}) }).where(eq(users.id, id));
         // A user whose password was reset is signed out everywhere.
         if (password) await tx.delete(sessions).where(eq(sessions.userId, id));
       });
@@ -105,7 +106,7 @@ export async function saveUserAction(id: number | null, _prev: FormState, form: 
     const made = await createLogin(email, password);
     if (!made.ok) return { fieldErrors: { email: made.error }, error: "Please fix the highlighted fields.", values: { ...echo(form), password: "" } };
     try {
-      await db.insert(users).values({ name, email, roleId: roleId!, active: true, authId: made.id });
+      await db.insert(users).values({ name, email, roleId: roleId!, active: true, authId: made.id, mustChangePassword: true });
     } catch (e) {
       await deleteLogin(made.id); // don't leave an orphan login behind
       throw e;
@@ -179,6 +180,7 @@ async function sendLoginDetails(id: number): Promise<string | null> {
   const password = `Dt-${randomBytes(9).toString("base64url")}9a`;
   const err = await updateLogin(u.authId, { password });
   if (err) return `${u.name}: could not set a new password (${err}).`;
+  await db.update(users).set({ mustChangePassword: true }).where(eq(users.id, id));
   await db.delete(sessions).where(eq(sessions.userId, id));
   const sent = await sendCredentials({ name: u.name, email: u.email, password }, "reset");
   // The password is already changed; it is never put in a URL or a log, so the administrator sets one by hand.
@@ -234,7 +236,7 @@ export async function saveRoleAction(id: number | null, _prev: FormState, form: 
   const permissions = form.getAll("permissions").filter((p): p is string => typeof p === "string" && ALL_PERMISSIONS.includes(p));
   const viewScope = isSuper || str(form, "view_scope") !== "own" ? "all" : "own";
   if (permissionType === "custom" && permissions.length === 0) return { error: "Tick at least one permission, or choose Full access. A role with nothing ticked can't open anything.", values: echo(form) };
-  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? [] : permissions, viewScope, level } as const;
+  const values = { name, description: str(form, "description") || null, permissionType, permissions: permissionType === "all" ? permissions.filter((p) => p === "activities.delete") : permissions, viewScope, level } as const;
 
   if (id) {
     if (permissionType !== "all") {
@@ -260,49 +262,9 @@ export async function deleteRoleAction(id: number) {
   redirect("/settings/roles?saved=deleted");
 }
 
-// ------------------------------------------------------------------ lead sources and activity types
-// Pipeline statuses are a fixed Postgres enum: they are changed only by a database migration.
-const PIPE = "/settings/pipeline";
-
-/** A checked, unique name for a source or an activity type (redirects back with the problem otherwise). */
-async function uniqueName(table: typeof leadSources | typeof activityTypes, id: number | null, form: FormData) {
-  await requirePermission("settings.pipeline");
-  const name = tidy(str(form, "name"));
-  if (!name) await back(PIPE, { error: "Enter a name." });
-  if (name.length > 60) await back(PIPE, { error: "Keep the name to 60 characters." });
-  const [dup] = await db.select({ id: table.id }).from(table).where(and(sql`lower(${table.name}) = lower(${name})`, id ? ne(table.id, id) : undefined)).limit(1);
-  if (dup) await back(PIPE, { error: `"${name}" already exists.` });
-  return name;
-}
-const saved = () => {
-  revalidatePath(PIPE);
-  redirect(`${PIPE}?saved=saved`);
-};
-
-export async function saveSourceAction(id: number | null, form: FormData) {
-  const name = await uniqueName(leadSources, id, form);
-  if (id) await db.update(leadSources).set({ name }).where(eq(leadSources.id, id));
-  else await db.insert(leadSources).values({ name });
-  saved();
-}
-
-/** An activity kind (Note, Call…): "has a date" makes the Plan form ask when it is planned. */
-export async function saveActivityTypeAction(id: number | null, form: FormData) {
-  const name = await uniqueName(activityTypes, id, form);
-  const hasDate = form.get("has_date") === "on";
-  if (id) await db.update(activityTypes).set({ name, hasDate }).where(eq(activityTypes.id, id));
-  else await db.insert(activityTypes).values({ name, hasDate });
-  saved();
-}
-
-export async function deleteSourceAction(id: number) {
-  await requirePermission("settings.pipeline");
-  await db.delete(leadSources).where(eq(leadSources.id, id));
-  revalidatePath(PIPE);
-  redirect(`${PIPE}?saved=deleted`);
-}
-// ------------------------------------------------------------------ degrees, branches and designations
+// ------------------------------------------------------------------ degrees, branches, designations; lead sources, activity types, follow-up titles
 const EDU = "/settings/education";
+const PIPE = "/settings/pipeline";
 /** Each list, and what a rename must update so nobody is left on the old name (records keep the text, not an id). */
 const LISTS = {
   degree: { table: degrees, rename: (tx: Tx, from: string, to: string) => tx.update(learners).set({ qualification: to }).where(eq(learners.qualification, from)) },
@@ -314,28 +276,38 @@ const LISTS = {
     },
   },
   designation: { table: designations, rename: (tx: Tx, from: string, to: string) => tx.update(connections).set({ designation: to }).where(eq(connections.designation, from)) },
+  // Leads and activities point at a source / type by id, so a rename needs no follow-up.
+  source: { table: leadSources },
+  activity_type: { table: activityTypes },
+  // A note or task keeps its title as text: a renamed title follows it, so nothing is left on the old one.
+  followup_title: { table: followUpTitles, rename: (tx: Tx, from: string, to: string) => tx.update(activities).set({ title: to }).where(and(eq(activities.type, "user"), eq(activities.title, from))) },
 } as const;
 type ListKind = keyof typeof LISTS;
 // `kind` arrives from the browser (a bound argument), so it is checked, never trusted.
-const listOf = (kind: unknown) => (kind === "degree" || kind === "branch" || kind === "designation" ? LISTS[kind] : null);
+const listOf = (kind: unknown) => (typeof kind === "string" && Object.hasOwn(LISTS, kind) ? LISTS[kind as ListKind] : null);
+/** The page that shows a list, so only it is refreshed. */
+const pageOf = (kind: ListKind) => (kind === "source" || kind === "activity_type" || kind === "followup_title" ? PIPE : EDU);
 
-/** Adds (`id` null) or renames one entry; a designation also saves "has a branch". Returns the problem, if any. */
-async function saveListItem(kind: ListKind, id: number | null, rawName: string, hasBranch: boolean): Promise<string | null> {
+/** Adds (`id` null) or renames one entry; a designation also saves "has a branch", an activity type "has a date" (`flag`), a title its Note (`flag`) and Task (`flag2`) ticks. Returns the problem, if any. */
+async function saveListItem(kind: ListKind, id: number | null, rawName: string, flag: boolean, flag2: boolean): Promise<string | null> {
   const l = LISTS[kind];
   const name = tidy(rawName);
   if (!name) return "Enter a name.";
   if (name.length > LIMITS.short) return `Keep the name to ${LIMITS.short} characters.`;
   // Same matching as imports use ("B.E." = "BE"), so the list never holds two spellings of one entry.
   const others = await db.select({ id: l.table.id, name: l.table.name, sortOrder: l.table.sortOrder }).from(l.table);
-  const dup = others.find((o) => o.id !== id && listKey(o.name) === listKey(name));
+  const same = (x: string) => listKey(x) || x.toLowerCase(); // a name with no letters or digits (Hindi, Marathi) still compares as itself
+  const dup = others.find((o) => o.id !== id && same(o.name) === same(name));
   if (dup) return `"${name}" is already in the list as "${dup.name}".`;
-  const flags = kind === "designation" ? { hasBranch } : {};
+  if (kind === "followup_title" && !flag && !flag2) return "Tick Note, Task or both.";
+  // A designation's flag is "has a branch", an activity type's "has a date".
+  const flags = kind === "designation" ? { hasBranch: flag } : kind === "activity_type" ? { hasDate: flag } : kind === "followup_title" ? { forNote: flag, forTask: flag2 } : {};
   if (id) {
     const old = others.find((o) => o.id === id);
     if (!old) return "That entry no longer exists.";
     await db.transaction(async (tx) => {
       await tx.update(l.table).set({ name, ...flags }).where(eq(l.table.id, id));
-      if (old.name !== name) await l.rename(tx, old.name, name);
+      if (old.name !== name) await (l as { rename?: (tx: Tx, from: string, to: string) => unknown }).rename?.(tx, old.name, name);
     });
   } else {
     // New entries go to the end of the list.
@@ -345,10 +317,10 @@ async function saveListItem(kind: ListKind, id: number | null, rawName: string, 
 }
 
 /**
- * The page's one Save: every pending add / rename across the three lists. Each is saved on its own, so one refused
+ * A page's one Save: every pending add / rename across its three lists. Each is saved on its own, so one refused
  * entry (a duplicate, say) doesn't drop the rest; `errors` says which, keyed "kind:id" ("kind:new" for an added one).
  */
-export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
+export async function saveListsAction(edits: { kind: string; id: number | null; name: string; hasBranch?: boolean; flag2?: boolean }[]): Promise<{ ok: boolean; error?: string; errors: Record<string, string> }> {
   await requirePermission("settings.pipeline");
   const errors: Record<string, string> = {};
   if (!Array.isArray(edits) || edits.length > 500) return { ok: false, error: "Nothing to save.", errors };
@@ -358,7 +330,7 @@ export async function saveListsAction(edits: { kind: string; id: number | null; 
     if (!kind || typeof e.name !== "string" || !(e.id === null || (Number.isInteger(e.id) && e.id > 0))) errors[key] = "Unknown list.";
     else {
       try {
-        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true);
+        const problem = await saveListItem(kind, e.id, e.name, e.hasBranch === true, e.flag2 === true);
         if (problem) errors[key] = problem;
       } catch (err) {
         console.error("saveListsAction", key, err);
@@ -367,6 +339,7 @@ export async function saveListsAction(edits: { kind: string; id: number | null; 
     }
   }
   revalidatePath(EDU);
+  revalidatePath(PIPE);
   const failed = Object.keys(errors).length;
   return { ok: failed === 0, error: failed ? `${failed} ${failed === 1 ? "change was" : "changes were"} not saved. See the fields marked in red.` : undefined, errors };
 }
@@ -377,7 +350,7 @@ export async function deleteListItemAction(kind: ListKind, id: number): Promise<
   const l = listOf(kind);
   if (!l) return { ok: false, error: "Unknown list." };
   await db.delete(l.table).where(eq(l.table.id, id));
-  revalidatePath(EDU); // no redirect: it would remount the page and wipe the other unsaved edits
+  revalidatePath(pageOf(kind)); // no redirect: it would remount the page and wipe the other unsaved edits
   return { ok: true };
 }
 
@@ -392,16 +365,8 @@ export async function reorderListAction(kind: ListKind, rawIds: unknown): Promis
   await db.transaction(async (tx) => {
     for (const [i, rowId] of ids.entries()) await tx.update(l.table).set({ sortOrder: i + 1 }).where(eq(l.table.id, rowId));
   });
-  revalidatePath(EDU);
+  revalidatePath(pageOf(kind));
   return { ok: true };
-}
-
-/** Activities already logged keep their title and date; they just lose the kind's name. */
-export async function deleteActivityTypeAction(id: number) {
-  await requirePermission("settings.pipeline");
-  await db.delete(activityTypes).where(eq(activityTypes.id, id));
-  revalidatePath(PIPE);
-  redirect(`${PIPE}?saved=deleted`);
 }
 
 // ------------------------------------------------------------------ shutdown notice

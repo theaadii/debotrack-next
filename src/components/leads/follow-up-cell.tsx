@@ -5,7 +5,7 @@ import { unstable_rethrow } from "next/navigation";
 import { X } from "lucide-react";
 import { toast } from "sonner";
 import { addActivityAction, rescheduleActivityAction, toggleActivityAction, updateActivityAction } from "@/app/(app)/leads/actions";
-import { ActivityForm } from "@/components/leads/activity-form";
+import { ActivityForm, type Title } from "@/components/leads/activity-form";
 import { RescheduleForm } from "@/components/leads/reschedule-form";
 import { Blank } from "@/components/ui/blank";
 import { Button } from "@/components/ui/button";
@@ -28,7 +28,7 @@ const Ctx = createContext<((t: Target, from: HTMLElement) => void) | null>(null)
  * A lead with an open follow-up shows it (Mark done / Edit / Reschedule); one without goes straight to the plan form.
  * Focus moves to the first control on open and back to the clicked cell on close; Esc, ✕, Cancel and an outside click close it.
  */
-export function FollowUpHost({ types, children }: { types: Kind[]; children: React.ReactNode }) {
+export function FollowUpHost({ types, titles, children }: { types: Kind[]; titles: Title[]; children: React.ReactNode }) {
   const [target, setTarget] = useState<Target | null>(null);
   const [rescheduling, setRescheduling] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -54,7 +54,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
     const d = dialog.current;
     if (!target || !d) return;
     if (!d.open) d.showModal();
-    d.querySelector<HTMLElement>("[data-autofocus], form select, form input")?.focus();
+    d.querySelector<HTMLElement>("[data-autofocus], form select, form input:not([type=hidden])")?.focus();
   }, [target, rescheduling, editing]);
 
   const n = target?.next;
@@ -87,7 +87,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-3 backdrop-blur">
           <h2 id="follow-up-title" className="min-w-0 truncate text-lg font-bold">
-            {viewing ? "Follow-up" : editing ? "Edit follow-up" : rescheduling ? "Reschedule follow-up" : "Plan follow-up"}{target && ` · ${niceName(target.learner)}`}
+            {viewing ? "Follow-up" : editing ? "Edit follow-up" : rescheduling ? "Reschedule follow-up" : "Follow-up"}{target && ` · ${niceName(target.learner)}`}
           </h2>
           <button type="button" onClick={close} aria-label="Close" className="rounded-full p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground">
             <X size={18} />
@@ -98,7 +98,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
             {viewing ? (
               <div className="grid gap-4">
                 <div>
-                  <p className="text-sm font-semibold">{n.title}</p>
+                  <p className="break-words text-xl font-bold leading-tight">{n.title}</p>
                   <p className={cn("mt-0.5 text-sm tabular-nums", toneOf(n.when) || "text-muted-foreground")}>Planned for {cueText(n)}</p>
                   {n.comment && <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{n.comment}</p>}
                 </div>
@@ -114,6 +114,7 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                   key={`edit-${n.id}`}
                   action={(prev, form) => updateActivityAction(target.leadId, n.id, prev, form)}
                   types={plannable}
+                  titles={titles}
                   initial={{ typeId: n.typeId, startsAt: istDayOf(n.startsAt), title: n.title, comment: n.comment ?? "" }}
                   submit="Save changes"
                   saved="Follow-up updated"
@@ -128,8 +129,8 @@ export function FollowUpHost({ types, children }: { types: Kind[]; children: Rea
                 <ActivityForm
                   key={target.leadId}
                   action={(prev, form) => addActivityAction(target.leadId, prev, form)}
-                  types={plannable.length ? plannable : types}
-                  saved={plannable.length ? "Follow-up planned" : "Activity saved"}
+                  types={types}
+                  titles={titles}
                 />
               </CloseCtx.Provider>
             )}

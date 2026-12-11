@@ -23,6 +23,7 @@ export function Sheet({
   size,
   triggerClassName,
   position = "bottom",
+  wide = false,
   openParam,
   initialOpen = false,
   onClosed,
@@ -34,9 +35,11 @@ export function Sheet({
   title: string;
   variant?: "primary" | "secondary" | "ghost";
   /** Size and extra classes of the opening button (defaults to a normal button). */
-  size?: "sm" | "md";
+  size?: "sm" | "md" | "icon";
   triggerClassName?: string;
   position?: "bottom" | "center";
+  /** A centred popup for long text: wider than the default. */
+  wide?: boolean;
   openParam?: string;
   initialOpen?: boolean;
   /** Runs whenever the popup closes (✕, Esc, outside click or a Cancel/Save inside): reset what it showed. */
@@ -81,7 +84,7 @@ export function Sheet({
           "thin-scroll max-w-none overflow-y-auto border border-border bg-background p-0 text-foreground shadow-2xl backdrop:bg-black/50",
           position === "bottom"
             ? "mx-auto mb-0 mt-auto max-h-[88vh] w-[min(56rem,100vw)] rounded-t-3xl open:[animation:sheet-up_0.32s_cubic-bezier(0.22,1,0.36,1)_both]"
-            : "m-auto max-h-[90vh] w-[min(40rem,calc(100vw-2rem))] rounded-2xl open:[animation:login-fade_0.18s_ease-out_both]",
+            : cn("m-auto max-h-[90vh] rounded-2xl", wide ? "w-[min(56rem,calc(100vw-2rem))]" : "w-[min(40rem,calc(100vw-2rem))]") + " open:[animation:login-fade_0.18s_ease-out_both]",
         )}
       >
         <div className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-border bg-background/95 px-5 py-3 backdrop-blur">

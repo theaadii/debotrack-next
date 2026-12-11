@@ -19,6 +19,12 @@ const hasEnrolment = (session: Session) => sql`exists (select 1 from ${leads} jo
 /** Learners whose every enquiry is finished (enrolled or lost) sink to the bottom of the list. */
 const closed = (session: Session) => sql`not exists (select 1 from ${leads} join ${pipelineStages} on ${pipelineStages.id} = ${leads.stageId} where ${leads.learnerId} = ${learners.id} and ${pipelineStages.kind} = 'open' and ${visibleLeads(session)}) and exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${visibleLeads(session)})`;
 
+/**
+ * The learner's live counsellor: whoever has their newest lead (so it always matches the Leads list, and can't go stale the way
+ * the copy in learners.owner_id can). With no lead yet, or a newest lead nobody has picked up, they keep the one they were given.
+ */
+const liveOwnerId = sql<number | null>`coalesce((select ${leads.ownerId} from ${leads} where ${leads.learnerId} = ${learners.id} order by ${leads.createdAt} desc, ${leads.id} desc limit 1), ${learners.ownerId})`;
+
 /** The learner list's filters from the URL: shared by the page and its export, so an export matches the screen. */
 export function learnerFiltersFrom(sp: Record<string, string | string[] | undefined>): LearnerFilters & { sort: LearnerSort } {
   return {
@@ -39,7 +45,7 @@ function conditions(session: Session, f: LearnerFilters): (SQL | undefined)[] {
   const c: (SQL | undefined)[] = [learnerScope(session)];
   if (f.collegeId) c.push(eq(learners.collegeId, f.collegeId));
   if (f.year) c.push(eq(learners.year, f.year));
-  if (f.ownerId) c.push(eq(learners.ownerId, f.ownerId));
+  if (f.ownerId) c.push(sql`${liveOwnerId} = ${f.ownerId}`);
   if (f.degree) c.push(sql`lower(${learners.qualification}) = lower(${f.degree})`);
   if (f.stageId) c.push(sql`exists (select 1 from ${leads} where ${leads.learnerId} = ${learners.id} and ${leads.stageId} = ${f.stageId} and ${visibleLeads(session)})`);
   if (f.from) c.push(sql`${istDay(learners.createdAt)} >= ${f.from}::date`);
@@ -84,6 +90,7 @@ const select = (session: Session) => ({
   csvCode: learners.csvCode,
   /** Where they study or work: the college for a student, the company for a working professional. */
   college: sql<string | null>`coalesce(${colleges.name}, ${learners.company})`,
+  /** The stored copy: what the edit form, "own" scope and the sync code work with. `owner` (the name shown) is the live one. */
   ownerId: learners.ownerId,
   owner: users.name,
   createdAt: learners.createdAt,
@@ -94,7 +101,7 @@ const select = (session: Session) => ({
 });
 
 function base(session: Session, q: DbOrTx = db) {
-  return q.select(select(session)).from(learners).leftJoin(colleges, eq(colleges.id, learners.collegeId)).leftJoin(users, eq(users.id, learners.ownerId));
+  return q.select(select(session)).from(learners).leftJoin(colleges, eq(colleges.id, learners.collegeId)).leftJoin(users, sql`${users.id} = ${liveOwnerId}`);
 }
 export type LearnerRow = Awaited<ReturnType<typeof base>>[number];
 

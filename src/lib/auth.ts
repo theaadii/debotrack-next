@@ -28,6 +28,8 @@ export type SessionUser = {
   permissions: string[];
   viewScope: "all" | "own";
   level: number;
+  /** Signed in with a password someone else set: only the change-password page is open until they choose their own. */
+  mustChangePassword: boolean;
 };
 
 export type Session = { user: SessionUser; can: (key: string) => boolean };
@@ -37,8 +39,8 @@ async function clientIp(): Promise<string> {
   return h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || "unknown";
 }
 
-/** The signed-in user for this request, or null. Cached per request. */
-export const getSession = cache(async (): Promise<Session | null> => {
+/** The signed-in user for this request, or null: including one who still has to choose a password (see `getSession`). Cached per request. */
+export const getPendingSession = cache(async (): Promise<Session | null> => {
   const token = (await cookies()).get(COOKIE)?.value;
   if (!token) return null;
 
@@ -50,6 +52,7 @@ export const getSession = cache(async (): Promise<Session | null> => {
       name: users.name,
       email: users.email,
       active: users.active,
+      mustChangePassword: users.mustChangePassword,
       roleName: roles.name,
       permissionType: roles.permissionType,
       permissions: roles.permissions,
@@ -73,14 +76,22 @@ export const getSession = cache(async (): Promise<Session | null> => {
     permissions: row.permissions,
     viewScope: row.viewScope,
     level: row.level,
+    mustChangePassword: row.mustChangePassword,
   };
   return { user, can: (key) => hasPermission(user, key) };
 });
 
-/** Pages: redirect to the login page when signed out. */
+/** The signed-in user, or null. Someone who still has to choose their own password counts as signed out here (the exports and APIs stay shut). */
+export const getSession = cache(async (): Promise<Session | null> => {
+  const s = await getPendingSession();
+  return s && !s.user.mustChangePassword ? s : null;
+});
+
+/** Pages and actions: the login page when signed out, the change-password page until a first password has been chosen. */
 export async function requireSession(): Promise<Session> {
-  const s = await getSession();
+  const s = await getPendingSession();
   if (!s) redirect("/login");
+  if (s.user.mustChangePassword) redirect("/change-password");
   return s;
 }
 
