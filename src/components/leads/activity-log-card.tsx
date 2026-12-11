@@ -101,7 +101,7 @@ export function ActivityLogCard({ leadId, entries, canLog, canDelete }: { leadId
   }, [entries, filter]);
   const item = (a: Entry, hidden?: boolean) => <LogItem key={a.id} leadId={leadId} a={a} hidden={hidden} taskOpen={taskOpen} canLog={canLog} canDelete={canDelete} />;
   return (
-    <Panel id="activity-log" area="log" className="flex flex-col">
+    <Panel id="activity-log" className="flex flex-col md:col-span-2">
       <CardHead
         panel="activity-log"
         icon={History}

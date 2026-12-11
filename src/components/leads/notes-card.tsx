@@ -40,7 +40,7 @@ export function NotesCard({ leadId, notes, kinds, titles, taskOpen, canLog, canD
     </ul>
   );
   return (
-    <Panel id="notes" area="notes" className="flex flex-col">
+    <Panel id="notes" className="flex flex-col md:col-span-2 xl:col-span-1 xl:flex-1">
       {/* The Activity Log lines its end up with this block's (and the button under it). */}
       <div id="notes-body">
         <CardHead panel="notes" icon={NotebookPen} title="Notes" sub="Key information about this lead" action={taskOpen && canAdd && <FollowUpButton leadId={leadId} kinds={kinds} titles={titles} compact />} />

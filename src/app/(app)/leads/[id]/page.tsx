@@ -62,8 +62,9 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         }
       />
 
-      <div className="lead-grid">
-        <Panel id="student" area="student" className="flex flex-col">
+      {/* From xl, spare height goes to the log's row only, so Notes and the Activity Log end on the same line. */}
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 xl:grid-rows-[auto_auto_1fr]">
+        <Panel id="student" className="flex flex-col md:row-span-2">
           <CardHead
             panel="student"
             icon={User}
@@ -80,7 +81,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           )}
         </Panel>
 
-        <Panel id="lead-details" area="lead">
+        <Panel id="lead-details">
           <CardHead panel="lead-details" icon={Layers} title="Lead Details" sub="Admission and program information" />
           <dl className={ROWS}>
             <Row label="Status">
@@ -96,7 +97,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           </dl>
         </Panel>
 
-        <Panel id="program-fees" area="fees">
+        <Panel id="program-fees">
           <CardHead panel="program-fees" icon={Wallet} title="Program & Fees" sub="Batch and pricing" />
           <dl className={ROWS}>
             <Row label="Batch">{lead.batch}</Row>
@@ -108,7 +109,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           </dl>
         </Panel>
 
-        <div className="lead-side">
+        <div className="contents xl:col-start-3 xl:row-span-3 xl:row-start-1 xl:flex xl:flex-col xl:gap-4">
           <ProgressCard stages={stages} current={{ id: lead.stageId, name: lead.stage, kind: lead.stageKind }} />
           <FollowUpCard leadId={id} open={openFollowUps} kinds={options.activityTypes} titles={options.followUpTitles} canLog={canLog} canDelete={canDelete} />
           <NotesCard leadId={id} notes={timeline.filter(isNote)} kinds={noteKinds} titles={options.followUpTitles} taskOpen={openFollowUps.length > 0} canLog={canLog} canDelete={canDelete} />

@@ -16,9 +16,9 @@ export type Kind = { id: number; name: string; hasDate: boolean };
 type Stage = { id: number; name: string; kind: "open" | "won" | "lost" };
 
 /** A card of the lead page: a labelled region, so the headings below it are reachable by landmark. */
-export function Panel({ id, area, className, children }: { id: string; area: string; className?: string; children: React.ReactNode }) {
+export function Panel({ id, className, children }: { id: string; className?: string; children: React.ReactNode }) {
   return (
-    <Card id={id} role="region" aria-labelledby={`${id}-title`} data-area={area} className={cn("min-w-0 scroll-mt-4", className)}>
+    <Card id={id} role="region" aria-labelledby={`${id}-title`} className={cn("min-w-0 scroll-mt-4", className)}>
       {children}
     </Card>
   );
@@ -56,7 +56,7 @@ export function ProgressCard({ stages, current }: { stages: Stage[]; current: St
   const at = steps.findIndex((s) => s.id === current.id);
   const lost = current.kind === "lost";
   return (
-    <Panel id="lead-progress" area="progress">
+    <Panel id="lead-progress">
       <CardHead panel="lead-progress" icon={Route} title="Lead Progress" sub="Where this lead is in the pipeline" action={<StageBadge name={current.name} kind={current.kind} />} />
       <ol className="flex pt-1">
         {steps.map((s, i) => {
@@ -197,7 +197,7 @@ export function FollowUpCard({ leadId, open, kinds, titles, canLog, canDelete }:
     />
   );
   return (
-    <Panel id="next-follow-up" area="followup">
+    <Panel id="next-follow-up">
       <CardHead
         panel="next-follow-up"
         icon={CalendarClock}
